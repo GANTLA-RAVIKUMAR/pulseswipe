@@ -367,6 +367,9 @@ class NewsCardView extends StatelessWidget {
                   ),
                 if (showActions)
                   Positioned(
+                    // Reserve the top-bar zone (menu/title/refresh) so
+                    // the rail's top button never slides under it.
+                    top: 60,
                     right: 12,
                     bottom: 12,
                     child: LayoutBuilder(
@@ -374,11 +377,12 @@ class NewsCardView extends StatelessWidget {
                         final h = constraints.maxHeight.isFinite
                             ? constraints.maxHeight
                             : 400.0;
-                        final size = h >= 340 ? 48.0 : (h >= 270 ? 44.0 : 40.0);
-                        final gap = h >= 270 ? 10.0 : 6.0;
+                        final size = h >= 320 ? 48.0 : (h >= 260 ? 44.0 : 40.0);
+                        final gap = h >= 260 ? 10.0 : 6.0;
                         final glass = Colors.black.withValues(alpha: 0.38);
                         return Column(
                           mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.end,
                           children: [
                             _railAction(
                               icon: state.isLiked(current.id)
