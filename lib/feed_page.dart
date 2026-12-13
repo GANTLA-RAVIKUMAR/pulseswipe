@@ -154,9 +154,9 @@ class NewsCardView extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: SizedBox(
-            width: 56,
+            width: 60,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -207,7 +207,17 @@ class NewsCardView extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(label, style: TextStyle(fontSize: 11, color: color)),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 11,
+                      // Share's icon is white on blue; its label must not be.
+                      color: prominent ? PulseColors.accent : color,
+                      fontWeight: prominent ? FontWeight.w600 : null,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -411,7 +421,7 @@ class NewsCardView extends StatelessWidget {
                     child: Text(
                       current.summary,
                       style: Theme.of(context).textTheme.bodyLarge,
-                      maxLines: 6,
+                      maxLines: 8,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -671,10 +681,7 @@ class _FeedPageState extends State<FeedPage> {
                               fontWeight: FontWeight.bold,
                               fontSize: 17,
                               shadows: [
-                                Shadow(
-                                  color: Color(0x59000000),
-                                  blurRadius: 6,
-                                ),
+                                Shadow(color: Color(0x59000000), blurRadius: 6),
                               ],
                             ),
                           ),
