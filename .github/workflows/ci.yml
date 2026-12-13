@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  flutter:
+    name: Flutter analyze + test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      # --no-fatal-infos: deprecation infos (material_ui migration) must not
+      # fail CI; errors/warnings still fail.
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+  supabase:
+    name: Supabase migrations + seed (local stack)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+      - run: supabase start
+      - run: supabase db reset
+      - name: Seed was applied
+        run: supabase db query --local "select count(*) as news_cards from public.news_cards;"
+      - name: Security advisors
+        run: supabase db advisors --local --type security --fail-on error
+      # TODO: pgTAP tests (supabase/tests/) under the secure-supabase-rls skill.

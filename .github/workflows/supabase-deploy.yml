@@ -1,0 +1,29 @@
+name: Deploy Supabase migrations
+
+# Manual until repository secrets exist (SUPABASE_ACCESS_TOKEN,
+# SUPABASE_PROJECT_ID, SUPABASE_DB_PASSWORD). After setting them, add:
+#   on: push: { branches: [main], paths: ["supabase/migrations/**"] }
+# Remote schema changes ONLY through merged migrations (dry-run first).
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Link, dry-run, push migrations
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_YES: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+      - name: Link project
+        run: supabase link --project-ref "${{ secrets.SUPABASE_PROJECT_ID }}"
+      - name: Preview migrations (dry-run)
+        run: supabase db push --remote --dry-run --yes
+      - name: Push migrations
+        run: supabase db push --remote --yes --password "$SUPABASE_DB_PASSWORD"
+      # Seed (demo data) is NOT applied by db push. For the demo project,
+      # apply supabase/seed.sql once via Dashboard > SQL Editor, or:
+      #   psql "<direct connection string>" -f supabase/seed.sql
