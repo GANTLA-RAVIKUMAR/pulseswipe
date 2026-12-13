@@ -44,6 +44,8 @@ class NewsCard {
     this.commentCount = 0,
     this.shareCount = 0,
     this.coverIndex = 0,
+    this.imageUrl,
+    this.imageCredit,
   });
 
   final String id;
@@ -78,6 +80,13 @@ class NewsCard {
   /// Picks a gradient variant for the cover visual (0–3).
   final int coverIndex;
 
+  /// Stock photo URL (Openverse/CC, automation-fetched) or null when
+  /// the card uses the gradient cover fallback.
+  final String? imageUrl;
+
+  /// Attribution shown on the card when [imageUrl] is set.
+  final String? imageCredit;
+
   NewsCard copyWith({int? likeCount, int? commentCount, int? shareCount}) {
     return NewsCard(
       id: id,
@@ -96,6 +105,8 @@ class NewsCard {
       commentCount: commentCount ?? this.commentCount,
       shareCount: shareCount ?? this.shareCount,
       coverIndex: coverIndex,
+      imageUrl: imageUrl,
+      imageCredit: imageCredit,
     );
   }
 }

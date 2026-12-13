@@ -255,6 +255,46 @@ def mock_card(story):
     }
 
 
+def fetch_stock_image(query, keywords=()):
+    """One openly licensed stock photo from Openverse (no API key).
+
+    Returns (url, credit) or (None, None) — cards without a photo keep
+    the app's gradient cover fallback.
+    """
+    try:
+        resp = requests.get(
+            "https://api.openverse.org/v1/images/",
+            params={"q": query, "page_size": 5, "license_type": "commercial"},
+            headers={"User-Agent": "PulseSwipeNewsroom/1.0"},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        for result in resp.json().get("results", []):
+            url = result.get("url") or ""
+            if not url.startswith("http"):
+                continue
+            if keywords:
+                result_tags = " ".join(
+                    (t.get("name") if isinstance(t, dict) else str(t))
+                    for t in (result.get("tags") or [])
+                )
+                haystack = (
+                    f"{result.get('title') or ''} {result_tags} "
+                    f"{result.get('description') or ''}"
+                ).lower()
+                if not any(k.lower() in haystack for k in keywords if k):
+                    continue
+            if True:
+                title = (result.get("title") or "Stock photo").strip()
+                creator = result.get("creator") or "unknown"
+                license_name = result.get("license") or "CC"
+                credit = f"{title} by {creator} ({license_name}) via Openverse"
+                return url, credit[:140]
+    except Exception as exc:
+        print(f"Stock image skipped ({type(exc).__name__}) for query '{query}'")
+    return None, None
+
+
 def supabase_insert(rows, url, secret_key):
     base = url.rstrip("/")
     resp = requests.post(
@@ -395,6 +435,29 @@ def main() -> int:
             skipped += 1
             continue
         category = edited.get("category") if edited.get("category") in CATEGORIES else story["category_hint"]
+        # Specific query first (tags + headline proper nouns), then
+        # broader fallbacks; results must mention a headline keyword.
+        proper_nouns = [
+            w
+            for w in re.findall(r"[A-Za-z]+", edited.get("headline", ""))
+            if w[:1].isupper() and len(w) > 2
+        ]
+        tag_list = edited.get("tags") or []
+        image_queries = [
+            " ".join(tag_list + proper_nouns),
+            " ".join(tag_list + [category]),
+            f"{category} news",
+        ]
+        image_keywords = [t.lower() for t in tag_list] + [
+            w.lower() for w in proper_nouns
+        ]
+        image_url, image_credit = None, None
+        for image_query in image_queries:
+            image_url, image_credit = fetch_stock_image(
+                image_query, keywords=image_keywords
+            )
+            if image_url:
+                break
         author = pick_author(rotation, used_authors, category)
         used_authors.add(author["id"])
         digest = hashlib.sha256(headline.encode()).hexdigest()[:8]
@@ -415,6 +478,8 @@ def main() -> int:
             "comment_count": 0,
             "share_count": 0,
             "cover_index": len(cards) % 4,
+            "image_url": image_url,
+            "image_credit": image_credit,
             "_source_url": story.get("link", ""),
             "_feed": story["feed"],
         })

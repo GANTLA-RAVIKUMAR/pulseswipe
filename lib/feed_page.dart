@@ -318,44 +318,60 @@ class NewsCardView extends StatelessWidget {
                 ),
                 child: Stack(
                   children: [
-                    Center(
-                      child: Icon(
-                        categoryIcon(current.category),
-                        size: 96,
-                        color: Colors.white.withValues(alpha: 0.92),
+                    if ((current.imageUrl ?? '').isNotEmpty)
+                      Positioned.fill(
+                        child: Image.network(
+                          current.imageUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const SizedBox.shrink(),
+                          loadingBuilder: (context, child, progress) =>
+                              progress == null
+                              ? child
+                              : const SizedBox.shrink(),
+                        ),
                       ),
-                    ),
+                    if ((current.imageUrl ?? '').isEmpty)
+                      Center(
+                        child: Icon(
+                          categoryIcon(current.category),
+                          size: 96,
+                          color: Colors.white.withValues(alpha: 0.92),
+                        ),
+                      ),
                     // Swiss geometric decoration (does not carry information).
-                    Positioned(
-                      right: -36,
-                      top: 36,
-                      child: Container(
-                        width: 130,
-                        height: 130,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.14),
-                            width: 1.5,
+                    if ((current.imageUrl ?? '').isEmpty)
+                      Positioned(
+                        right: -36,
+                        top: 36,
+                        child: Container(
+                          width: 130,
+                          height: 130,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.14),
+                              width: 1.5,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Positioned(
-                      left: -18,
-                      bottom: -18,
-                      child: Container(
-                        width: 84,
-                        height: 84,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.10),
-                            width: 1.5,
+                    if ((current.imageUrl ?? '').isEmpty)
+                      Positioned(
+                        left: -18,
+                        bottom: -18,
+                        child: Container(
+                          width: 84,
+                          height: 84,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.10),
+                              width: 1.5,
+                            ),
                           ),
                         ),
                       ),
-                    ),
                     Positioned(
                       // Below the feed top bar (menu/title/refresh) — never
                       // in the same row, or they overlap (see screenshot fix).
@@ -418,7 +434,7 @@ class NewsCardView extends StatelessWidget {
                       ),
                     if (current.sharedByHandle != null)
                       Positioned(
-                        bottom: 12,
+                        bottom: showHint ? 52 : 12,
                         left: 12,
                         child: Chip(
                           avatar: const Icon(
@@ -590,6 +606,19 @@ class NewsCardView extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if ((current.imageCredit ?? '').isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Photo: ${current.imageCredit}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            color: PulseColors.mutedForeground,
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 8),
                     Flexible(
                       child: Text(
