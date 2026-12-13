@@ -135,11 +135,16 @@ class NewsCardView extends StatelessWidget {
     required Color backgroundColor,
     required Color iconColor,
     required VoidCallback onPressed,
-    String? badgeLabel,
+    String? underLabel,
     bool active = false,
     double size = 44,
   }) {
     final iconWidget = Icon(icon, size: size * 0.52, color: iconColor);
+    // Count/label under the icon: white over the cover, dark on the
+    // light mini-dock surfaces.
+    final effectiveLabelColor = backgroundColor == PulseColors.muted
+        ? PulseColors.foreground
+        : Colors.white;
     return Semantics(
       button: true,
       label: semanticLabel,
@@ -150,11 +155,11 @@ class NewsCardView extends StatelessWidget {
         },
         customBorder: const CircleBorder(),
         child: SizedBox(
-          width: size + 4,
-          height: size + 4,
-          child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
+          width: size + 16,
+          height: size + 4 + (underLabel != null ? 20 : 0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               TweenAnimationBuilder<double>(
                 key: ValueKey('$semanticLabel-$active-${icon.codePoint}'),
@@ -180,29 +185,25 @@ class NewsCardView extends StatelessWidget {
                   child: ExcludeSemantics(child: iconWidget),
                 ),
               ),
-              if (badgeLabel != null)
-                Positioned(
-                  right: -2,
-                  top: -4,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: PulseColors.foreground,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      badgeLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
+              if (underLabel != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  underLabel,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    color: effectiveLabelColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    shadows: [
+                      Shadow(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        blurRadius: 4,
                       ),
-                    ),
+                    ],
                   ),
                 ),
+              ],
             ],
           ),
         ),
@@ -232,7 +233,7 @@ class NewsCardView extends StatelessWidget {
                   ? Icons.favorite_rounded
                   : Icons.favorite_border_rounded,
               semanticLabel: 'Like, ${formatCount(current.likeCount)} likes',
-              badgeLabel: formatCount(current.likeCount),
+              underLabel: '${current.likeCount}',
               backgroundColor: state.isLiked(current.id)
                   ? PulseColors.primary
                   : glass,
@@ -244,25 +245,10 @@ class NewsCardView extends StatelessWidget {
               onPressed: () => state.toggleLike(current),
             ),
             _railAction(
-              icon: state.isDisliked(current.id)
-                  ? Icons.thumb_down_rounded
-                  : Icons.thumb_down_outlined,
-              semanticLabel: 'Dislike',
-              backgroundColor: state.isDisliked(current.id)
-                  ? PulseColors.primary
-                  : glass,
-              iconColor: state.isDisliked(current.id)
-                  ? Colors.white
-                  : PulseColors.foreground,
-              active: state.isDisliked(current.id),
-              size: 44,
-              onPressed: () => state.toggleDislike(current),
-            ),
-            _railAction(
               icon: Icons.mode_comment_outlined,
               semanticLabel:
                   'Comment, ${formatCount(current.commentCount)} comments',
-              badgeLabel: formatCount(current.commentCount),
+              underLabel: '${current.commentCount}',
               backgroundColor: glass,
               iconColor: PulseColors.foreground,
               size: 44,
@@ -273,6 +259,7 @@ class NewsCardView extends StatelessWidget {
                   ? Icons.bookmark_rounded
                   : Icons.bookmark_border_rounded,
               semanticLabel: 'Save',
+              underLabel: 'Save',
               backgroundColor: state.isSaved(current.id)
                   ? PulseColors.accent
                   : glass,
@@ -286,6 +273,7 @@ class NewsCardView extends StatelessWidget {
             _railAction(
               icon: Icons.send_rounded,
               semanticLabel: 'Share news card',
+              underLabel: '${current.shareCount}',
               backgroundColor: PulseColors.accent,
               iconColor: Colors.white,
               size: 48,
@@ -480,7 +468,7 @@ class NewsCardView extends StatelessWidget {
                             final size = h >= 320
                                 ? 48.0
                                 : (h >= 290 ? 44.0 : 40.0);
-                            final gap = h >= 260 ? 10.0 : 6.0;
+                            final gap = h >= 295 ? 10.0 : 6.0;
                             final glass = Colors.black.withValues(alpha: 0.38);
                             return Column(
                               mainAxisSize: MainAxisSize.min,
@@ -492,7 +480,7 @@ class NewsCardView extends StatelessWidget {
                                       : Icons.favorite_border_rounded,
                                   semanticLabel:
                                       'Like, ${formatCount(current.likeCount)} likes',
-                                  badgeLabel: formatCount(current.likeCount),
+                                  underLabel: '${current.likeCount}',
                                   backgroundColor: state.isLiked(current.id)
                                       ? PulseColors.primary
                                       : glass,
@@ -503,24 +491,10 @@ class NewsCardView extends StatelessWidget {
                                 ),
                                 SizedBox(height: gap),
                                 _railAction(
-                                  icon: state.isDisliked(current.id)
-                                      ? Icons.thumb_down_rounded
-                                      : Icons.thumb_down_outlined,
-                                  semanticLabel: 'Dislike',
-                                  backgroundColor: state.isDisliked(current.id)
-                                      ? PulseColors.primary
-                                      : glass,
-                                  iconColor: Colors.white,
-                                  active: state.isDisliked(current.id),
-                                  size: size,
-                                  onPressed: () => state.toggleDislike(current),
-                                ),
-                                SizedBox(height: gap),
-                                _railAction(
                                   icon: Icons.mode_comment_outlined,
                                   semanticLabel:
                                       'Comment, ${formatCount(current.commentCount)} comments',
-                                  badgeLabel: formatCount(current.commentCount),
+                                  underLabel: '${current.commentCount}',
                                   backgroundColor: glass,
                                   iconColor: Colors.white,
                                   size: size,
@@ -536,6 +510,7 @@ class NewsCardView extends StatelessWidget {
                                       ? Icons.bookmark_rounded
                                       : Icons.bookmark_border_rounded,
                                   semanticLabel: 'Save',
+                                  underLabel: 'Save',
                                   backgroundColor: state.isSaved(current.id)
                                       ? PulseColors.accent
                                       : glass,
@@ -548,6 +523,7 @@ class NewsCardView extends StatelessWidget {
                                 _railAction(
                                   icon: Icons.send_rounded,
                                   semanticLabel: 'Share news card',
+                                  underLabel: '${current.shareCount}',
                                   backgroundColor: PulseColors.accent,
                                   iconColor: Colors.white,
                                   size: size + 4,
