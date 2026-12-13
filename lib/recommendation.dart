@@ -128,3 +128,319 @@ List<NewsCard> rankFeed(
   }
   return ranked;
 }
+
+// ---------------------------------------------------------------------------
+// Goal mode ("What do you want to become?")
+// ---------------------------------------------------------------------------
+
+/// One derived interest from a user's goal prompt, e.g. for
+/// "I want to become a Cricketer": Sports (x3), Motivation (x2),
+/// Cricketer's life (x2), Funny memes (x1.5).
+class GoalInterest {
+  const GoalInterest({
+    required this.label,
+    this.category,
+    this.keywords = const [],
+    required this.weight,
+  });
+
+  final String label;
+  final NewsCategory? category;
+  final List<String> keywords;
+  final double weight;
+
+  /// Display form for the interest list, e.g. `Sports ×3`.
+  String get displayLabel {
+    final w = weight == weight.roundToDouble()
+        ? weight.toInt().toString()
+        : weight.toString();
+    return '$label ×$w';
+  }
+}
+
+const _motivationKeywords = [
+  'motivat',
+  'inspir',
+  'success',
+  'dream',
+  'hard work',
+  'never give up',
+  'journey',
+  'achieve',
+];
+
+/// Parses a free-text goal prompt into the interest list that drives
+/// goal-mode feed filtering. Rule-based (works offline, deterministic).
+List<GoalInterest> parseGoalInterests(String prompt) {
+  final p = prompt.toLowerCase();
+  final interests = <GoalInterest>[];
+
+  void add(GoalInterest interest) {
+    if (!interests.any((i) => i.label == interest.label)) {
+      interests.add(interest);
+    }
+  }
+
+  void addMotivation(double weight) => add(
+    GoalInterest(
+      label: 'Motivation',
+      keywords: _motivationKeywords,
+      weight: weight,
+    ),
+  );
+
+  void addMemes(double weight) => add(
+    GoalInterest(
+      label: 'Funny memes',
+      keywords: const ['funny', 'meme', 'comedy', 'hilarious', 'laugh'],
+      weight: weight,
+    ),
+  );
+
+  if (p.contains('cricket') || p.contains('batsman') || p.contains('bowler')) {
+    add(
+      const GoalInterest(
+        label: 'Cricket',
+        category: NewsCategory.sports,
+        weight: 3,
+        keywords: [
+          'cricket',
+          'batsman',
+          'bowler',
+          'wicket',
+          'innings',
+          'stadium',
+          'runs',
+          'ipl',
+          'captain',
+          'debut',
+        ],
+      ),
+    );
+    add(
+      const GoalInterest(
+        label: "Cricketer's life",
+        weight: 2,
+        keywords: [
+          'training',
+          'practice',
+          'coach',
+          'struggle',
+          'early life',
+          'biography',
+          'net practice',
+        ],
+      ),
+    );
+    addMotivation(2);
+    addMemes(1.5);
+  }
+  if (p.contains('football') || p.contains('soccer') || p.contains('striker')) {
+    add(
+      const GoalInterest(
+        label: 'Football',
+        category: NewsCategory.sports,
+        weight: 3,
+        keywords: ['football', 'striker', 'league', 'goal', 'club', 'match'],
+      ),
+    );
+    addMotivation(2);
+    addMemes(1.5);
+  }
+  if (p.contains('stock') ||
+      p.contains('trader') ||
+      p.contains('trading') ||
+      p.contains('investor') ||
+      p.contains('sensex') ||
+      p.contains('share market')) {
+    add(
+      const GoalInterest(
+        label: 'Stock Market',
+        category: NewsCategory.stock,
+        weight: 3,
+        keywords: [
+          'stocks',
+          'shares',
+          'sensex',
+          'nifty',
+          'investors',
+          'profit',
+          'market',
+          'banking',
+        ],
+      ),
+    );
+    add(
+      const GoalInterest(
+        label: 'Market memes',
+        weight: 1,
+        keywords: ['funny', 'meme', 'comedy'],
+      ),
+    );
+    addMotivation(1.5);
+  }
+  if (p.contains('actor') ||
+      p.contains('actress') ||
+      p.contains('director') ||
+      p.contains('bollywood') ||
+      p.contains('movie') ||
+      p.contains('film') ||
+      p.contains('cinema')) {
+    add(
+      const GoalInterest(
+        label: 'Movies',
+        category: NewsCategory.movies,
+        weight: 3,
+        keywords: [
+          'film',
+          'movie',
+          'actor',
+          'actress',
+          'director',
+          'cinema',
+          'trailer',
+          'premiere',
+        ],
+      ),
+    );
+    add(
+      const GoalInterest(
+        label: 'Cinema life',
+        weight: 2,
+        keywords: [
+          'shooting',
+          'audition',
+          'debut',
+          'behind the scenes',
+          'festival',
+        ],
+      ),
+    );
+    addMotivation(1.5);
+    addMemes(1.5);
+  }
+  if (p.contains('engineer') ||
+      p.contains('developer') ||
+      p.contains('coder') ||
+      p.contains('programmer') ||
+      p.contains('software') ||
+      p.contains('tech') ||
+      p.contains('founder') ||
+      p.contains('startup')) {
+    add(
+      const GoalInterest(
+        label: 'Technology',
+        category: NewsCategory.tech,
+        weight: 3,
+        keywords: [
+          'technology',
+          'gadgets',
+          'startup',
+          'developers',
+          'software',
+          'ai',
+          'upi',
+        ],
+      ),
+    );
+    add(
+      const GoalInterest(
+        label: 'Tech life',
+        weight: 2,
+        keywords: [
+          'coding',
+          'founder',
+          'company',
+          'launches',
+          'funds',
+          'builds',
+        ],
+      ),
+    );
+    addMotivation(1.5);
+  }
+  if (p.contains('athelete') ||
+      p.contains('athlete') ||
+      p.contains('runner') ||
+      p.contains('marathon') ||
+      p.contains('sprinter')) {
+    add(
+      const GoalInterest(
+        label: 'Athletics',
+        category: NewsCategory.sports,
+        weight: 3,
+        keywords: [
+          'athlete',
+          'sprinter',
+          'marathon',
+          'running',
+          'record',
+          'race',
+        ],
+      ),
+    );
+    addMotivation(2);
+  }
+  if (p.contains('meme') || p.contains('funny') || p.contains('comedy')) {
+    addMemes(2);
+  }
+
+  if (interests.isEmpty) {
+    // Generic fallback: the meaningful words of the prompt become the
+    // interest (e.g. "I want to become a Chef" -> Chef x2.5).
+    const stopwords = {
+      'i',
+      'want',
+      'to',
+      'become',
+      'be',
+      'a',
+      'an',
+      'the',
+      'my',
+      'goal',
+      'is',
+      'and',
+      'or',
+      'in',
+      'life',
+    };
+    final words = p
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((w) => w.isNotEmpty && !stopwords.contains(w))
+        .toList();
+    if (words.isNotEmpty) {
+      final phrase = words.take(4).join(' ');
+      final label = phrase
+          .split(' ')
+          .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
+          .join(' ');
+      add(GoalInterest(label: label, keywords: words, weight: 2.5));
+    }
+  }
+  return interests;
+}
+
+/// How strongly [card] matches the goal interests (0 = no match).
+double goalMatchScore(NewsCard card, List<GoalInterest> interests) {
+  if (interests.isEmpty) return 0;
+  final text =
+      '${card.headline} ${card.summary} ${card.tags.join(' ')} ${card.authorHandle}'
+          .toLowerCase();
+  var score = 0.0;
+  for (final interest in interests) {
+    if (interest.category != null && card.category == interest.category) {
+      score += interest.weight * 2;
+    }
+    var hits = 0;
+    for (final keyword in interest.keywords) {
+      if (text.contains(keyword)) hits++;
+    }
+    // Distinct keyword hits add up, capped per interest.
+    score += interest.weight * (hits > 3 ? 3 : hits);
+  }
+  return score;
+}
+
+bool matchesGoal(NewsCard card, List<GoalInterest> interests) =>
+    interests.isEmpty || goalMatchScore(card, interests) > 0;

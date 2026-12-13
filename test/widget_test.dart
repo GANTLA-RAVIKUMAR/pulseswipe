@@ -111,6 +111,39 @@ void main() {
     });
   });
 
+  group('goal mode (What do you want to become?)', () {
+    test('Cricketer prompt derives cricket interests', () {
+      final interests = parseGoalInterests('I want to become a Cricketer');
+      final labels = interests.map((i) => i.label).toList();
+      expect(labels, contains('Cricket'));
+      expect(labels, contains('Motivation'));
+      expect(labels, contains('Funny memes'));
+      expect(interests.any((i) => i.category == NewsCategory.sports), isTrue);
+    });
+
+    test('goal matching keeps cricket cards, drops tech cards', () {
+      final interests = parseGoalInterests('I want to become a Cricketer');
+      NewsCard byId(String id) => seedCards.firstWhere((c) => c.id == id);
+      expect(matchesGoal(byId('sports-cricket'), interests), isTrue);
+      expect(matchesGoal(byId('tech-gemini'), interests), isFalse);
+    });
+
+    test('setGoal then resetAlgorithm clears goal and profile', () {
+      final s = AppState();
+      s.setGoal('I want to become a Cricketer');
+      expect(s.hasGoal, isTrue);
+      expect(s.goalPrompt, contains('Cricketer'));
+      s.profile.apply(
+        seedCards.firstWhere((c) => c.category == NewsCategory.sports),
+        FeedWeights.like,
+      );
+      s.resetAlgorithm();
+      expect(s.hasGoal, isFalse);
+      expect(s.goalPrompt, isNull);
+      expect(s.profile.categoryScore(NewsCategory.sports), 0);
+    });
+  });
+
   group('recommendation engine', () {
     NewsCard byId(String id) => seedCards.firstWhere((c) => c.id == id);
 

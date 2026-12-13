@@ -37,6 +37,32 @@ class AppState extends ChangeNotifier {
   final Set<String> _mutedContactIds = {};
   final Set<String> _followedHandles = {};
 
+  String? _goalPrompt;
+  List<GoalInterest> _goalInterests = const [];
+
+  String? get goalPrompt => _goalPrompt;
+  List<GoalInterest> get goalInterests => List.unmodifiable(_goalInterests);
+  bool get hasGoal => _goalInterests.isNotEmpty;
+
+  /// Sets the goal from a free-text prompt ("I want to become a
+  /// Cricketer") and derives the interest list that filters the feed.
+  void setGoal(String prompt) {
+    _goalPrompt = prompt.trim();
+    _goalInterests = parseGoalInterests(prompt);
+    notifyListeners();
+  }
+
+  /// Clears the goal AND the learned interest profile (full algorithm
+  /// reset). Likes/saves/bookmarks themselves are kept.
+  void resetAlgorithm() {
+    _goalPrompt = null;
+    _goalInterests = const [];
+    profile.categoryAffinity.updateAll((_, _) => 0);
+    profile.tagAffinity.clear();
+    profile.suppressedUntil.clear();
+    notifyListeners();
+  }
+
   List<NewsCard> get cards => List.unmodifiable(_cards);
 
   Set<String> get seenIds => Set.unmodifiable(_seenIds);

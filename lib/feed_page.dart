@@ -639,6 +639,7 @@ class FeedPage extends StatefulWidget {
 class _FeedPageState extends State<FeedPage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final PageController _pageController = PageController();
+  final TextEditingController _goalController = TextEditingController();
 
   NewsCategory _filter = NewsCategory.all;
   List<NewsCard> _display = [];
@@ -647,32 +648,56 @@ class _FeedPageState extends State<FeedPage> {
   AppState get state => widget.state;
 
   @override
+  void dispose() {
+    _pageController.dispose();
+    _goalController.dispose();
+    super.dispose();
+  }
+
+  @override
   void initState() {
     super.initState();
     _refresh();
   }
 
   List<NewsCard> _filteredCards() {
-    if (_filter == NewsCategory.all) return state.cards;
-    if (_filter == NewsCategory.following) {
+    final List<NewsCard> base;
+    if (_filter == NewsCategory.all) {
+      base = state.cards;
+    } else if (_filter == NewsCategory.following) {
       // Following = cards by people you follow + your saved cards.
-      return state.cards
+      base = state.cards
           .where(
             (c) =>
                 state.isSaved(c.id) ||
                 state.followedHandles.contains(c.authorHandle),
           )
           .toList();
+    } else {
+      base = state.cards.where((c) => c.category == _filter).toList();
     }
-    return state.cards.where((c) => c.category == _filter).toList();
+    // Goal mode: only content matching your goal interests — no
+    // distractions from other categories/topics.
+    if (state.hasGoal) {
+      return base.where((c) => matchesGoal(c, state.goalInterests)).toList();
+    }
+    return base;
   }
 
   void _refresh({bool jumpToFirst = false}) {
-    _display = rankFeed(
-      _filteredCards(),
-      state.profile,
-      seenIds: state.seenIds,
-    );
+    final filtered = _filteredCards();
+    if (state.hasGoal) {
+      // Goal mode: strongest goal matches first, then normal ranking.
+      _display = [...filtered]
+        ..sort((a, b) {
+          double score(NewsCard c) =>
+              goalMatchScore(c, state.goalInterests) * 100 +
+              feedScore(c, state.profile, seenIds: state.seenIds);
+          return score(b).compareTo(score(a));
+        });
+    } else {
+      _display = rankFeed(filtered, state.profile, seenIds: state.seenIds);
+    }
     _knownCardCount = state.cards.length;
     if (jumpToFirst && _pageController.hasClients) {
       _pageController.jumpToPage(0);
@@ -761,7 +786,9 @@ class _FeedPageState extends State<FeedPage> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            _filter.label,
+                            state.hasGoal
+                                ? '${_filter.label} • Goal'
+                                : _filter.label,
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               color: Colors.white,
@@ -822,63 +849,282 @@ class _FeedPageState extends State<FeedPage> {
     );
   }
 
-  Widget _buildDrawer() {
-    return Drawer(
-      child: ListView(
-        padding: EdgeInsets.zero,
+  void _applyGoal(String raw) {
+    final prompt = raw.trim();
+    if (prompt.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Write your goal first — e.g. I want to become a Cricketer',
+          ),
+        ),
+      );
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    state.setGoal(prompt);
+    _goalController.text = prompt;
+    Navigator.of(context).pop();
+    _selectCategory(NewsCategory.all);
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Goal set — feed filtered to your interests. '
+          'Use Reset algorithm anytime to clear it.',
+        ),
+      ),
+    );
+  }
+
+  void _resetAlgorithm() {
+    final messenger = ScaffoldMessenger.of(context);
+    state.resetAlgorithm();
+    _goalController.clear();
+    Navigator.of(context).pop();
+    _selectCategory(NewsCategory.all);
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Algorithm reset — back to the normal feed.'),
+      ),
+    );
+  }
+
+  Widget _buildGoalSection() {
+    const presets = [
+      ('Cricketer', 'I want to become a Cricketer'),
+      ('Footballer', 'I want to become a Footballer'),
+      ('Stock Trader', 'I want to become a Stock Trader'),
+      ('Actor', 'I want to become an Actor'),
+      ('Software Engineer', 'I want to become a Software Engineer'),
+      ('Startup Founder', 'I want to become a Startup Founder'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const DrawerHeader(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [PulseColors.primary, PulseColors.foreground],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+          const Row(
+            children: [
+              Icon(Icons.flag_rounded, color: PulseColors.primary, size: 20),
+              SizedBox(width: 8),
+              Text(
+                'What do you want to become?',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: PulseColors.foreground,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Tell the algorithm your goal — your feed will only show '
+            'matching content: motivation, real lives, even funny memes.',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: PulseColors.mutedForeground,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _goalController,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _applyGoal(_goalController.text),
+            decoration: InputDecoration(
+              labelText: 'Your goal',
+              hintText: 'e.g. I want to become a Cricketer',
+              prefixIcon: const Icon(Icons.psychology_rounded),
+              suffixIcon: IconButton(
+                tooltip: 'Set goal',
+                icon: const Icon(Icons.arrow_forward_rounded),
+                onPressed: () => _applyGoal(_goalController.text),
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (label, prompt) in presets)
+                ActionChip(
+                  label: Text(label),
+                  onPressed: () {
+                    _goalController.text = prompt;
+                    _applyGoal(prompt);
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => _applyGoal(_goalController.text),
+              icon: const Icon(Icons.flag_rounded),
+              label: const Text('Set my goal'),
+            ),
+          ),
+          if (state.hasGoal) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: PulseColors.background,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: PulseColors.border),
+              ),
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '“${state.goalPrompt}”',
+                          style: const TextStyle(
+                            fontStyle: FontStyle.italic,
+                            fontWeight: FontWeight.w600,
+                            color: PulseColors.foreground,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Reset algorithm',
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: _resetAlgorithm,
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    'Your interests',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      color: PulseColors.foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final interest in state.goalInterests)
+                        Chip(label: Text(interest.displayLabel)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Feed is filtered to these interests only — no other distractions.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: PulseColors.mutedForeground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDrawer() {
+    return Drawer(
+      child: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
               children: [
-                Text(
-                  'PulseSwipe',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
+                const DrawerHeader(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [PulseColors.primary, PulseColors.foreground],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Text(
+                        'PulseSwipe',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Categories — feed re-ranks as you engage',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    ],
                   ),
                 ),
-                SizedBox(height: 4),
-                Text(
-                  'Categories — feed re-ranks as you engage',
-                  style: TextStyle(color: Colors.white70),
+                _buildGoalSection(),
+                const Divider(height: 1),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+                  child: Text(
+                    'Categories',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: PulseColors.foreground,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+                for (final category in NewsCategory.values)
+                  ListTile(
+                    leading: Icon(
+                      categoryIcon(category),
+                      color: categoryColor(category),
+                    ),
+                    title: Text(category.label),
+                    trailing: _filter == category
+                        ? const Icon(
+                            Icons.check_rounded,
+                            color: PulseColors.accent,
+                          )
+                        : null,
+                    selected: _filter == category,
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      _selectCategory(category);
+                    },
+                  ),
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Demo data: cards are built into the app. Real X / Instagram / '
+                    'Gemini pipeline plugs in later (see services/news_repository.dart).',
+                    style: TextStyle(
+                      color: PulseColors.mutedForeground,
+                      fontSize: 12,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-          for (final category in NewsCategory.values)
-            ListTile(
-              leading: Icon(
-                categoryIcon(category),
-                color: categoryColor(category),
-              ),
-              title: Text(category.label),
-              trailing: _filter == category
-                  ? const Icon(Icons.check_rounded, color: PulseColors.accent)
-                  : null,
-              selected: _filter == category,
-              onTap: () {
-                Navigator.of(context).pop();
-                _selectCategory(category);
-              },
-            ),
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'Demo data: cards are built into the app. Real X / Instagram / '
-              'Gemini pipeline plugs in later (see services/news_repository.dart).',
-              style: TextStyle(
-                color: PulseColors.mutedForeground,
-                fontSize: 12,
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _resetAlgorithm,
+                  icon: const Icon(Icons.restart_alt_rounded),
+                  label: const Text('Reset algorithm'),
+                ),
               ),
             ),
           ),
