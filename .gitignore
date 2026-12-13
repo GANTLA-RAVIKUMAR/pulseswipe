@@ -54,3 +54,4 @@ app.*.map.json
 supabase/.temp
 supabase/.branches
 supabase/functions/.env
+automation/output/

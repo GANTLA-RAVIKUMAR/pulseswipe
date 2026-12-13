@@ -15,6 +15,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class PulseSupabase {
   PulseSupabase._();
 
+  /// The initialized client, set by [init] when configured.
+  static SupabaseClient? client;
+
   static const String _url = String.fromEnvironment('SUPABASE_URL');
   static const String _publishableKey = String.fromEnvironment(
     'SUPABASE_PUBLISHABLE_KEY',
@@ -52,7 +55,8 @@ class PulseSupabase {
       return null;
     }
     await Supabase.initialize(url: _url, publishableKey: _publishableKey);
+    client = Supabase.instance.client;
     debugPrint('Supabase connected');
-    return Supabase.instance.client;
+    return client;
   }
 }

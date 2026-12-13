@@ -93,3 +93,11 @@ if ($vapiKey) {
 } else {
   Write-Host 'VAPI_API_KEY: MISSING (create at https://dashboard.vapi.ai/org/api-keys)'
 }
+
+$geminiKey = Get-ConfigValue 'GEMINI_API_KEY'
+if ($geminiKey) {
+  Write-Host 'GEMINI_API_KEY: set (hidden)'
+  Test-Http 'Gemini GET models' 'https://generativelanguage.googleapis.com/v1beta/models' @{ 'x-goog-api-key' = $geminiKey }
+} else {
+  Write-Host 'GEMINI_API_KEY: MISSING (create at https://aistudio.google.com/apikey)'
+}

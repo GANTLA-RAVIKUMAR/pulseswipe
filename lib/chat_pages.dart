@@ -9,6 +9,7 @@ import 'demo_data_generated.dart';
 import 'feed_page.dart';
 import 'models.dart';
 import 'theme.dart';
+import 'user_profile_page.dart';
 
 // ---------------------------------------------------------------------------
 // DM list
@@ -210,35 +211,70 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         final messages = state.threadFor(widget.contact.id);
         return Scaffold(
           appBar: AppBar(
-            title: Row(
-              children: [
-                ContactAvatar(
-                  name: widget.contact.name,
-                  colorSeed: widget.contact.colorSeed,
-                  radius: 18,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.contact.name,
-                        style: const TextStyle(fontSize: 16),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        widget.contact.handle,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: PulseColors.mutedForeground,
-                        ),
-                      ),
-                    ],
+            title: InkWell(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => UserProfilePage(
+                    handle: widget.contact.handle,
+                    state: state,
                   ),
                 ),
-              ],
+              ),
+              child: Row(
+                children: [
+                  ContactAvatar(
+                    name: widget.contact.name,
+                    colorSeed: widget.contact.colorSeed,
+                    radius: 18,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.contact.name,
+                          style: const TextStyle(fontSize: 16),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          widget.contact.handle,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: PulseColors.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
+            actions: [
+              IconButton(
+                tooltip: state.isMuted(widget.contact.id)
+                    ? 'Turn notifications on'
+                    : 'Turn off notifications',
+                icon: Icon(
+                  state.isMuted(widget.contact.id)
+                      ? Icons.notifications_off_outlined
+                      : Icons.notifications_none_rounded,
+                ),
+                onPressed: () {
+                  final wasMuted = state.isMuted(widget.contact.id);
+                  state.toggleMute(widget.contact.id);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        wasMuted
+                            ? 'Notifications on for ${widget.contact.handle}'
+                            : 'Notifications off for ${widget.contact.handle}',
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
           body: Column(
             children: [

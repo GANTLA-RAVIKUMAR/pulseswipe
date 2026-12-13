@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:pulseswipe/demo_data.dart';
 import 'package:pulseswipe/demo_data_generated.dart';
+import 'package:pulseswipe/app_state.dart';
 import 'package:pulseswipe/main.dart';
+import 'package:pulseswipe/social.dart';
 import 'package:pulseswipe/models.dart';
 import 'package:pulseswipe/recommendation.dart';
 
@@ -73,6 +75,39 @@ void main() {
         );
         expect(card.sourceTag, 'User Submitted');
       }
+    });
+  });
+
+  group('follow, mute and social lists', () {
+    test('notification mute toggles per chat', () {
+      final s = AppState();
+      expect(s.isMuted('u-priya'), isFalse);
+      s.toggleMute('u-priya');
+      expect(s.isMuted('u-priya'), isTrue);
+      s.toggleMute('u-priya');
+      expect(s.isMuted('u-priya'), isFalse);
+    });
+
+    test('following a handle drives your Following list', () {
+      final s = AppState();
+      expect(s.isFollowingHandle('@priya_moves'), isFalse);
+      s.toggleFollowHandle('@priya_moves');
+      expect(s.isFollowingHandle('@priya_moves'), isTrue);
+      final handles = followingOf(
+        '@you',
+        s,
+        s.cards,
+      ).map((p) => p.handle).toList();
+      expect(handles, contains('@priya_moves'));
+    });
+
+    test('followers list is deterministic and capped', () {
+      final s = AppState();
+      final a = followersOf('@you', s.cards).map((p) => p.handle).toList();
+      final b = followersOf('@you', s.cards).map((p) => p.handle).toList();
+      expect(a, b);
+      expect(a, isNotEmpty);
+      expect(a.length, lessThanOrEqualTo(24));
     });
   });
 

@@ -16,7 +16,10 @@ import 'models.dart';
 import 'post_page.dart';
 import 'services/news_repository.dart';
 import 'services/supabase_client.dart';
+import 'login_page.dart';
+import 'social.dart';
 import 'theme.dart';
+import 'user_profile_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -258,6 +261,8 @@ class ProfilePage extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 16),
+              const AuthSection(),
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -265,6 +270,42 @@ class ProfilePage extends StatelessWidget {
                   _stat('Liked', state.likedCount),
                   _stat('Saved', state.savedCount),
                   _stat('Commented', state.commentedCount),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  InkWell(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => SocialListPage(
+                          title: 'Followers',
+                          profiles: followersOf('@you', state.cards),
+                          state: state,
+                        ),
+                      ),
+                    ),
+                    child: _stat(
+                      'Followers',
+                      followersOf('@you', state.cards).length,
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => SocialListPage(
+                          title: 'Following',
+                          profiles: followingOf('@you', state, state.cards),
+                          state: state,
+                        ),
+                      ),
+                    ),
+                    child: _stat(
+                      'Following',
+                      followingOf('@you', state, state.cards).length,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 28),

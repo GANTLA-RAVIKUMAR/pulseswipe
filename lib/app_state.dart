@@ -34,6 +34,8 @@ class AppState extends ChangeNotifier {
   final Set<String> _commentedIds = {};
   final Set<String> _seenIds = {};
   final Set<String> _readContactIds = {};
+  final Set<String> _mutedContactIds = {};
+  final Set<String> _followedHandles = {};
 
   List<NewsCard> get cards => List.unmodifiable(_cards);
 
@@ -175,6 +177,28 @@ class AppState extends ChangeNotifier {
 
   void markContactRead(String contactId) {
     if (_readContactIds.add(contactId)) notifyListeners();
+  }
+
+  // -- Chat notifications + following ----------------------------------------
+
+  bool isMuted(String contactId) => _mutedContactIds.contains(contactId);
+
+  void toggleMute(String contactId) {
+    if (!_mutedContactIds.add(contactId)) {
+      _mutedContactIds.remove(contactId);
+    }
+    notifyListeners();
+  }
+
+  Set<String> get followedHandles => Set.unmodifiable(_followedHandles);
+
+  bool isFollowingHandle(String handle) => _followedHandles.contains(handle);
+
+  void toggleFollowHandle(String handle) {
+    if (!_followedHandles.add(handle)) {
+      _followedHandles.remove(handle);
+    }
+    notifyListeners();
   }
 
   int unreadFor(DemoContact contact) =>

@@ -12,6 +12,7 @@ import 'demo_data_generated.dart';
 import 'models.dart';
 import 'recommendation.dart';
 import 'theme.dart';
+import 'user_profile_page.dart';
 
 // ---------------------------------------------------------------------------
 // Category visuals
@@ -551,33 +552,43 @@ class NewsCardView extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        ContactAvatar(
-                          name: current.authorName,
-                          colorSeed: current.coverIndex + 2,
-                          radius: 16,
+                    InkWell(
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => UserProfilePage(
+                            handle: current.authorHandle,
+                            state: state,
+                          ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${current.authorName}  ${current.authorHandle}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                              color: PulseColors.foreground,
+                      ),
+                      child: Row(
+                        children: [
+                          ContactAvatar(
+                            name: current.authorName,
+                            colorSeed: current.coverIndex + 2,
+                            radius: 16,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${current.authorName}  ${current.authorHandle}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                                color: PulseColors.foreground,
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                        Text(
-                          current.timeLabel,
-                          style: const TextStyle(
-                            color: PulseColors.mutedForeground,
-                            fontSize: 12,
+                          Text(
+                            current.timeLabel,
+                            style: const TextStyle(
+                              color: PulseColors.mutedForeground,
+                              fontSize: 12,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Flexible(
@@ -644,9 +655,14 @@ class _FeedPageState extends State<FeedPage> {
   List<NewsCard> _filteredCards() {
     if (_filter == NewsCategory.all) return state.cards;
     if (_filter == NewsCategory.following) {
-      // Demo rule: Following = cards you saved/shared interest in.
-      // Falls back to saved cards; empty shows an explanation.
-      return state.savedCards;
+      // Following = cards by people you follow + your saved cards.
+      return state.cards
+          .where(
+            (c) =>
+                state.isSaved(c.id) ||
+                state.followedHandles.contains(c.authorHandle),
+          )
+          .toList();
     }
     return state.cards.where((c) => c.category == _filter).toList();
   }
@@ -890,7 +906,7 @@ class _FeedPageState extends State<FeedPage> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'In Following, you see cards you saved. Tap the bookmark on any card and it will appear here.',
+              'In Following, you see cards by people you follow, plus your saved cards. Tap an author to visit their profile and follow them.',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
