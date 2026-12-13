@@ -110,19 +110,23 @@ class NewsCardView extends StatelessWidget {
     required this.card,
     required this.state,
     this.showActions = true,
+    this.showHint = false,
   });
 
   final NewsCard card;
   final AppState state;
   final bool showActions;
 
+  /// Shows the gesture hint inside the dock (first feed card only).
+  final bool showHint;
+
   // Editorial duotone covers from the PulseSwipe palette
   // (breaking red / link blue / ink) — Swiss, minimal, geometric.
   static const List<List<Color>> _gradients = [
     [Color(0xFFDC2626), Color(0xFF450A0A)],
-    [Color(0xFF1E40AF), Color(0xFF450A0A)],
-    [Color(0xFF450A0A), Color(0xFFDC2626)],
-    [Color(0xFF1E40AF), Color(0xFFDC2626)],
+    [Color(0xFF1E40AF), Color(0xFF172554)],
+    [Color(0xFF991B1B), Color(0xFF450A0A)],
+    [Color(0xFF1E3A8A), Color(0xFF450A0A)],
   ];
 
   Widget _action({
@@ -132,11 +136,13 @@ class NewsCardView extends StatelessWidget {
     required VoidCallback onPressed,
     bool prominent = false,
     bool active = false,
+    String? badgeLabel,
+    String? semanticLabel,
   }) {
     final iconWidget = Icon(icon, size: prominent ? 26 : 24, color: color);
     return Semantics(
       button: true,
-      label: label,
+      label: semanticLabel ?? label,
       child: InkWell(
         onTap: () {
           HapticFeedback.lightImpact();
@@ -164,13 +170,41 @@ class NewsCardView extends StatelessWidget {
                     curve: Curves.easeOutBack,
                     builder: (context, scale, child) =>
                         Transform.scale(scale: scale, child: child),
-                    child: prominent
-                        ? CircleAvatar(
-                            radius: 24,
-                            backgroundColor: PulseColors.accent,
-                            child: iconWidget,
-                          )
-                        : ExcludeSemantics(child: iconWidget),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        prominent
+                            ? CircleAvatar(
+                                radius: 24,
+                                backgroundColor: PulseColors.accent,
+                                child: iconWidget,
+                              )
+                            : ExcludeSemantics(child: iconWidget),
+                        if (badgeLabel != null)
+                          Positioned(
+                            right: -10,
+                            top: -6,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: PulseColors.foreground,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                badgeLabel,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(label, style: TextStyle(fontSize: 11, color: color)),
@@ -192,16 +226,16 @@ class NewsCardView extends StatelessWidget {
 
     return Column(
       children: [
-        // ---- Top 45%: visual -------------------------------------------
+        // ---- Visual (smaller share: text gets more room) -------------
         Expanded(
-          flex: 9,
+          flex: 8,
           child: Container(
             width: double.infinity,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: gradient,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
               ),
             ),
             child: Stack(
@@ -215,15 +249,15 @@ class NewsCardView extends StatelessWidget {
                 ),
                 // Swiss geometric decoration (does not carry information).
                 Positioned(
-                  right: -28,
-                  top: -28,
+                  right: -36,
+                  top: 36,
                   child: Container(
                     width: 130,
                     height: 130,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.22),
+                        color: Colors.white.withValues(alpha: 0.14),
                         width: 1.5,
                       ),
                     ),
@@ -238,14 +272,16 @@ class NewsCardView extends StatelessWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.16),
+                        color: Colors.white.withValues(alpha: 0.10),
                         width: 1.5,
                       ),
                     ),
                   ),
                 ),
                 Positioned(
-                  top: MediaQuery.of(context).padding.top + 12,
+                  // Below the feed top bar (menu/title/refresh) — never
+                  // in the same row, or they overlap (see screenshot fix).
+                  top: MediaQuery.of(context).padding.top + 64,
                   left: 12,
                   child: Wrap(
                     spacing: 8,
@@ -282,7 +318,7 @@ class NewsCardView extends StatelessWidget {
                 ),
                 if (current.location != null)
                   Positioned(
-                    top: MediaQuery.of(context).padding.top + 12,
+                    top: MediaQuery.of(context).padding.top + 64,
                     right: 12,
                     child: Chip(
                       avatar: const Icon(
@@ -321,9 +357,9 @@ class NewsCardView extends StatelessWidget {
           ),
         ),
 
-        // ---- Middle 45%: headline + summary ------------------------------
+        // ---- Headline + summary ----------------------------------------
         Expanded(
-          flex: 9,
+          flex: 11,
           child: Container(
             width: double.infinity,
             color: Colors.white,
@@ -396,93 +432,96 @@ class NewsCardView extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
             child: SafeArea(
               top: false,
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    flex: 2,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          current.timeLabel,
-                          style: const TextStyle(
-                            color: PulseColors.mutedForeground,
-                            fontSize: 12,
-                          ),
+                  Row(
+                    children: [
+                      // Author/time already shown in the text section —
+                      // the dock keeps only the five equal actions.
+                      Expanded(
+                        flex: 1,
+                        child: _action(
+                          icon: state.isLiked(current.id)
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          label: 'Like',
+                          badgeLabel: formatCount(current.likeCount),
+                          semanticLabel:
+                              'Like, ${formatCount(current.likeCount)} likes',
+                          color: state.isLiked(current.id)
+                              ? Colors.red
+                              : PulseColors.mutedForeground,
+                          active: state.isLiked(current.id),
+                          onPressed: () => state.toggleLike(current),
                         ),
-                        Text(
-                          current.location != null
-                              ? '${current.location} • ${current.sourceTag}'
-                              : current.sourceTag,
-                          style: const TextStyle(
-                            color: PulseColors.mutedForeground,
-                            fontSize: 12,
-                          ),
-                          overflow: TextOverflow.ellipsis,
+                      ),
+                      Expanded(
+                        flex: 1,
+                        child: _action(
+                          icon: state.isDisliked(current.id)
+                              ? Icons.thumb_down_rounded
+                              : Icons.thumb_down_outlined,
+                          label: 'Dislike',
+                          semanticLabel: 'Dislike',
+                          color: state.isDisliked(current.id)
+                              ? Colors.red
+                              : PulseColors.mutedForeground,
+                          onPressed: () => state.toggleDislike(current),
                         ),
-                      ],
-                    ),
+                      ),
+                      Expanded(
+                        flex: 1,
+                        child: _action(
+                          icon: Icons.mode_comment_outlined,
+                          label: 'Comment',
+                          badgeLabel: formatCount(current.commentCount),
+                          semanticLabel:
+                              'Comment, ${formatCount(current.commentCount)} comments',
+                          color: PulseColors.mutedForeground,
+                          onPressed: () =>
+                              showCommentsSheet(context, state, current),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 1,
+                        child: _action(
+                          icon: state.isSaved(current.id)
+                              ? Icons.bookmark_rounded
+                              : Icons.bookmark_border_rounded,
+                          label: 'Save',
+                          color: state.isSaved(current.id)
+                              ? PulseColors.accent
+                              : PulseColors.mutedForeground,
+                          active: state.isSaved(current.id),
+                          onPressed: () => state.toggleSave(current),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 1,
+                        child: _action(
+                          icon: Icons.send_rounded,
+                          label: 'Share',
+                          color: Colors.white,
+                          prominent: true,
+                          semanticLabel: 'Share news card',
+                          onPressed: () =>
+                              showShareSheet(context, state, current),
+                        ),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    flex: 3,
-                    child: _action(
-                      icon: state.isLiked(current.id)
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      label: formatCount(current.likeCount),
-                      color: state.isLiked(current.id)
-                          ? Colors.red
-                          : PulseColors.mutedForeground,
-                      active: state.isLiked(current.id),
-                      onPressed: () => state.toggleLike(current),
+                  if (showHint)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Swipe up/down • Left: source • Right: categories',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: PulseColors.mutedForeground,
+                        ),
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    flex: 3,
-                    child: _action(
-                      icon: Icons.thumb_down_rounded,
-                      label: 'Dislike',
-                      color: state.isDisliked(current.id)
-                          ? Colors.red
-                          : PulseColors.mutedForeground,
-                      onPressed: () => state.toggleDislike(current),
-                    ),
-                  ),
-                  Expanded(
-                    flex: 3,
-                    child: _action(
-                      icon: Icons.mode_comment_outlined,
-                      label: formatCount(current.commentCount),
-                      color: PulseColors.mutedForeground,
-                      onPressed: () =>
-                          showCommentsSheet(context, state, current),
-                    ),
-                  ),
-                  Expanded(
-                    flex: 3,
-                    child: _action(
-                      icon: state.isSaved(current.id)
-                          ? Icons.bookmark_rounded
-                          : Icons.bookmark_border_rounded,
-                      label: 'Save',
-                      color: state.isSaved(current.id)
-                          ? PulseColors.accent
-                          : PulseColors.mutedForeground,
-                      active: state.isSaved(current.id),
-                      onPressed: () => state.toggleSave(current),
-                    ),
-                  ),
-                  Expanded(
-                    flex: 3,
-                    child: _action(
-                      icon: Icons.send_rounded,
-                      label: 'Share',
-                      color: Colors.white,
-                      prominent: true,
-                      onPressed: () => showShareSheet(context, state, current),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -596,35 +635,18 @@ class _FeedPageState extends State<FeedPage> {
                                 _scaffoldKey.currentState?.openDrawer();
                               }
                             },
-                            child: NewsCardView(card: card, state: state),
+                            child: NewsCardView(
+                              card: card,
+                              state: state,
+                              showHint: index == 0,
+                            ),
                           ),
                         );
                       },
                     ),
 
-                  // Hint chip
-                  if (_display.isNotEmpty)
-                    Positioned(
-                      bottom: 104,
-                      left: 0,
-                      right: 0,
-                      child: IgnorePointer(
-                        child: Center(
-                          child: Chip(
-                            avatar: const Icon(Icons.swipe_rounded, size: 16),
-                            label: const Text(
-                              'Swipe up/down • Left: source • Right: categories',
-                              style: TextStyle(fontSize: 11),
-                            ),
-                            backgroundColor: Colors.black.withValues(
-                              alpha: 0.55,
-                            ),
-                            labelStyle: const TextStyle(color: Colors.white),
-                            side: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                    ),
+                  // Gesture hint moved into the first card's dock
+                  // (see NewsCardView.showHint) — no overlay over text.
 
                   // Top bar
                   Positioned(
@@ -650,7 +672,7 @@ class _FeedPageState extends State<FeedPage> {
                               fontSize: 17,
                               shadows: [
                                 Shadow(
-                                  color: PulseColors.mutedForeground,
+                                  color: Color(0x59000000),
                                   blurRadius: 6,
                                 ),
                               ],

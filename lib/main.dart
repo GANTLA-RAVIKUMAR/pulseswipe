@@ -94,11 +94,17 @@ class _ShellPageState extends State<_ShellPage> {
             onDestinationSelected: (index) => setState(() => _index = index),
             destinations: [
               const NavigationDestination(
-                icon: Icon(Icons.newspaper_rounded),
+                icon: Icon(Icons.newspaper_outlined),
+                selectedIcon: Icon(Icons.newspaper_rounded),
                 label: 'News',
               ),
               NavigationDestination(
                 icon: Badge(
+                  isLabelVisible: unread > 0,
+                  label: Text('$unread'),
+                  child: const Icon(Icons.chat_bubble_outline_rounded),
+                ),
+                selectedIcon: Badge(
                   isLabelVisible: unread > 0,
                   label: Text('$unread'),
                   child: const Icon(Icons.chat_bubble_rounded),
@@ -106,15 +112,18 @@ class _ShellPageState extends State<_ShellPage> {
                 label: 'Chats',
               ),
               const NavigationDestination(
-                icon: Icon(Icons.add_circle_rounded),
+                icon: Icon(Icons.add_circle_outline_rounded),
+                selectedIcon: Icon(Icons.add_circle_rounded),
                 label: 'Post',
               ),
               const NavigationDestination(
-                icon: Icon(Icons.bookmark_rounded),
+                icon: Icon(Icons.bookmark_border_rounded),
+                selectedIcon: Icon(Icons.bookmark_rounded),
                 label: 'Saved',
               ),
               const NavigationDestination(
-                icon: Icon(Icons.person_rounded),
+                icon: Icon(Icons.person_outline_rounded),
+                selectedIcon: Icon(Icons.person_rounded),
                 label: 'Me',
               ),
             ],

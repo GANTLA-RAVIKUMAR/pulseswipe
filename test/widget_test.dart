@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:pulseswipe/demo_data.dart';
 import 'package:pulseswipe/main.dart';
 import 'package:pulseswipe/models.dart';
@@ -9,6 +10,8 @@ int _words(String text) =>
     text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
 
 void main() {
+  // google_fonts would fetch over HTTP in tests; use fallback fonts there.
+  GoogleFonts.config.allowRuntimeFetching = false;
   group('seed data follows PRD copy rules', () {
     test('every headline is max 10 words', () {
       for (final card in seedCards) {

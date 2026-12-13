@@ -12,6 +12,7 @@
 //   Spacing:  4 / 8 / 16 / 24 / 32 rhythm; Radius: 10–16; Shadows sm/md/lg
 
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class PulseColors {
   PulseColors._();
@@ -45,8 +46,6 @@ class PulseTheme {
   PulseTheme._();
 
   static ThemeData data() {
-    const serifFallback = ['Georgia', 'serif'];
-
     return ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: PulseColors.background,
@@ -61,20 +60,16 @@ class PulseTheme {
         onError: Colors.white,
         outline: PulseColors.border,
       ),
-      textTheme: const TextTheme(
-        // Editorial serif headlines (Newsreader intent).
-        headlineMedium: TextStyle(
-          fontFamily: 'Georgia',
-          fontFamilyFallback: serifFallback,
+      textTheme: TextTheme(
+        // Editorial serif headlines (Newsreader, loaded via google_fonts).
+        headlineMedium: GoogleFonts.newsreader(
           fontSize: 23,
           fontWeight: FontWeight.w700,
           height: 1.18,
           color: PulseColors.foreground,
           letterSpacing: -0.2,
         ),
-        titleLarge: TextStyle(
-          fontFamily: 'Georgia',
-          fontFamilyFallback: serifFallback,
+        titleLarge: GoogleFonts.newsreader(
           fontSize: 20,
           fontWeight: FontWeight.w700,
           color: PulseColors.foreground,
