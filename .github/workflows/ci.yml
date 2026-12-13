@@ -28,8 +28,10 @@ jobs:
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
       - run: supabase start
       - run: supabase db reset
+      # CLI v3 removed `db query`/`db advisors`: use psql in the db
+      # container for the seed check and `issues` for advisors.
       - name: Seed was applied
-        run: supabase db query --local "select count(*) as news_cards from public.news_cards;"
+        run: docker exec -i "$(docker ps --filter name=supabase_db --format '{{.Names}}' | head -1)" psql -U postgres -tAc "select count(*) as news_cards from public.news_cards;"
       - name: Security advisors
-        run: supabase db advisors --local --type security --fail-on error
+        run: supabase issues --type security --fail-on critical
       # TODO: pgTAP tests (supabase/tests/) under the secure-supabase-rls skill.
