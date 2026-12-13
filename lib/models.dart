@@ -1,0 +1,153 @@
+// Core data models for PulseSwipe (demo/MVP versions).
+//
+// Later, these same models can be filled from Firebase/Firestore or a
+// Gemini-powered pipeline — see services/news_repository.dart.
+
+enum NewsCategory { all, local, stock, sports, movies, tech, following }
+
+extension NewsCategoryLabel on NewsCategory {
+  String get label => switch (this) {
+    NewsCategory.all => 'All News',
+    NewsCategory.local => 'Local News',
+    NewsCategory.stock => 'Stock Market',
+    NewsCategory.sports => 'Sports',
+    NewsCategory.movies => 'Movies',
+    NewsCategory.tech => 'Tech',
+    NewsCategory.following => 'Following',
+  };
+}
+
+/// Categories that real news cards belong to (excludes all/following filters).
+const List<NewsCategory> realCategories = [
+  NewsCategory.local,
+  NewsCategory.stock,
+  NewsCategory.sports,
+  NewsCategory.movies,
+  NewsCategory.tech,
+];
+
+class NewsCard {
+  const NewsCard({
+    required this.id,
+    required this.category,
+    required this.headline,
+    required this.summary,
+    required this.sourceTag,
+    required this.authorHandle,
+    required this.authorName,
+    required this.timeLabel,
+    required this.vScore,
+    required this.tags,
+    this.location,
+    this.sharedByHandle,
+    this.likeCount = 0,
+    this.commentCount = 0,
+    this.shareCount = 0,
+    this.coverIndex = 0,
+  });
+
+  final String id;
+  final NewsCategory category;
+
+  /// Max 10 words (enforced by tests for seed data).
+  final String headline;
+
+  /// 55–65 word summary (enforced by tests for seed data).
+  final String summary;
+
+  /// e.g. 'Trending on X', 'AI Digest', 'Verified Citizen', 'User Submitted'.
+  final String sourceTag;
+
+  final String authorHandle;
+  final String authorName;
+  final String timeLabel;
+
+  /// Virality score 1–100 (see PRD ranking formula).
+  final double vScore;
+
+  final List<String> tags;
+  final String? location;
+
+  /// If a friend already shared this card, the feed gives it a social boost.
+  final String? sharedByHandle;
+
+  final int likeCount;
+  final int commentCount;
+  final int shareCount;
+
+  /// Picks a gradient variant for the cover visual (0–3).
+  final int coverIndex;
+
+  NewsCard copyWith({int? likeCount, int? commentCount, int? shareCount}) {
+    return NewsCard(
+      id: id,
+      category: category,
+      headline: headline,
+      summary: summary,
+      sourceTag: sourceTag,
+      authorHandle: authorHandle,
+      authorName: authorName,
+      timeLabel: timeLabel,
+      vScore: vScore,
+      tags: tags,
+      location: location,
+      sharedByHandle: sharedByHandle,
+      likeCount: likeCount ?? this.likeCount,
+      commentCount: commentCount ?? this.commentCount,
+      shareCount: shareCount ?? this.shareCount,
+      coverIndex: coverIndex,
+    );
+  }
+}
+
+class CardComment {
+  const CardComment({
+    required this.id,
+    required this.authorHandle,
+    required this.text,
+    required this.timeLabel,
+  });
+
+  final String id;
+  final String authorHandle;
+  final String text;
+  final String timeLabel;
+}
+
+class DemoContact {
+  const DemoContact({
+    required this.id,
+    required this.name,
+    required this.handle,
+    required this.colorSeed,
+    required this.lastPreview,
+    this.unread = 0,
+  });
+
+  final String id;
+  final String name;
+  final String handle;
+  final int colorSeed;
+  final String lastPreview;
+  final int unread;
+}
+
+class DmMessage {
+  DmMessage({
+    required this.id,
+    required this.fromMe,
+    this.text,
+    this.newsId,
+    Map<String, int>? reactions,
+  }) : reactions = reactions ?? {};
+
+  final String id;
+  final bool fromMe;
+  final String? text;
+
+  /// When set, this message is a shared news card (rich mini-card in chat).
+  final String? newsId;
+
+  /// Emoji -> count, e.g. {'🔥': 3}.
+  final Map<String, int> reactions;
+}

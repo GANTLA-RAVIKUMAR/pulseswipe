@@ -1,0 +1,200 @@
+// In-memory app state for the PulseSwipe prototype.
+//
+// Holds the news cards, the user's interest profile (which the
+// recommendation engine updates on every like/save/share/comment/dislike),
+// comments, and DM threads. Everything lives in memory for now; the
+// repository layer (services/news_repository.dart) is where Firebase /
+// Gemini data will plug in later without changing the UI.
+
+import 'package:flutter/foundation.dart';
+
+import 'demo_data.dart';
+import 'models.dart';
+import 'recommendation.dart';
+
+class AppState extends ChangeNotifier {
+  AppState({List<NewsCard>? initialCards}) {
+    _cards = initialCards != null ? [...initialCards] : [...seedCards];
+    _threads = seedDmThreads();
+  }
+
+  late List<NewsCard> _cards;
+  late Map<String, List<DmMessage>> _threads;
+  final Map<String, List<CardComment>> _commentsByCard = {};
+
+  /// The recommendation engine's memory of what this user cares about.
+  final InterestProfile profile = InterestProfile();
+
+  final Set<String> _likedIds = {};
+  final Set<String> _savedIds = {};
+  final Set<String> _dislikedIds = {};
+  final Set<String> _commentedIds = {};
+  final Set<String> _seenIds = {};
+  final Set<String> _readContactIds = {};
+
+  List<NewsCard> get cards => List.unmodifiable(_cards);
+
+  Set<String> get seenIds => Set.unmodifiable(_seenIds);
+
+  bool isLiked(String id) => _likedIds.contains(id);
+  bool isSaved(String id) => _savedIds.contains(id);
+  bool isDisliked(String id) => _dislikedIds.contains(id);
+  bool hasSeen(String id) => _seenIds.contains(id);
+
+  int get likedCount => _likedIds.length;
+  int get savedCount => _savedIds.length;
+  int get commentedCount => _commentedIds.length;
+
+  NewsCard? cardById(String id) {
+    for (final card in _cards) {
+      if (card.id == id) return card;
+    }
+    return null;
+  }
+
+  DemoContact? contactById(String id) {
+    for (final contact in seedContacts) {
+      if (contact.id == id) return contact;
+    }
+    return null;
+  }
+
+  void _replaceCard(NewsCard updated) {
+    final index = _cards.indexWhere((c) => c.id == updated.id);
+    if (index >= 0) _cards[index] = updated;
+  }
+
+  // -- Feed actions (weights from recommendation.dart) ----------------------
+
+  void toggleLike(NewsCard card) {
+    if (_likedIds.contains(card.id)) {
+      _likedIds.remove(card.id);
+      profile.apply(card, -FeedWeights.like);
+      _replaceCard(card.copyWith(likeCount: card.likeCount - 1));
+    } else {
+      _likedIds.add(card.id);
+      profile.apply(card, FeedWeights.like);
+      _replaceCard(card.copyWith(likeCount: card.likeCount + 1));
+    }
+    notifyListeners();
+  }
+
+  void toggleSave(NewsCard card) {
+    if (_savedIds.contains(card.id)) {
+      _savedIds.remove(card.id);
+      profile.apply(card, -FeedWeights.save);
+    } else {
+      _savedIds.add(card.id);
+      profile.apply(card, FeedWeights.save);
+    }
+    notifyListeners();
+  }
+
+  void toggleDislike(NewsCard card) {
+    if (_dislikedIds.contains(card.id)) {
+      _dislikedIds.remove(card.id);
+      // Undo the tag penalty and lift the 24h category suppression.
+      profile.apply(card, -FeedWeights.dislikeTagDelta);
+      profile.clearSuppression(card.category);
+    } else {
+      _dislikedIds.add(card.id);
+      profile.applyDislike(card);
+    }
+    notifyListeners();
+  }
+
+  void markSeen(String id) {
+    if (_seenIds.add(id)) notifyListeners();
+  }
+
+  // -- Comments --------------------------------------------------------------
+
+  List<CardComment> commentsFor(NewsCard card) {
+    return _commentsByCard.putIfAbsent(card.id, () {
+      final pool = categoryCommentPool[card.category] ?? const <CardComment>[];
+      return [...pool];
+    });
+  }
+
+  void addComment(NewsCard card, String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    commentsFor(card).add(
+      CardComment(
+        id: 'user-comment-${DateTime.now().microsecondsSinceEpoch}',
+        authorHandle: '@you',
+        text: trimmed,
+        timeLabel: 'now',
+      ),
+    );
+    _replaceCard(card.copyWith(commentCount: card.commentCount + 1));
+    // Commenting is a moderate positive signal (+0.5), once per card.
+    if (_commentedIds.add(card.id)) {
+      profile.apply(card, FeedWeights.comment);
+    }
+    notifyListeners();
+  }
+
+  // -- Sharing + DMs -----------------------------------------------------------
+
+  /// Sends [card] as a rich news card into the DM thread with [contact].
+  void shareCardTo(NewsCard card, DemoContact contact, String? note) {
+    profile.apply(card, FeedWeights.share);
+    _replaceCard(card.copyWith(shareCount: card.shareCount + 1));
+    threadFor(contact.id).add(
+      DmMessage(
+        id: 'dm-${DateTime.now().microsecondsSinceEpoch}',
+        fromMe: true,
+        newsId: card.id,
+        text: (note == null || note.trim().isEmpty) ? null : note.trim(),
+      ),
+    );
+    notifyListeners();
+  }
+
+  List<DmMessage> threadFor(String contactId) {
+    return _threads.putIfAbsent(contactId, () => []);
+  }
+
+  void sendDmText(String contactId, String text, {String? replyToNewsId}) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty && replyToNewsId == null) return;
+    threadFor(contactId).add(
+      DmMessage(
+        id: 'dm-${DateTime.now().microsecondsSinceEpoch}',
+        fromMe: true,
+        text: trimmed.isEmpty ? null : trimmed,
+        newsId: replyToNewsId,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void markContactRead(String contactId) {
+    if (_readContactIds.add(contactId)) notifyListeners();
+  }
+
+  int unreadFor(DemoContact contact) =>
+      _readContactIds.contains(contact.id) ? 0 : contact.unread;
+
+  int get totalUnread => seedContacts.fold(0, (sum, c) => sum + unreadFor(c));
+
+  String lastPreviewFor(DemoContact contact) {
+    final thread = _threads[contact.id];
+    if (thread == null || thread.isEmpty) return contact.lastPreview;
+    final last = thread.last;
+    if (last.text != null && last.text!.isNotEmpty) return last.text!;
+    if (last.newsId != null) return 'Shared a news card';
+    return contact.lastPreview;
+  }
+
+  // -- User-generated news -----------------------------------------------------
+
+  void addUserCard(NewsCard card) {
+    _cards.insert(0, card);
+    notifyListeners();
+  }
+
+  List<NewsCard> get savedCards =>
+      _cards.where((c) => _savedIds.contains(c.id)).toList();
+}

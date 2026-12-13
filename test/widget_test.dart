@@ -1,0 +1,128 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pulseswipe/demo_data.dart';
+import 'package:pulseswipe/main.dart';
+import 'package:pulseswipe/models.dart';
+import 'package:pulseswipe/recommendation.dart';
+
+int _words(String text) =>
+    text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+
+void main() {
+  group('seed data follows PRD copy rules', () {
+    test('every headline is max 10 words', () {
+      for (final card in seedCards) {
+        expect(
+          _words(card.headline),
+          lessThanOrEqualTo(10),
+          reason: '${card.id} headline has ${_words(card.headline)} words',
+        );
+      }
+    });
+
+    test('every summary is 55-65 words', () {
+      for (final card in seedCards) {
+        final count = _words(card.summary);
+        expect(
+          count,
+          inInclusiveRange(55, 65),
+          reason: '${card.id} summary has $count words',
+        );
+      }
+    });
+
+    test('all main categories are represented', () {
+      final categories = seedCards.map((c) => c.category).toSet();
+      for (final category in realCategories) {
+        expect(categories, contains(category));
+      }
+    });
+  });
+
+  group('recommendation engine', () {
+    NewsCard byId(String id) => seedCards.firstWhere((c) => c.id == id);
+
+    test('liking a tech card boosts tech above sports', () {
+      final profile = InterestProfile();
+      final tech = byId('tech-gemini');
+      final sports = byId('sports-cricket');
+
+      final before = rankFeed([tech, sports], profile, seenIds: {});
+      // Higher V-score wins before any interaction.
+      expect(before.first.id, 'sports-cricket');
+
+      profile.apply(tech, FeedWeights.like);
+      final after = rankFeed([tech, sports], profile, seenIds: {});
+      expect(after.first.id, 'tech-gemini');
+    });
+
+    test('dislike suppresses the category', () {
+      final profile = InterestProfile();
+      profile.applyDislike(byId('sports-cricket'));
+      expect(profile.categoryScore(NewsCategory.sports), -1.5);
+    });
+
+    test('seen cards get a penalty', () {
+      final profile = InterestProfile();
+      final card = byId('tech-gemini');
+      final unseen = feedScore(card, profile, seenIds: {});
+      final seen = feedScore(card, profile, seenIds: {card.id});
+      expect(seen, lessThan(unseen));
+    });
+  });
+
+  testWidgets('feed shows first card, Chats tab opens messages', (
+    tester,
+  ) async {
+    // Phone-sized surface (390x844 logical) like a real device.
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('All News'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_border_rounded), findsWidgets);
+    expect(find.byIcon(Icons.send_rounded), findsWidgets);
+
+    await tester.tap(find.text('Chats'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Messages'), findsOneWidget);
+    expect(find.text('Priya Nair'), findsOneWidget);
+  });
+
+  testWidgets('small phone 320x568 renders feed without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(960, 1704); // 320x568 logical
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('All News'), findsOneWidget);
+  });
+
+  testWidgets('landscape renders feed without overflow', (tester) async {
+    tester.view.physicalSize = const Size(2532, 1170); // 844x390 logical
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('All News'), findsOneWidget);
+  });
+}

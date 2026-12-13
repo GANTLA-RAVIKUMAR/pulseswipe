@@ -1,0 +1,338 @@
+// PulseSwipe — social-first AI short news (prototype).
+//
+// Phase 1 + UI prototype in one app:
+//   * Vertical swipe news deck with categories and weighted ranking
+//   * Instagram-style DM sharing with rich news cards
+//   * Post News composer with simulated AI pre-check
+// All data is demo/seed data for now; services/news_repository.dart is
+// where Firebase/Gemini data plugs in later.
+
+import 'package:flutter/material.dart';
+
+import 'app_state.dart';
+import 'chat_pages.dart';
+import 'feed_page.dart';
+import 'models.dart';
+import 'post_page.dart';
+import 'services/news_repository.dart';
+import 'services/supabase_client.dart';
+import 'theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Connect APIs: Supabase first (publishable key via --dart-define),
+  // demo seed data as fallback so the app always runs. Key values are
+  // never printed. VAPI_API_KEY is validated separately by
+  // tool/check_api_keys.ps1 — it is not used by the Flutter client.
+  List<NewsCard>? initialCards;
+  try {
+    final client = await PulseSupabase.init();
+    if (client != null) {
+      final fetched = await SupabaseNewsRepository(client).fetchCards();
+      if (fetched.isNotEmpty) initialCards = fetched;
+    }
+  } catch (e) {
+    debugPrint('Supabase cards fetch failed, using demo data: $e');
+  }
+
+  runApp(PulseSwipeApp(initialCards: initialCards));
+}
+
+class PulseSwipeApp extends StatelessWidget {
+  const PulseSwipeApp({super.key, this.initialCards});
+
+  /// Cards loaded from Supabase at startup; null = built-in demo cards.
+  final List<NewsCard>? initialCards;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'PulseSwipe',
+      debugShowCheckedModeBanner: false,
+      theme: PulseTheme.data(),
+      home: _ShellPage(initialCards: initialCards),
+    );
+  }
+}
+
+class _ShellPage extends StatefulWidget {
+  const _ShellPage({this.initialCards});
+
+  final List<NewsCard>? initialCards;
+
+  @override
+  State<_ShellPage> createState() => _ShellPageState();
+}
+
+class _ShellPageState extends State<_ShellPage> {
+  late final AppState _state = AppState(initialCards: widget.initialCards);
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _state,
+      builder: (context, _) {
+        final unread = _state.totalUnread;
+        return Scaffold(
+          body: IndexedStack(
+            index: _index,
+            children: [
+              FeedPage(state: _state),
+              DmListPage(state: _state),
+              PostNewsPage(
+                state: _state,
+                onPublished: () => setState(() => _index = 0),
+              ),
+              SavedPage(state: _state),
+              ProfilePage(state: _state),
+            ],
+          ),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: (index) => setState(() => _index = index),
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.newspaper_rounded),
+                label: 'News',
+              ),
+              NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: unread > 0,
+                  label: Text('$unread'),
+                  child: const Icon(Icons.chat_bubble_rounded),
+                ),
+                label: 'Chats',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.add_circle_rounded),
+                label: 'Post',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.bookmark_rounded),
+                label: 'Saved',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.person_rounded),
+                label: 'Me',
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Saved cards
+// ---------------------------------------------------------------------------
+
+class SavedPage extends StatelessWidget {
+  const SavedPage({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: state,
+      builder: (context, _) {
+        final saved = state.savedCards;
+        return Scaffold(
+          appBar: AppBar(title: const Text('Saved news')),
+          body: saved.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Text(
+                      'No saved cards yet.\nTap the bookmark button on any news card and it will live here.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: saved.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final card = saved[index];
+                    return ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: categoryColor(card.category),
+                        child: Icon(
+                          categoryIcon(card.category),
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                      ),
+                      title: Text(
+                        card.headline,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        '${card.category.label} • ${card.sourceTag} • ${card.timeLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              NewsDetailPage(state: state, card: card),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        );
+      },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Profile + interest-vector visualization
+// ---------------------------------------------------------------------------
+
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: state,
+      builder: (context, _) {
+        final profile = state.profile;
+        return Scaffold(
+          appBar: AppBar(title: const Text('Profile')),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Row(
+                children: [
+                  const CircleAvatar(
+                    radius: 32,
+                    backgroundColor: Colors.indigo,
+                    child: Text(
+                      'Y',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'You',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        '@you',
+                        style: TextStyle(color: PulseColors.mutedForeground),
+                      ),
+                      Text(
+                        'Citizen reporter (demo)',
+                        style: TextStyle(color: PulseColors.mutedForeground),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _stat('Liked', state.likedCount),
+                  _stat('Saved', state.savedCount),
+                  _stat('Commented', state.commentedCount),
+                ],
+              ),
+              const SizedBox(height: 28),
+              const Text(
+                'Your interests (feed learns from you)',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Like, save, share and comment to teach the feed. '
+                'Dislike suppresses a category for 24 hours.',
+                style: TextStyle(color: PulseColors.mutedForeground),
+              ),
+              const SizedBox(height: 12),
+              for (final category in realCategories)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            categoryIcon(category),
+                            size: 18,
+                            color: categoryColor(category),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(category.label),
+                          const Spacer(),
+                          Text(
+                            profile.categoryScore(category).toStringAsFixed(1),
+                            style: const TextStyle(
+                              color: PulseColors.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      LinearProgressIndicator(
+                        value: ((profile.categoryScore(category) + 2) / 6)
+                            .clamp(0, 1)
+                            .toDouble(),
+                        color: categoryColor(category),
+                        minHeight: 8,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      if (profile.suppressedUntil[category] != null &&
+                          profile.suppressedUntil[category]!.isAfter(
+                            DateTime.now(),
+                          ))
+                        const Text(
+                          'Suppressed for 24h after a dislike',
+                          style: TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 12,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _stat(String label, int value) {
+    return Column(
+      children: [
+        Text(
+          '$value',
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        ),
+        Text(label, style: const TextStyle(color: PulseColors.mutedForeground)),
+      ],
+    );
+  }
+}
