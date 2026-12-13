@@ -9,12 +9,15 @@
 import 'package:flutter/foundation.dart';
 
 import 'demo_data.dart';
+import 'demo_data_generated.dart';
 import 'models.dart';
 import 'recommendation.dart';
 
 class AppState extends ChangeNotifier {
   AppState({List<NewsCard>? initialCards}) {
-    _cards = initialCards != null ? [...initialCards] : [...seedCards];
+    _cards = initialCards != null
+        ? [...initialCards]
+        : [...seedCards, ...seedUploadCards];
     _threads = seedDmThreads();
   }
 

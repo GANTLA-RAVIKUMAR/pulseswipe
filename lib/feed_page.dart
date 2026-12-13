@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'app_state.dart';
 import 'demo_data.dart';
+import 'demo_data_generated.dart';
 import 'models.dart';
 import 'recommendation.dart';
 import 'theme.dart';
@@ -1030,6 +1031,11 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
   final messenger = ScaffoldMessenger.of(context);
   final noteController = TextEditingController();
   var query = '';
+  // Frequent contacts first, then the 100 dummy users (searchable).
+  final sharePool = [
+    ...seedContacts,
+    for (final user in seedDummyUsers) user.toContact(),
+  ];
 
   showModalBottomSheet<void>(
     context: context,
@@ -1041,7 +1047,7 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
       return StatefulBuilder(
         builder: (context, setSheetState) {
           final q = query.toLowerCase();
-          final matches = seedContacts
+          final matches = sharePool
               .where(
                 (c) =>
                     q.isEmpty ||

@@ -132,6 +132,37 @@ class DemoContact {
   final int unread;
 }
 
+/// A generated dummy user (100 in demo_data_generated.dart): an Indian
+/// name/handle/city plus their favourite news categories. Their uploads
+/// are cards in `seedUploadCards`, written into those categories.
+class DummyUser {
+  const DummyUser({
+    required this.id,
+    required this.name,
+    required this.handle,
+    required this.city,
+    required this.favoriteCategories,
+  });
+
+  final String id;
+  final String name;
+  final String handle;
+  final String city;
+  final List<NewsCategory> favoriteCategories;
+
+  String get favoriteLabels =>
+      favoriteCategories.map((c) => c.label).join(', ');
+
+  DemoContact toContact() => DemoContact(
+    id: id,
+    name: name,
+    handle: handle,
+    colorSeed: handle.length,
+    lastPreview: '',
+    unread: 0,
+  );
+}
+
 class DmMessage {
   DmMessage({
     required this.id,

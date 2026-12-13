@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'app_state.dart';
 import 'demo_data.dart';
+import 'demo_data_generated.dart';
 import 'feed_page.dart';
 import 'models.dart';
 import 'theme.dart';
@@ -25,54 +26,107 @@ class DmListPage extends StatelessWidget {
       builder: (context, _) {
         return Scaffold(
           appBar: AppBar(title: const Text('Messages')),
-          body: ListView.separated(
-            itemCount: seedContacts.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (context, index) {
-              final contact = seedContacts[index];
-              final unread = state.unreadFor(contact);
-              return ListTile(
-                leading: ContactAvatar(
-                  name: contact.name,
-                  colorSeed: contact.colorSeed,
-                  radius: 26,
-                ),
-                title: Text(
-                  contact.name,
-                  style: TextStyle(
-                    fontWeight: unread > 0 ? FontWeight.bold : FontWeight.w600,
+          body: ListView(
+            children: [
+              for (final contact in seedContacts) ...[
+                ListTile(
+                  leading: ContactAvatar(
+                    name: contact.name,
+                    colorSeed: contact.colorSeed,
+                    radius: 26,
                   ),
-                ),
-                subtitle: Text(
-                  '${contact.handle} • ${state.lastPreviewFor(contact)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: unread > 0
-                    ? CircleAvatar(
-                        radius: 11,
-                        backgroundColor: Colors.red,
-                        child: Text(
-                          '$unread',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      )
-                    : null,
-                onTap: () {
-                  state.markContactRead(contact.id);
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          ChatThreadPage(state: state, contact: contact),
+                  title: Text(
+                    contact.name,
+                    style: TextStyle(
+                      fontWeight: state.unreadFor(contact) > 0
+                          ? FontWeight.bold
+                          : FontWeight.w600,
                     ),
-                  );
-                },
-              );
-            },
+                  ),
+                  subtitle: Text(
+                    '${contact.handle} • ${state.lastPreviewFor(contact)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: state.unreadFor(contact) > 0
+                      ? CircleAvatar(
+                          radius: 11,
+                          backgroundColor: Colors.red,
+                          child: Text(
+                            '${state.unreadFor(contact)}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        )
+                      : null,
+                  onTap: () {
+                    state.markContactRead(contact.id);
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            ChatThreadPage(state: state, contact: contact),
+                      ),
+                    );
+                  },
+                ),
+              ],
+              const Divider(height: 1),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Suggested people',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: PulseColors.foreground,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      '100 dummy users with favourite categories — tap to message, or find them in Share search.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: PulseColors.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              for (final user in seedDummyUsers)
+                ListTile(
+                  leading: ContactAvatar(
+                    name: user.name,
+                    colorSeed: user.handle.length,
+                    radius: 26,
+                  ),
+                  title: Text(
+                    user.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    '${user.handle} • ${user.city} • ${user.favoriteLabels}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    final contact = user.toContact();
+                    state.markContactRead(contact.id);
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            ChatThreadPage(state: state, contact: contact),
+                      ),
+                    );
+                  },
+                ),
+            ],
           ),
         );
       },

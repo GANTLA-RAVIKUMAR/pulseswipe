@@ -183,3 +183,29 @@ create policy "user_interactions: public insert"
   on public.user_interactions for insert
   to anon, authenticated
   with check (action in ('like', 'save', 'share', 'comment', 'dislike'));
+
+-- ---------------------------------------------------------------------------
+-- profiles: app users (100 dummy Indian users seeded for the prototype —
+-- see tool/gen_dummy_data.py). favorite_categories drives personalization
+-- seeds; uploads appear as news_cards with author_handle = their handle.
+-- ---------------------------------------------------------------------------
+create table public.profiles (
+  id text primary key,
+  name text not null,
+  handle text not null unique,
+  city text,
+  favorite_categories text[] not null default '{}',
+  created_at timestamptz not null default now()
+);
+
+create index profiles_handle_idx on public.profiles (handle);
+
+alter table public.profiles enable row level security;
+revoke all on public.profiles from anon, authenticated;
+grant select on public.profiles to anon, authenticated;
+grant select, insert, update, delete on public.profiles to service_role;
+
+create policy "profiles: public read"
+  on public.profiles for select
+  to anon, authenticated
+  using (true);

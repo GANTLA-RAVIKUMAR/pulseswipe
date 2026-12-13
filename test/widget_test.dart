@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:pulseswipe/demo_data.dart';
+import 'package:pulseswipe/demo_data_generated.dart';
 import 'package:pulseswipe/main.dart';
 import 'package:pulseswipe/models.dart';
 import 'package:pulseswipe/recommendation.dart';
@@ -38,6 +39,39 @@ void main() {
       final categories = seedCards.map((c) => c.category).toSet();
       for (final category in realCategories) {
         expect(categories, contains(category));
+      }
+    });
+  });
+
+  group('dummy users and their uploads', () {
+    test('100 unique users, each with favourite categories', () {
+      expect(seedDummyUsers.length, 100);
+      expect(seedDummyUsers.map((u) => u.handle).toSet().length, 100);
+      for (final user in seedDummyUsers) {
+        expect(user.favoriteCategories, isNotEmpty, reason: user.handle);
+        expect(
+          realCategories.toSet().containsAll(user.favoriteCategories),
+          isTrue,
+          reason: user.handle,
+        );
+      }
+    });
+
+    test('uploads obey copy rules and match author favourites', () {
+      expect(seedUploadCards.length, greaterThanOrEqualTo(24));
+      final byHandle = {for (final user in seedDummyUsers) user.handle: user};
+      for (final card in seedUploadCards) {
+        expect(_words(card.headline), lessThanOrEqualTo(10), reason: card.id);
+        final count = _words(card.summary);
+        expect(count, inInclusiveRange(55, 65), reason: '${card.id}: $count');
+        final author = byHandle[card.authorHandle];
+        expect(author, isNotNull, reason: card.id);
+        expect(
+          author!.favoriteCategories,
+          contains(card.category),
+          reason: '${card.id} not in ${card.authorHandle} favourites',
+        );
+        expect(card.sourceTag, 'User Submitted');
       }
     });
   });
