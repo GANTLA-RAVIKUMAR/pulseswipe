@@ -29,6 +29,7 @@ Search grounding cover "trending news from the internet" legitimately.
 import argparse
 import difflib
 import hashlib
+import html as html_lib
 import json
 import os
 import random
@@ -105,6 +106,27 @@ def config_value(name, local_env):
 
 def strip_html(text):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text or "")).strip()
+
+
+def fetch_article_text(url):
+    """Best-effort openly-fetchable article text (paragraphs only).
+
+    Returns '' if the page cannot be fetched/read — callers fall back
+    to the RSS description. No paywall/robots bypass: a 403 simply
+    means we skip enrichment for that story.
+    """
+    resp = requests.get(
+        url,
+        timeout=15,
+        headers={"User-Agent": "PulseSwipeNewsroom/1.0 (RSS reader; contact via repo)"},
+    )
+    resp.raise_for_status()
+    paragraphs = re.findall(r"<p[^>]*>(.*?)</p>", resp.text, flags=re.DOTALL | re.IGNORECASE)
+    texts = [
+        strip_html(html_lib.unescape(p)) for p in paragraphs
+    ]
+    joined = " ".join(t for t in texts if len(t) > 40)
+    return joined[:4000]
 
 
 def local_name(tag):
@@ -328,6 +350,22 @@ def main() -> int:
     for story in stories:
         if len(cards) >= limit:
             break
+        # Enrich short RSS teasers with the linked article text when
+        # openly fetchable; skip sources with too little material for
+        # the editor to verify (saves Gemini calls on thin teasers).
+        if not args.dry_run and "_premade" not in story:
+            if len(story.get("description", "")) < 600 and story.get("link", "").startswith("http"):
+                try:
+                    enriched = fetch_article_text(story["link"])
+                    if len(enriched) > len(story["description"]):
+                        story = {**story, "description": enriched}
+                        print(f"Enriched '{story['title'][:50]}...' -> {len(enriched)} chars")
+                except Exception as exc:
+                    print(f"Article fetch skipped ({type(exc).__name__}) for {story['feed']}")
+            if word_count(story["title"]) + word_count(story["description"]) < 45:
+                print(f"SKIP short source ({story['feed']}): {story['title'][:60]}")
+                skipped += 1
+                continue
         try:
             if args.dry_run:
                 edited = mock_card(story)
