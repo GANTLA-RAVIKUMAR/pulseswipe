@@ -210,6 +210,93 @@ class NewsCardView extends StatelessWidget {
     );
   }
 
+  /// Compact horizontal action bar for short screens, where the
+  /// vertical rail cannot fit without overflowing (see widget tests
+  /// at 320x568 and landscape).
+  Widget _miniDock(BuildContext context, NewsCard current) {
+    final glass = PulseColors.muted;
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: Color(0xFFEEEEEE))),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _railAction(
+              icon: state.isLiked(current.id)
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              semanticLabel: 'Like, ${formatCount(current.likeCount)} likes',
+              badgeLabel: formatCount(current.likeCount),
+              backgroundColor: state.isLiked(current.id)
+                  ? PulseColors.primary
+                  : glass,
+              iconColor: state.isLiked(current.id)
+                  ? Colors.white
+                  : PulseColors.foreground,
+              active: state.isLiked(current.id),
+              size: 44,
+              onPressed: () => state.toggleLike(current),
+            ),
+            _railAction(
+              icon: state.isDisliked(current.id)
+                  ? Icons.thumb_down_rounded
+                  : Icons.thumb_down_outlined,
+              semanticLabel: 'Dislike',
+              backgroundColor: state.isDisliked(current.id)
+                  ? PulseColors.primary
+                  : glass,
+              iconColor: state.isDisliked(current.id)
+                  ? Colors.white
+                  : PulseColors.foreground,
+              active: state.isDisliked(current.id),
+              size: 44,
+              onPressed: () => state.toggleDislike(current),
+            ),
+            _railAction(
+              icon: Icons.mode_comment_outlined,
+              semanticLabel:
+                  'Comment, ${formatCount(current.commentCount)} comments',
+              badgeLabel: formatCount(current.commentCount),
+              backgroundColor: glass,
+              iconColor: PulseColors.foreground,
+              size: 44,
+              onPressed: () => showCommentsSheet(context, state, current),
+            ),
+            _railAction(
+              icon: state.isSaved(current.id)
+                  ? Icons.bookmark_rounded
+                  : Icons.bookmark_border_rounded,
+              semanticLabel: 'Save',
+              backgroundColor: state.isSaved(current.id)
+                  ? PulseColors.accent
+                  : glass,
+              iconColor: state.isSaved(current.id)
+                  ? Colors.white
+                  : PulseColors.foreground,
+              active: state.isSaved(current.id),
+              size: 44,
+              onPressed: () => state.toggleSave(current),
+            ),
+            _railAction(
+              icon: Icons.send_rounded,
+              semanticLabel: 'Share news card',
+              backgroundColor: PulseColors.accent,
+              iconColor: Colors.white,
+              size: 48,
+              onPressed: () => showShareSheet(context, state, current),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // Always render the freshest copy of the card (counts change on tap).
@@ -217,312 +304,333 @@ class NewsCardView extends StatelessWidget {
     final gradient = _gradients[current.coverIndex.abs() % _gradients.length];
     final catColor = categoryColor(current.category);
 
-    return Column(
-      children: [
-        // ---- Visual (smaller share: text gets more room) -------------
-        Expanded(
-          flex: 10,
-          child: Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: gradient,
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final totalH = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : 800.0;
+        // Tall screens: vertical rail over the cover. Short screens:
+        // compact horizontal dock (the rail would overflow there).
+        final useRail = totalH >= 640;
+        return Column(
+          children: [
+            // ---- Visual (smaller share: text gets more room) -------------
+            Expanded(
+              flex: 10,
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: gradient,
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                  ),
+                ),
+                child: Stack(
+                  children: [
+                    Center(
+                      child: Icon(
+                        categoryIcon(current.category),
+                        size: 96,
+                        color: Colors.white.withValues(alpha: 0.92),
+                      ),
+                    ),
+                    // Swiss geometric decoration (does not carry information).
+                    Positioned(
+                      right: -36,
+                      top: 36,
+                      child: Container(
+                        width: 130,
+                        height: 130,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: -18,
+                      bottom: -18,
+                      child: Container(
+                        width: 84,
+                        height: 84,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.10),
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      // Below the feed top bar (menu/title/refresh) — never
+                      // in the same row, or they overlap (see screenshot fix).
+                      top: MediaQuery.of(context).padding.top + 64,
+                      left: 12,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          Chip(
+                            avatar: Icon(
+                              categoryIcon(current.category),
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                            label: Text(
+                              current.category.label,
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            backgroundColor: catColor.withValues(alpha: 0.92),
+                            side: BorderSide.none,
+                          ),
+                          Chip(
+                            avatar: Icon(
+                              sourceTagIcon(current.sourceTag),
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                            label: Text(
+                              current.sourceTag,
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            backgroundColor: Colors.black.withValues(
+                              alpha: 0.38,
+                            ),
+                            side: BorderSide.none,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (current.location != null)
+                      Positioned(
+                        // Below the category chips on the left — the right
+                        // side now belongs to the action rail.
+                        top: MediaQuery.of(context).padding.top + 108,
+                        left: 12,
+                        child: Chip(
+                          avatar: const Icon(
+                            Icons.location_on_rounded,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                          label: Text(
+                            current.location!,
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          backgroundColor: Colors.black.withValues(alpha: 0.38),
+                          side: BorderSide.none,
+                        ),
+                      ),
+                    if (current.sharedByHandle != null)
+                      Positioned(
+                        bottom: 12,
+                        left: 12,
+                        child: Chip(
+                          avatar: const Icon(
+                            Icons.person_add_rounded,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                          label: Text(
+                            'Shared by ${current.sharedByHandle}',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          backgroundColor: Colors.black.withValues(alpha: 0.45),
+                          side: BorderSide.none,
+                        ),
+                      ),
+                    if (showHint)
+                      Positioned(
+                        left: 12,
+                        bottom: 12,
+                        child: Chip(
+                          avatar: const Icon(
+                            Icons.swipe_rounded,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                          label: const Text(
+                            'Swipe up/down \u2022 Left: source',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: Colors.white,
+                            ),
+                          ),
+                          backgroundColor: Colors.black.withValues(alpha: 0.45),
+                          side: BorderSide.none,
+                        ),
+                      ),
+                    if (showActions && useRail)
+                      Positioned(
+                        // Reserve the top-bar zone (menu/title/refresh) so
+                        // the rail's top button never slides under it.
+                        top: 60,
+                        right: 12,
+                        bottom: 12,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final h = constraints.maxHeight.isFinite
+                                ? constraints.maxHeight
+                                : 400.0;
+                            final size = h >= 320
+                                ? 48.0
+                                : (h >= 290 ? 44.0 : 40.0);
+                            final gap = h >= 260 ? 10.0 : 6.0;
+                            final glass = Colors.black.withValues(alpha: 0.38);
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                _railAction(
+                                  icon: state.isLiked(current.id)
+                                      ? Icons.favorite_rounded
+                                      : Icons.favorite_border_rounded,
+                                  semanticLabel:
+                                      'Like, ${formatCount(current.likeCount)} likes',
+                                  badgeLabel: formatCount(current.likeCount),
+                                  backgroundColor: state.isLiked(current.id)
+                                      ? PulseColors.primary
+                                      : glass,
+                                  iconColor: Colors.white,
+                                  active: state.isLiked(current.id),
+                                  size: size,
+                                  onPressed: () => state.toggleLike(current),
+                                ),
+                                SizedBox(height: gap),
+                                _railAction(
+                                  icon: state.isDisliked(current.id)
+                                      ? Icons.thumb_down_rounded
+                                      : Icons.thumb_down_outlined,
+                                  semanticLabel: 'Dislike',
+                                  backgroundColor: state.isDisliked(current.id)
+                                      ? PulseColors.primary
+                                      : glass,
+                                  iconColor: Colors.white,
+                                  active: state.isDisliked(current.id),
+                                  size: size,
+                                  onPressed: () => state.toggleDislike(current),
+                                ),
+                                SizedBox(height: gap),
+                                _railAction(
+                                  icon: Icons.mode_comment_outlined,
+                                  semanticLabel:
+                                      'Comment, ${formatCount(current.commentCount)} comments',
+                                  badgeLabel: formatCount(current.commentCount),
+                                  backgroundColor: glass,
+                                  iconColor: Colors.white,
+                                  size: size,
+                                  onPressed: () => showCommentsSheet(
+                                    context,
+                                    state,
+                                    current,
+                                  ),
+                                ),
+                                SizedBox(height: gap),
+                                _railAction(
+                                  icon: state.isSaved(current.id)
+                                      ? Icons.bookmark_rounded
+                                      : Icons.bookmark_border_rounded,
+                                  semanticLabel: 'Save',
+                                  backgroundColor: state.isSaved(current.id)
+                                      ? PulseColors.accent
+                                      : glass,
+                                  iconColor: Colors.white,
+                                  active: state.isSaved(current.id),
+                                  size: size,
+                                  onPressed: () => state.toggleSave(current),
+                                ),
+                                SizedBox(height: gap),
+                                _railAction(
+                                  icon: Icons.send_rounded,
+                                  semanticLabel: 'Share news card',
+                                  backgroundColor: PulseColors.accent,
+                                  iconColor: Colors.white,
+                                  size: size + 4,
+                                  onPressed: () =>
+                                      showShareSheet(context, state, current),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
-            child: Stack(
-              children: [
-                Center(
-                  child: Icon(
-                    categoryIcon(current.category),
-                    size: 96,
-                    color: Colors.white.withValues(alpha: 0.92),
-                  ),
-                ),
-                // Swiss geometric decoration (does not carry information).
-                Positioned(
-                  right: -36,
-                  top: 36,
-                  child: Container(
-                    width: 130,
-                    height: 130,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.14),
-                        width: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: -18,
-                  bottom: -18,
-                  child: Container(
-                    width: 84,
-                    height: 84,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.10),
-                        width: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  // Below the feed top bar (menu/title/refresh) — never
-                  // in the same row, or they overlap (see screenshot fix).
-                  top: MediaQuery.of(context).padding.top + 64,
-                  left: 12,
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      Chip(
-                        avatar: Icon(
-                          categoryIcon(current.category),
-                          size: 16,
-                          color: Colors.white,
-                        ),
-                        label: Text(
-                          current.category.label,
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                        backgroundColor: catColor.withValues(alpha: 0.92),
-                        side: BorderSide.none,
-                      ),
-                      Chip(
-                        avatar: Icon(
-                          sourceTagIcon(current.sourceTag),
-                          size: 16,
-                          color: Colors.white,
-                        ),
-                        label: Text(
-                          current.sourceTag,
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                        backgroundColor: Colors.black.withValues(alpha: 0.38),
-                        side: BorderSide.none,
-                      ),
-                    ],
-                  ),
-                ),
-                if (current.location != null)
-                  Positioned(
-                    // Below the category chips on the left — the right
-                    // side now belongs to the action rail.
-                    top: MediaQuery.of(context).padding.top + 108,
-                    left: 12,
-                    child: Chip(
-                      avatar: const Icon(
-                        Icons.location_on_rounded,
-                        size: 16,
-                        color: Colors.white,
-                      ),
-                      label: Text(
-                        current.location!,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                      backgroundColor: Colors.black.withValues(alpha: 0.38),
-                      side: BorderSide.none,
-                    ),
-                  ),
-                if (current.sharedByHandle != null)
-                  Positioned(
-                    bottom: 12,
-                    left: 12,
-                    child: Chip(
-                      avatar: const Icon(
-                        Icons.person_add_rounded,
-                        size: 16,
-                        color: Colors.white,
-                      ),
-                      label: Text(
-                        'Shared by ${current.sharedByHandle}',
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                      backgroundColor: Colors.black.withValues(alpha: 0.45),
-                      side: BorderSide.none,
-                    ),
-                  ),
-                if (showHint)
-                  Positioned(
-                    left: 12,
-                    bottom: 12,
-                    child: Chip(
-                      avatar: const Icon(
-                        Icons.swipe_rounded,
-                        size: 14,
-                        color: Colors.white,
-                      ),
-                      label: const Text(
-                        'Swipe up/down \u2022 Left: source',
-                        style: TextStyle(fontSize: 10.5, color: Colors.white),
-                      ),
-                      backgroundColor: Colors.black.withValues(alpha: 0.45),
-                      side: BorderSide.none,
-                    ),
-                  ),
-                if (showActions)
-                  Positioned(
-                    // Reserve the top-bar zone (menu/title/refresh) so
-                    // the rail's top button never slides under it.
-                    top: 60,
-                    right: 12,
-                    bottom: 12,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final h = constraints.maxHeight.isFinite
-                            ? constraints.maxHeight
-                            : 400.0;
-                        final size = h >= 320 ? 48.0 : (h >= 260 ? 44.0 : 40.0);
-                        final gap = h >= 260 ? 10.0 : 6.0;
-                        final glass = Colors.black.withValues(alpha: 0.38);
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            _railAction(
-                              icon: state.isLiked(current.id)
-                                  ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
-                              semanticLabel:
-                                  'Like, ${formatCount(current.likeCount)} likes',
-                              badgeLabel: formatCount(current.likeCount),
-                              backgroundColor: state.isLiked(current.id)
-                                  ? PulseColors.primary
-                                  : glass,
-                              iconColor: Colors.white,
-                              active: state.isLiked(current.id),
-                              size: size,
-                              onPressed: () => state.toggleLike(current),
-                            ),
-                            SizedBox(height: gap),
-                            _railAction(
-                              icon: state.isDisliked(current.id)
-                                  ? Icons.thumb_down_rounded
-                                  : Icons.thumb_down_outlined,
-                              semanticLabel: 'Dislike',
-                              backgroundColor: state.isDisliked(current.id)
-                                  ? PulseColors.primary
-                                  : glass,
-                              iconColor: Colors.white,
-                              active: state.isDisliked(current.id),
-                              size: size,
-                              onPressed: () => state.toggleDislike(current),
-                            ),
-                            SizedBox(height: gap),
-                            _railAction(
-                              icon: Icons.mode_comment_outlined,
-                              semanticLabel:
-                                  'Comment, ${formatCount(current.commentCount)} comments',
-                              badgeLabel: formatCount(current.commentCount),
-                              backgroundColor: glass,
-                              iconColor: Colors.white,
-                              size: size,
-                              onPressed: () =>
-                                  showCommentsSheet(context, state, current),
-                            ),
-                            SizedBox(height: gap),
-                            _railAction(
-                              icon: state.isSaved(current.id)
-                                  ? Icons.bookmark_rounded
-                                  : Icons.bookmark_border_rounded,
-                              semanticLabel: 'Save',
-                              backgroundColor: state.isSaved(current.id)
-                                  ? PulseColors.accent
-                                  : glass,
-                              iconColor: Colors.white,
-                              active: state.isSaved(current.id),
-                              size: size,
-                              onPressed: () => state.toggleSave(current),
-                            ),
-                            SizedBox(height: gap),
-                            _railAction(
-                              icon: Icons.send_rounded,
-                              semanticLabel: 'Share news card',
-                              backgroundColor: PulseColors.accent,
-                              iconColor: Colors.white,
-                              size: size + 4,
-                              onPressed: () =>
-                                  showShareSheet(context, state, current),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
 
-        // ---- Headline + summary ----------------------------------------
-        Expanded(
-          flex: 9,
-          child: Container(
-            width: double.infinity,
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+            // ---- Headline + summary ----------------------------------------
+            Expanded(
+              flex: 9,
+              child: Container(
+                width: double.infinity,
+                color: Colors.white,
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ContactAvatar(
-                      name: current.authorName,
-                      colorSeed: current.coverIndex + 2,
-                      radius: 16,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${current.authorName}  ${current.authorHandle}',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                          color: PulseColors.foreground,
+                    Row(
+                      children: [
+                        ContactAvatar(
+                          name: current.authorName,
+                          colorSeed: current.coverIndex + 2,
+                          radius: 16,
                         ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${current.authorName}  ${current.authorHandle}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                              color: PulseColors.foreground,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Text(
+                          current.timeLabel,
+                          style: const TextStyle(
+                            color: PulseColors.mutedForeground,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Flexible(
+                      child: Text(
+                        current.headline,
+                        style: Theme.of(context).textTheme.headlineMedium,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    Text(
-                      current.timeLabel,
-                      style: const TextStyle(
-                        color: PulseColors.mutedForeground,
-                        fontSize: 12,
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: Text(
+                          current.summary,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                          maxLines: 8,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Flexible(
-                  child: Text(
-                    current.headline,
-                    style: Theme.of(context).textTheme.headlineMedium,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: Text(
-                      current.summary,
-                      style: Theme.of(context).textTheme.bodyLarge,
-                      maxLines: 8,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
-      ],
+            if (!useRail && showActions) _miniDock(context, current),
+          ],
+        );
+      },
     );
   }
 }
