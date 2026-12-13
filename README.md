@@ -1,4 +1,6 @@
-# PulseSwipe
+# Instanews
+
+Live at **https://instanews.live** (short AI news, swiped in seconds).
 
 Social-first AI short news — Flutter prototype (Phase 1 reader + full UI demo).
 

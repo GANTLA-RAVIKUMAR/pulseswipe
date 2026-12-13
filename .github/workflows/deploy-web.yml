@@ -31,7 +31,7 @@ jobs:
       # The secret key must NEVER be passed to a client build.
       - name: Build web
         run: |
-          flutter build web --base-href "/pulseswipe/" \
+          flutter build web --base-href "/" \
             --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} \
             --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5

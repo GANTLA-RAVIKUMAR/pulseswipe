@@ -239,7 +239,7 @@ class _PostNewsPageState extends State<PostNewsPage> {
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 summaryWords >= 55 && summaryWords <= 65
-                    ? 'Perfect length for a PulseSwipe card.'
+                    ? 'Perfect length for an Instanews card.'
                     : 'Cards read best at 55–65 words (you have $summaryWords).',
                 style: TextStyle(
                   color: summaryWords >= 55 && summaryWords <= 65

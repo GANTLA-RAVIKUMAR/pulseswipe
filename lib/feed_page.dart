@@ -1069,7 +1069,7 @@ class _FeedPageState extends State<FeedPage> {
             child: ListView(
               padding: EdgeInsets.zero,
               children: [
-                const DrawerHeader(
+                DrawerHeader(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [PulseColors.primary, PulseColors.foreground],
@@ -1081,8 +1081,16 @@ class _FeedPageState extends State<FeedPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.asset(
+                          'assets/branding/logo.png',
+                          height: 44,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       Text(
-                        'PulseSwipe',
+                        'Instanews',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 24,
@@ -1456,7 +1464,7 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
                       onPressed: () {
                         Clipboard.setData(
                           ClipboardData(
-                            text: 'https://pulseswipe.app/news/${card.id}',
+                            text: 'https://instanews.live/news/${card.id}',
                           ),
                         );
                         messenger.showSnackBar(

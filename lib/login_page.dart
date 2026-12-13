@@ -36,14 +36,13 @@ class LoginPage extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
-                  Icons.newspaper_rounded,
-                  size: 64,
-                  color: PulseColors.primary,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Image.asset('assets/branding/logo.png', height: 72),
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Welcome to PulseSwipe',
+                  'Welcome to Instanews',
                   style: Theme.of(context).textTheme.titleLarge,
                   textAlign: TextAlign.center,
                 ),

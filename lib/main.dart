@@ -51,7 +51,7 @@ class PulseSwipeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'PulseSwipe',
+      title: 'Instanews',
       debugShowCheckedModeBanner: false,
       theme: PulseTheme.data(),
       home: _ShellPage(initialCards: initialCards),
