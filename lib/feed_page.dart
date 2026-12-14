@@ -310,7 +310,6 @@ class NewsCardView extends StatelessWidget {
     // Always render the freshest copy of the card (counts change on tap).
     final current = state.cardById(card.id) ?? card;
     final gradient = _gradients[current.coverIndex.abs() % _gradients.length];
-    final catColor = categoryColor(current.category);
 
     return LayoutBuilder(
       builder: (context, constraints) {

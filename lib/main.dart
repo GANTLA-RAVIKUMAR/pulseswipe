@@ -220,7 +220,6 @@ class ProfilePage extends StatelessWidget {
     return AnimatedBuilder(
       animation: state,
       builder: (context, _) {
-        final profile = state.profile;
         final myPosts = state.cards
             .where((c) => c.authorHandle == '@you')
             .toList();
@@ -407,65 +406,6 @@ class ProfilePage extends StatelessWidget {
                   const Divider(height: 1),
                 ],
               ],
-              const SizedBox(height: 28),
-              const Text(
-                'Your interests (feed learns from you)',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Like, save, share and comment to teach the feed. '
-                'Dislike suppresses a category for 24 hours.',
-                style: TextStyle(color: PulseColors.mutedForeground),
-              ),
-              const SizedBox(height: 12),
-              for (final category in realCategories)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            categoryIcon(category),
-                            size: 18,
-                            color: categoryColor(category),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(category.label),
-                          const Spacer(),
-                          Text(
-                            profile.categoryScore(category).toStringAsFixed(1),
-                            style: const TextStyle(
-                              color: PulseColors.mutedForeground,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      LinearProgressIndicator(
-                        value: ((profile.categoryScore(category) + 2) / 6)
-                            .clamp(0, 1)
-                            .toDouble(),
-                        color: categoryColor(category),
-                        minHeight: 8,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      if (profile.suppressedUntil[category] != null &&
-                          profile.suppressedUntil[category]!.isAfter(
-                            DateTime.now(),
-                          ))
-                        const Text(
-                          'Suppressed for 24h after a dislike',
-                          style: TextStyle(
-                            color: Colors.redAccent,
-                            fontSize: 12,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
             ],
           ),
         );
