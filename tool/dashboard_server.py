@@ -15,6 +15,8 @@ import json
 import os
 import re
 import subprocess
+import threading
+import time
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,6 +41,11 @@ def load_env():
     return env
 
 
+# Serialize CLI subprocesses: gh/gddy share the Windows credential
+# store, and parallel calls intermittently fail to read it.
+_CLI_LOCK = threading.Lock()
+
+
 def run_cmd(args, env, timeout=30):
     full_env = dict(os.environ)
     orig_path = next(
@@ -54,9 +61,10 @@ def run_cmd(args, env, timeout=30):
         candidate = gddy_dir / "gddy.exe"
         if candidate.exists():
             args = [str(candidate), *args[1:]]
-    proc = subprocess.run(
-        args, capture_output=True, text=True, timeout=timeout, env=full_env
-    )
+    with _CLI_LOCK:
+        proc = subprocess.run(
+            args, capture_output=True, text=True, timeout=timeout, env=full_env
+        )
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -176,6 +184,9 @@ def check_site():
 
 def check_github(env):
     code, out = run_cmd(["gh", "auth", "status"], env)
+    if not (code == 0 and "Logged in" in out):
+        time.sleep(0.5)  # one retry: credential-store contention is flaky
+        code, out = run_cmd(["gh", "auth", "status"], env)
     logged_in = code == 0 and "Logged in" in out
     account = ""
     m = re.search(r"account\s+(\S+)", out)
@@ -204,6 +215,12 @@ def check_godaddy(env):
         data = json.loads(out[out.index("{"):]) if "{" in out else {}
         prod = next((e for e in data.get("data", []) if e.get("env") == "prod"), {})
         identity = prod.get("identity", "")
+        if not identity or prod.get("expired"):
+            time.sleep(0.5)  # one retry (see check_github)
+            code, out = run_cmd(["gddy", "auth", "status"], env)
+            data = json.loads(out[out.index("{"):]) if "{" in out else {}
+            prod = next((e for e in data.get("data", []) if e.get("env") == "prod"), {})
+            identity = prod.get("identity", "")
         if not identity or prod.get("expired"):
             return result("GoDaddy", "warn", "Not authenticated (run a gddy command to sign in, or set GDDY_PAT)")
         _, domain_out = run_cmd(["gddy", "domain", "get", "instanews.live"], env)
