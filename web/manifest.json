@@ -1,11 +1,11 @@
 {
-    "name": "pulseswipe",
-    "short_name": "pulseswipe",
+    "name": "Instanews",
+    "short_name": "Instanews",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#450A0A",
     "theme_color": "#DC2626",
-    "description": "A new Flutter project.",
+    "description": "Instanews — short AI news, swiped in seconds.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

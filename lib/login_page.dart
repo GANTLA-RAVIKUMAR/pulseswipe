@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 
 import 'services/auth_service.dart';
+import 'services/install_service.dart';
 import 'theme.dart';
 
 class LoginPage extends StatelessWidget {
@@ -78,6 +79,97 @@ class LoginPage extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// PWA install card (Profile page): shows the browser install prompt
+/// when available, or an installed confirmation.
+class InstallCard extends StatelessWidget {
+  const InstallCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: InstallService.instance,
+      builder: (context, _) {
+        final service = InstallService.instance;
+        if (service.isInstalled) {
+          return const Card(
+            child: Padding(
+              padding: EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Icon(Icons.check_circle_rounded, color: PulseColors.primary),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Instanews is installed',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        Text(
+                          'You are using the installed app. No browser bars — just the news.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: PulseColors.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.install_mobile_rounded,
+                  color: PulseColors.primary,
+                  size: 32,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Install Instanews app',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        service.canInstall
+                            ? 'Add Instanews to your home screen for a full-screen experience.'
+                            : 'Open instanews.live in Chrome/Edge, then use the browser Install option.',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: PulseColors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: service.canInstall
+                      ? () async {
+                          await service.promptInstall();
+                        }
+                      : null,
+                  child: const Text('Install'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

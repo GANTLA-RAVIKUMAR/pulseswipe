@@ -37,6 +37,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.18.5
   google_fonts: ^6.2.1
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:

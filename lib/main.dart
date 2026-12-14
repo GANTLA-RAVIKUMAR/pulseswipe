@@ -15,6 +15,7 @@ import 'feed_page.dart';
 import 'models.dart';
 import 'post_page.dart';
 import 'services/news_repository.dart';
+import 'services/install_service.dart';
 import 'services/supabase_client.dart';
 import 'login_page.dart';
 import 'social.dart';
@@ -23,6 +24,7 @@ import 'user_profile_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  InstallService.instance.init();
 
   // Connect APIs: Supabase first (publishable key via --dart-define),
   // demo seed data as fallback so the app always runs. Key values are
@@ -263,6 +265,8 @@ class ProfilePage extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               const AuthSection(),
+              const SizedBox(height: 12),
+              const InstallCard(),
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
