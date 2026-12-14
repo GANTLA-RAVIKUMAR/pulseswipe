@@ -3,6 +3,8 @@
 // Gestures: swipe up/down = next/previous card (PageView),
 // swipe left = open source page, swipe right = category drawer.
 
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -141,7 +143,7 @@ class NewsCardView extends StatelessWidget {
     bool active = false,
     double size = 44,
   }) {
-    final iconWidget = Icon(icon, size: size * 0.52, color: iconColor);
+    final iconWidget = Icon(icon, size: size * 0.62, color: iconColor);
     // Count/label under the icon: white over the cover, dark on the
     // light mini-dock surfaces.
     final effectiveLabelColor = backgroundColor == PulseColors.muted
@@ -170,21 +172,31 @@ class NewsCardView extends StatelessWidget {
                 curve: Curves.easeOutBack,
                 builder: (context, scale, child) =>
                     Transform.scale(scale: scale, child: child),
-                child: Container(
+                // Bare icon (no circle) with a soft blurred shadow
+                // copy for legibility over photos/gradients.
+                child: SizedBox(
                   width: size,
                   height: size,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: backgroundColor,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.18),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Transform.translate(
+                        offset: const Offset(0, 1.5),
+                        child: ImageFiltered(
+                          imageFilter: ui.ImageFilter.blur(
+                            sigmaX: 3,
+                            sigmaY: 3,
+                          ),
+                          child: Icon(
+                            icon,
+                            size: size * 0.52,
+                            color: Colors.black.withValues(alpha: 0.45),
+                          ),
+                        ),
                       ),
+                      ExcludeSemantics(child: iconWidget),
                     ],
                   ),
-                  child: ExcludeSemantics(child: iconWidget),
                 ),
               ),
               if (underLabel != null) ...[
@@ -240,7 +252,7 @@ class NewsCardView extends StatelessWidget {
                   ? PulseColors.primary
                   : glass,
               iconColor: state.isLiked(current.id)
-                  ? Colors.white
+                  ? PulseColors.primary
                   : PulseColors.foreground,
               active: state.isLiked(current.id),
               size: 44,
@@ -266,7 +278,7 @@ class NewsCardView extends StatelessWidget {
                   ? PulseColors.accent
                   : glass,
               iconColor: state.isSaved(current.id)
-                  ? Colors.white
+                  ? PulseColors.accent
                   : PulseColors.foreground,
               active: state.isSaved(current.id),
               size: 44,
@@ -277,7 +289,7 @@ class NewsCardView extends StatelessWidget {
               semanticLabel: 'Share news card',
               underLabel: '${current.shareCount}',
               backgroundColor: PulseColors.accent,
-              iconColor: Colors.white,
+              iconColor: PulseColors.accent,
               size: 48,
               onPressed: () => showShareSheet(context, state, current),
             ),
@@ -335,140 +347,100 @@ class NewsCardView extends StatelessWidget {
                       Center(
                         child: Icon(
                           categoryIcon(current.category),
-                          size: 96,
-                          color: Colors.white.withValues(alpha: 0.92),
+                          size: 72,
+                          color: Colors.white.withValues(alpha: 0.55),
                         ),
                       ),
-                    // Swiss geometric decoration (does not carry information).
-                    if ((current.imageUrl ?? '').isEmpty)
-                      Positioned(
-                        right: -36,
-                        top: 36,
-                        child: Container(
-                          width: 130,
-                          height: 130,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.14),
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                    if ((current.imageUrl ?? '').isEmpty)
-                      Positioned(
-                        left: -18,
-                        bottom: -18,
-                        child: Container(
-                          width: 84,
-                          height: 84,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.10),
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                    Positioned(
-                      // Below the feed top bar (menu/title/refresh) — never
-                      // in the same row, or they overlap (see screenshot fix).
-                      top: MediaQuery.of(context).padding.top + 64,
-                      left: 12,
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          Chip(
-                            avatar: Icon(
-                              categoryIcon(current.category),
-                              size: 16,
-                              color: Colors.white,
-                            ),
-                            label: Text(
-                              current.category.label,
-                              style: const TextStyle(color: Colors.white),
-                            ),
-                            backgroundColor: catColor.withValues(alpha: 0.92),
-                            side: BorderSide.none,
-                          ),
-                          Chip(
-                            avatar: Icon(
-                              sourceTagIcon(current.sourceTag),
-                              size: 16,
-                              color: Colors.white,
-                            ),
-                            label: Text(
-                              current.sourceTag,
-                              style: const TextStyle(color: Colors.white),
-                            ),
-                            backgroundColor: Colors.black.withValues(
-                              alpha: 0.38,
-                            ),
-                            side: BorderSide.none,
-                          ),
-                        ],
-                      ),
-                    ),
+                    // Clean cover: no decorative circles.
+                    // No category/source banners — only a minimal
+                    // location label (see below), so photos stay clean.
                     if (current.location != null)
                       Positioned(
-                        // Below the category chips on the left — the right
-                        // side now belongs to the action rail.
-                        top: MediaQuery.of(context).padding.top + 108,
+                        top: MediaQuery.of(context).padding.top + 64,
                         left: 12,
-                        child: Chip(
-                          avatar: const Icon(
-                            Icons.location_on_rounded,
-                            size: 16,
-                            color: Colors.white,
-                          ),
-                          label: Text(
-                            current.location!,
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          backgroundColor: Colors.black.withValues(alpha: 0.38),
-                          side: BorderSide.none,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.location_on_rounded,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              current.location!,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                shadows: [
+                                  Shadow(
+                                    color: Color(0x66000000),
+                                    blurRadius: 4,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     if (current.sharedByHandle != null)
                       Positioned(
                         bottom: showHint ? 52 : 12,
                         left: 12,
-                        child: Chip(
-                          avatar: const Icon(
-                            Icons.person_add_rounded,
-                            size: 16,
-                            color: Colors.white,
-                          ),
-                          label: Text(
-                            'Shared by ${current.sharedByHandle}',
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          backgroundColor: Colors.black.withValues(alpha: 0.45),
-                          side: BorderSide.none,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.person_add_rounded,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Shared by ${current.sharedByHandle}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                shadows: [
+                                  Shadow(
+                                    color: Color(0x66000000),
+                                    blurRadius: 4,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     if (showHint)
                       Positioned(
                         left: 12,
                         bottom: 12,
-                        child: Chip(
-                          avatar: const Icon(
-                            Icons.swipe_rounded,
-                            size: 14,
-                            color: Colors.white,
-                          ),
-                          label: const Text(
-                            'Swipe up/down \u2022 Left: source',
-                            style: TextStyle(
-                              fontSize: 10.5,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.swipe_rounded,
+                              size: 14,
                               color: Colors.white,
                             ),
-                          ),
-                          backgroundColor: Colors.black.withValues(alpha: 0.45),
-                          side: BorderSide.none,
+                            const SizedBox(width: 4),
+                            const Text(
+                              'Swipe up/down \u2022 Left: source',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.white,
+                                shadows: [
+                                  Shadow(
+                                    color: Color(0x66000000),
+                                    blurRadius: 4,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     if (showActions && useRail)
@@ -502,7 +474,9 @@ class NewsCardView extends StatelessWidget {
                                   backgroundColor: state.isLiked(current.id)
                                       ? PulseColors.primary
                                       : glass,
-                                  iconColor: Colors.white,
+                                  iconColor: state.isLiked(current.id)
+                                      ? PulseColors.primary
+                                      : Colors.white,
                                   active: state.isLiked(current.id),
                                   size: size,
                                   onPressed: () => state.toggleLike(current),
@@ -532,7 +506,9 @@ class NewsCardView extends StatelessWidget {
                                   backgroundColor: state.isSaved(current.id)
                                       ? PulseColors.accent
                                       : glass,
-                                  iconColor: Colors.white,
+                                  iconColor: state.isSaved(current.id)
+                                      ? PulseColors.accent
+                                      : Colors.white,
                                   active: state.isSaved(current.id),
                                   size: size,
                                   onPressed: () => state.toggleSave(current),
@@ -543,7 +519,7 @@ class NewsCardView extends StatelessWidget {
                                   semanticLabel: 'Share news card',
                                   underLabel: '${current.shareCount}',
                                   backgroundColor: PulseColors.accent,
-                                  iconColor: Colors.white,
+                                  iconColor: PulseColors.accent,
                                   size: size + 4,
                                   onPressed: () =>
                                       showShareSheet(context, state, current),
@@ -860,21 +836,16 @@ class _FeedPageState extends State<FeedPage> {
     required String tooltip,
     required VoidCallback onPressed,
   }) {
-    // 44dp circular target with an accessible name (skill priority 1–2).
-    return Semantics(
-      button: true,
-      label: tooltip,
-      child: CircleAvatar(
-        radius: 22,
-        backgroundColor: Colors.black.withValues(alpha: 0.38),
-        child: IconButton(
-          tooltip: tooltip,
-          icon: Icon(icon, color: Colors.white, size: 20),
-          onPressed: onPressed,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(),
-        ),
+    // Bare icon, no circle background (48dp target, accessible name
+    // from the tooltip).
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        foregroundColor: Colors.white,
+        minimumSize: const Size(48, 48),
       ),
+      icon: Icon(icon, size: 26),
     );
   }
 
