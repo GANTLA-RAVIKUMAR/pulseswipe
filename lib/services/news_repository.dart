@@ -71,6 +71,7 @@ class SupabaseNewsRepository implements NewsRepository {
       coverIndex: _int(row['cover_index']),
       imageUrl: row['image_url'] as String?,
       imageCredit: row['image_credit'] as String?,
+      sourceUrl: row['source_url'] as String?,
     );
   }
 }

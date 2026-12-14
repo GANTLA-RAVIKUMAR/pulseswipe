@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 // Core data models for PulseSwipe (demo/MVP versions).
 //
 // Later, these same models can be filled from Firebase/Firestore or a
@@ -46,6 +48,8 @@ class NewsCard {
     this.coverIndex = 0,
     this.imageUrl,
     this.imageCredit,
+    this.sourceUrl,
+    this.localImageBytes,
   });
 
   final String id;
@@ -87,6 +91,13 @@ class NewsCard {
   /// Attribution shown on the card when [imageUrl] is set.
   final String? imageCredit;
 
+  /// Original article/post URL (automation cards); null for seed cards.
+  final String? sourceUrl;
+
+  /// Locally picked photo bytes (Post News composer, pre-upload preview).
+  /// Not persisted to the DB — publishes as [imageUrl] instead.
+  final Uint8List? localImageBytes;
+
   NewsCard copyWith({int? likeCount, int? commentCount, int? shareCount}) {
     return NewsCard(
       id: id,
@@ -107,6 +118,8 @@ class NewsCard {
       coverIndex: coverIndex,
       imageUrl: imageUrl,
       imageCredit: imageCredit,
+      sourceUrl: sourceUrl,
+      localImageBytes: localImageBytes,
     );
   }
 }

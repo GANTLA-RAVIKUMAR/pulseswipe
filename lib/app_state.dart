@@ -248,6 +248,24 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Replaces cards with a fresh fetch (manual refresh / realtime),
+  /// preserving local-only cards (e.g. just-posted, not yet in DB) at
+  /// the end and re-applying this session's like/comment count deltas.
+  void setCards(List<NewsCard> fresh) {
+    final freshIds = fresh.map((c) => c.id).toSet();
+    _cards = [
+      for (final card in fresh)
+        card.copyWith(
+          likeCount: card.likeCount + (_likedIds.contains(card.id) ? 1 : 0),
+          commentCount:
+              card.commentCount + (_commentedIds.contains(card.id) ? 1 : 0),
+        ),
+      for (final local in _cards)
+        if (!freshIds.contains(local.id)) local,
+    ];
+    notifyListeners();
+  }
+
   List<NewsCard> get savedCards =>
       _cards.where((c) => _savedIds.contains(c.id)).toList();
 }

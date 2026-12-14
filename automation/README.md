@@ -59,3 +59,20 @@ set the secrets, then re-run it from the Actions tab.
   rewrite, then are skipped and logged.
 - Idempotent: card ids are `auto-<date>-<hash>` with
   ignore-duplicates on insert, so re-running a day is safe.
+
+## Instagram (optional, Apify)
+
+Instagram has no free public API for other people's Reels — the official
+Graph API only covers Business/Creator accounts you own and authorize.
+This worker therefore has an **opt-in Apify path** (paid provider):
+
+1. Create an account/token at https://apify.com (Instagram Scraper actor).
+2. In `.env.local` (local) or CI secrets (scheduled): `APIFY_TOKEN=...`
+   and optionally `INSTAGRAM_ACTOR_ID=` (default `apify~instagram-scraper`)
+   and `INSTAGRAM_CATEGORY=` (default `local`).
+3. Run with `--instagram` (or set `ENABLE_INSTAGRAM=1`): captions are
+   fetched via Apify's API and flow through the same Gemini editor,
+   dedupe, rotation, and publish steps as RSS stories.
+
+Without a token the path prints “Instagram skipped” and the daily
+RSS/Gemini pipeline is unaffected.

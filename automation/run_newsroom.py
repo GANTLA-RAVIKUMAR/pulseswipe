@@ -295,6 +295,48 @@ def fetch_stock_image(query, keywords=()):
     return None, None
 
 
+def fetch_instagram_stories(local_env):
+    """Optional Instagram path via Apify (paid provider, user-supplied token).
+
+    OFF unless APIFY_TOKEN is set. Instagram has no free public API for
+    other people's Reels (official Graph API only covers accounts you
+    own/authorize), which is why this is an opt-in provider hook rather
+    than scraping. See automation/README.md.
+    """
+    token = config_value("APIFY_TOKEN", local_env)
+    if not token:
+        print("Instagram skipped: APIFY_TOKEN not set (see automation/README.md)")
+        return []
+    actor = config_value("INSTAGRAM_ACTOR_ID", local_env) or "apify~instagram-scraper"
+    category = config_value("INSTAGRAM_CATEGORY", local_env) or "local"
+    if category not in CATEGORIES:
+        category = "local"
+    resp = requests.post(
+        f"https://api.apify.com/v2/acts/{actor}/run-sync-get-dataset-items",
+        params={"token": token},
+        json={"hashtags": ["indianews"], "resultsLimit": 5},
+        timeout=180,
+    )
+    resp.raise_for_status()
+    items = resp.json()
+    stories = []
+    if isinstance(items, list):
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            caption = str(item.get("caption") or item.get("text") or "").strip()
+            link = item.get("videoUrl") or item.get("displayUrl") or item.get("url") or ""
+            if caption:
+                stories.append({
+                    "title": caption.split("\n")[0][:120],
+                    "description": caption[:2000],
+                    "link": link,
+                    "feed": "Instagram (Apify)",
+                    "category_hint": category,
+                })
+    return stories
+
+
 def supabase_insert(rows, url, secret_key):
     base = url.rstrip("/")
     resp = requests.post(
@@ -316,6 +358,7 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=None, help="max stories to publish today")
     parser.add_argument("--dry-run", action="store_true", help="no Gemini, no Supabase; mock summaries + local JSON only")
     parser.add_argument("--search", action="store_true", help="discover trending stories via Gemini google_search tool instead of RSS")
+    parser.add_argument("--instagram", action="store_true", help="also fetch Instagram Reels captions via Apify (needs APIFY_TOKEN)")
     parser.add_argument("--date", default=None, help="override rotation date (YYYY-MM-DD) for testing")
     args = parser.parse_args()
 
@@ -350,6 +393,13 @@ def main() -> int:
         client = genai.Client(api_key=gemini_key)
 
     stories = []
+    if args.instagram or config_value("ENABLE_INSTAGRAM", local_env) == "1":
+        try:
+            insta = fetch_instagram_stories(local_env)
+            print(f"Instagram (Apify): {len(insta)} items")
+            stories.extend(insta)
+        except Exception as exc:
+            print(f"Instagram fetch skipped ({type(exc).__name__})")
     if args.search and not args.dry_run:
         for category in CATEGORIES:
             try:
@@ -480,7 +530,7 @@ def main() -> int:
             "cover_index": len(cards) % 4,
             "image_url": image_url,
             "image_credit": image_credit,
-            "_source_url": story.get("link", ""),
+            "source_url": story.get("link") or None,
             "_feed": story["feed"],
         })
 

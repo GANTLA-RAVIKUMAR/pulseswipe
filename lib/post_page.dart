@@ -7,7 +7,12 @@
 
 import 'package:flutter/material.dart';
 
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
+
 import 'app_state.dart';
+import 'services/supabase_client.dart';
 import 'feed_page.dart' show categoryColor, categoryIcon;
 import 'models.dart';
 import 'theme.dart';
@@ -33,6 +38,8 @@ class _PostNewsPageState extends State<PostNewsPage> {
   final _summaryController = TextEditingController();
   final _locationController = TextEditingController();
   final _tagsController = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
+  Uint8List? _photoBytes;
 
   NewsCategory _category = NewsCategory.local;
   int _coverIndex = 0;
@@ -63,6 +70,25 @@ class _PostNewsPageState extends State<PostNewsPage> {
         .split(RegExp(r'\s+'))
         .where((word) => word.isNotEmpty)
         .length;
+  }
+
+  Future<void> _pickPhoto(ImageSource source) async {
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 82,
+        maxWidth: 1280,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      setState(() => _photoBytes = bytes);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open the photo picker')),
+        );
+      }
+    }
   }
 
   Future<void> _submit() async {
@@ -122,6 +148,24 @@ class _PostNewsPageState extends State<PostNewsPage> {
         .toList();
     if (tags.isEmpty) tags.add(_category.name);
 
+    // Upload the picked photo to Supabase Storage when connected;
+    // otherwise the in-memory bytes still show as the card cover.
+    String? uploadedUrl;
+    if (_photoBytes != null) {
+      final client = PulseSupabase.client;
+      if (client != null) {
+        try {
+          final path = 'posts/${DateTime.now().millisecondsSinceEpoch}.jpg';
+          await client.storage
+              .from('news-media')
+              .uploadBinary(path, _photoBytes!);
+          uploadedUrl = client.storage.from('news-media').getPublicUrl(path);
+        } catch (_) {
+          uploadedUrl = null;
+        }
+      }
+    }
+
     final card = NewsCard(
       id: 'user-${DateTime.now().microsecondsSinceEpoch}',
       category: _category,
@@ -137,12 +181,15 @@ class _PostNewsPageState extends State<PostNewsPage> {
           ? null
           : _locationController.text.trim(),
       coverIndex: _coverIndex,
+      imageUrl: uploadedUrl,
+      localImageBytes: _photoBytes,
     );
 
     widget.state.addUserCard(card);
     _headlineController.clear();
     _summaryController.clear();
     _tagsController.clear();
+    _photoBytes = null;
     setState(
       () => _result = 'Published! Your card is in the feed with a “User Submitted” badge (demo AI check passed).',
     );
@@ -177,8 +224,58 @@ class _PostNewsPageState extends State<PostNewsPage> {
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
+          if (_photoBytes != null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.memory(
+                _photoBytes!,
+                height: 160,
+                width: double.infinity,
+                fit: BoxFit.cover,
+              ),
+            )
+          else
+            Container(
+              height: 96,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: _covers[_coverIndex]),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                categoryIcon(_category),
+                color: Colors.white,
+                size: 40,
+              ),
+            ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _pickPhoto(ImageSource.camera),
+                  icon: const Icon(Icons.photo_camera_rounded),
+                  label: const Text('Take photo'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _pickPhoto(ImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_rounded),
+                  label: const Text('Choose photo'),
+                ),
+              ),
+              if (_photoBytes != null)
+                IconButton(
+                  tooltip: 'Remove photo',
+                  onPressed: () => setState(() => _photoBytes = null),
+                  icon: const Icon(Icons.delete_outline_rounded),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
           const Text(
-            'Demo covers (photo upload plugs in later):',
+            'Or pick a gradient cover:',
             style: TextStyle(color: PulseColors.mutedForeground, fontSize: 12),
           ),
           const SizedBox(height: 8),

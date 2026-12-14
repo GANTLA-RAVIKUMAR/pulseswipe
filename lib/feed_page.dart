@@ -3,12 +3,18 @@
 // Gestures: swipe up/down = next/previous card (PageView),
 // swipe left = open source page, swipe right = category drawer.
 
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher_string.dart';
 
 import 'app_state.dart';
+import 'services/news_repository.dart';
+import 'services/sound_service.dart';
+import 'services/supabase_client.dart';
 import 'demo_data.dart';
 import 'demo_data_generated.dart';
 import 'models.dart';
@@ -330,7 +336,16 @@ class NewsCardView extends StatelessWidget {
                 ),
                 child: Stack(
                   children: [
-                    if ((current.imageUrl ?? '').isNotEmpty)
+                    if (current.localImageBytes != null)
+                      Positioned.fill(
+                        child: Image.memory(
+                          current.localImageBytes!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const SizedBox.shrink(),
+                        ),
+                      )
+                    else if ((current.imageUrl ?? '').isNotEmpty)
                       Positioned.fill(
                         child: Image.network(
                           current.imageUrl!,
@@ -343,7 +358,8 @@ class NewsCardView extends StatelessWidget {
                               : const SizedBox.shrink(),
                         ),
                       ),
-                    if ((current.imageUrl ?? '').isEmpty)
+                    if (current.localImageBytes == null &&
+                        (current.imageUrl ?? '').isEmpty)
                       Center(
                         child: Icon(
                           categoryIcon(current.category),
@@ -649,11 +665,19 @@ class _FeedPageState extends State<FeedPage> {
   NewsCategory _filter = NewsCategory.all;
   List<NewsCard> _display = [];
   int _knownCardCount = -1;
+  int _heartBurstKey = 0;
+  int _heartBurstIndex = -1;
+  RealtimeChannel? _realtimeChannel;
 
   AppState get state => widget.state;
 
   @override
   void dispose() {
+    final client = PulseSupabase.client;
+    final channel = _realtimeChannel;
+    if (client != null && channel != null) {
+      unawaited(client.removeChannel(channel));
+    }
     _pageController.dispose();
     _goalController.dispose();
     super.dispose();
@@ -663,6 +687,80 @@ class _FeedPageState extends State<FeedPage> {
   void initState() {
     super.initState();
     _refresh();
+    _subscribeRealtime();
+  }
+
+  /// Refresh tap: fetch real new cards from Supabase. If there is
+  /// nothing new, re-rank in place (dummy refresh) with a simple toast.
+  Future<void> _attemptRefresh() async {
+    final messenger = ScaffoldMessenger.of(context);
+    var hasFresh = false;
+    final client = PulseSupabase.client;
+    if (client != null) {
+      try {
+        final fetched = await SupabaseNewsRepository(client).fetchCards();
+        final existingIds = state.cards.map((c) => c.id).toSet();
+        hasFresh = fetched.any((c) => !existingIds.contains(c.id));
+        if (hasFresh) state.setCards(fetched);
+      } catch (_) {
+        hasFresh = false;
+      }
+    }
+    _refresh(jumpToFirst: true);
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          hasFresh ? 'Latest news updated' : 'No latest news to update',
+        ),
+      ),
+    );
+  }
+
+  void _subscribeRealtime() {
+    final client = PulseSupabase.client;
+    if (client == null) return;
+    try {
+      _realtimeChannel = client
+          .channel('news_cards_feed')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'news_cards',
+            callback: (_) => unawaited(_onRemoteInsert()),
+          )
+          .subscribe();
+    } catch (_) {
+      _realtimeChannel = null;
+    }
+  }
+
+  Future<void> _onRemoteInsert() async {
+    final client = PulseSupabase.client;
+    if (client == null || !mounted) return;
+    try {
+      final fetched = await SupabaseNewsRepository(client).fetchCards();
+      final existingIds = state.cards.map((c) => c.id).toSet();
+      if (!fetched.any((c) => !existingIds.contains(c.id))) return;
+      state.setCards(fetched);
+      _refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('New news just arrived')));
+    } catch (_) {}
+  }
+
+  void _onDoubleTapCard(int index) {
+    if (index < 0 || index >= _display.length) return;
+    final card = _display[index];
+    if (!state.isLiked(card.id)) {
+      HapticFeedback.mediumImpact();
+      state.toggleLike(card);
+    }
+    setState(() {
+      _heartBurstIndex = index;
+      _heartBurstKey++;
+    });
   }
 
   List<NewsCard> _filteredCards() {
@@ -744,28 +842,95 @@ class _FeedPageState extends State<FeedPage> {
                         if (index < _display.length) {
                           state.markSeen(_display[index].id);
                         }
+                        unawaited(SoundService.instance.playPageTurn());
                       },
                       itemBuilder: (context, index) {
                         final card = _display[index];
                         // RepaintBoundary per card (Flutter stack guideline).
                         return RepaintBoundary(
-                          child: GestureDetector(
-                            onHorizontalDragEnd: (details) {
-                              final velocity = details.primaryVelocity ?? 0;
-                              if (velocity < -350) {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => SourcePage(card: card),
-                                  ),
-                                );
-                              } else if (velocity > 350) {
-                                _scaffoldKey.currentState?.openDrawer();
-                              }
+                          child: AnimatedBuilder(
+                            animation: _pageController,
+                            builder: (context, child) {
+                              // Way2News-style transition: neighbouring
+                              // cards scale down + fade while swiping.
+                              final page = _pageController.hasClients
+                                  ? (_pageController.page ?? index.toDouble())
+                                  : index.toDouble();
+                              final delta = (index - page).abs().clamp(
+                                0.0,
+                                1.0,
+                              );
+                              return Opacity(
+                                opacity: 1 - delta * 0.35,
+                                child: Transform.scale(
+                                  scale: 1 - delta * 0.06,
+                                  child: child,
+                                ),
+                              );
                             },
-                            child: NewsCardView(
-                              card: card,
-                              state: state,
-                              showHint: index == 0,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                GestureDetector(
+                                  onDoubleTap: () => _onDoubleTapCard(index),
+                                  onHorizontalDragEnd: (details) {
+                                    final velocity =
+                                        details.primaryVelocity ?? 0;
+                                    if (velocity < -350) {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              SourcePage(card: card),
+                                        ),
+                                      );
+                                    } else if (velocity > 350) {
+                                      _scaffoldKey.currentState?.openDrawer();
+                                    }
+                                  },
+                                  child: NewsCardView(
+                                    card: card,
+                                    state: state,
+                                    showHint: index == 0,
+                                  ),
+                                ),
+                                if (_heartBurstIndex == index &&
+                                    _heartBurstKey > 0)
+                                  Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: Center(
+                                        child: TweenAnimationBuilder<double>(
+                                          key: ValueKey(_heartBurstKey),
+                                          tween: Tween(begin: 0, end: 1),
+                                          duration: const Duration(
+                                            milliseconds: 650,
+                                          ),
+                                          builder: (context, t, _) {
+                                            final scale =
+                                                0.6 +
+                                                Curves.easeOutBack.transform(
+                                                      t,
+                                                    ) *
+                                                    0.5;
+                                            final opacity = t < 0.6
+                                                ? t / 0.6
+                                                : 1 - (t - 0.6) / 0.4;
+                                            return Opacity(
+                                              opacity: opacity.clamp(0.0, 1.0),
+                                              child: Transform.scale(
+                                                scale: scale,
+                                                child: const Icon(
+                                                  Icons.favorite_rounded,
+                                                  size: 110,
+                                                  color: PulseColors.primary,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         );
@@ -778,17 +943,22 @@ class _FeedPageState extends State<FeedPage> {
                   // Top bar
                   Positioned(
                     top: MediaQuery.of(context).padding.top + 8,
-                    left: 8,
-                    right: 8,
+                    left: 12,
+                    right: 12,
                     child: Row(
                       children: [
-                        _topBarButton(
-                          icon: Icons.menu_rounded,
-                          tooltip: 'Categories',
-                          onPressed: () =>
-                              _scaffoldKey.currentState?.openDrawer(),
+                        SizedBox(
+                          width: 64,
+                          child: Align(
+                            alignment: Alignment.center,
+                            child: _topBarButton(
+                              icon: Icons.menu_rounded,
+                              tooltip: 'Categories',
+                              onPressed: () =>
+                                  _scaffoldKey.currentState?.openDrawer(),
+                            ),
+                          ),
                         ),
-                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             state.hasGoal
@@ -805,19 +975,16 @@ class _FeedPageState extends State<FeedPage> {
                             ),
                           ),
                         ),
-                        _topBarButton(
-                          icon: Icons.refresh_rounded,
-                          tooltip: 'Refresh and re-rank feed',
-                          onPressed: () {
-                            _refresh(jumpToFirst: true);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Feed re-ranked from your likes, saves and shares.',
-                                ),
-                              ),
-                            );
-                          },
+                        SizedBox(
+                          width: 64,
+                          child: Align(
+                            alignment: Alignment.center,
+                            child: _topBarButton(
+                              icon: Icons.refresh_rounded,
+                              tooltip: 'Refresh feed',
+                              onPressed: () => unawaited(_attemptRefresh()),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -1266,23 +1433,33 @@ class SourcePage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Demo: the original post/embed would open here.'),
-              ),
+          if ((card.sourceUrl ?? '').isNotEmpty) ...[
+            FilledButton.icon(
+              onPressed: () async {
+                final ok = await launchUrlString(
+                  card.sourceUrl!,
+                  mode: LaunchMode.externalApplication,
+                );
+                if (!ok && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Could not open the original article'),
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.open_in_new_rounded),
+              label: const Text('Open original article'),
             ),
-            icon: const Icon(Icons.open_in_new_rounded),
-            label: const Text('Open original source (demo)'),
-          ),
-          const SizedBox(height: 12),
-          const Card(
-            color: Color(0xFFF3F4FB),
-            child: Padding(
+            const SizedBox(height: 12),
+          ],
+          Card(
+            color: PulseColors.background,
+            child: const Padding(
               padding: EdgeInsets.all(12),
               child: Text(
-                'In the real app, this page embeds the X post or Instagram '
-                'Reel player for this story.',
+                'Live articles from the daily newsroom open the original '
+                'publisher page here. Seed/demo cards have no source link yet.',
                 style: TextStyle(color: PulseColors.mutedForeground),
               ),
             ),
@@ -1446,24 +1623,45 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
                       label: const Text('Copy link'),
                     ),
                     TextButton.icon(
-                      onPressed: () => messenger.showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Demo: WhatsApp share would open here.',
-                          ),
-                        ),
-                      ),
+                      onPressed: () async {
+                        final text = Uri.encodeComponent(
+                          '${card.headline}\nhttps://instanews.live/news/${card.id}',
+                        );
+                        final ok = await launchUrlString(
+                          'https://wa.me/?text=$text',
+                          mode: LaunchMode.externalApplication,
+                        );
+                        if (!ok) {
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text('Could not open WhatsApp'),
+                            ),
+                          );
+                        }
+                      },
                       icon: const Icon(Icons.chat_rounded, color: Colors.green),
                       label: const Text('WhatsApp'),
                     ),
                     TextButton.icon(
-                      onPressed: () => messenger.showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Demo: Instagram Stories share would open here.',
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(
+                            text:
+                                '${card.headline}\nhttps://instanews.live/news/${card.id}',
                           ),
-                        ),
-                      ),
+                        );
+                        await launchUrlString(
+                          'https://www.instagram.com/',
+                          mode: LaunchMode.externalApplication,
+                        );
+                        messenger.showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Caption copied — paste it in Instagram',
+                            ),
+                          ),
+                        );
+                      },
                       icon: const Icon(
                         Icons.photo_camera_rounded,
                         color: Colors.pink,

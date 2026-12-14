@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:pulseswipe/demo_data.dart';
 import 'package:pulseswipe/demo_data_generated.dart';
 import 'package:pulseswipe/app_state.dart';
+import 'package:pulseswipe/feed_page.dart';
 import 'package:pulseswipe/main.dart';
 import 'package:pulseswipe/social.dart';
 import 'package:pulseswipe/models.dart';
@@ -144,6 +145,33 @@ void main() {
     });
   });
 
+  group('refresh merge (setCards)', () {
+    test('keeps local-only cards and like deltas', () {
+      final s = AppState();
+      final local = NewsCard(
+        id: 'local-x',
+        category: NewsCategory.tech,
+        headline: 'Local only card',
+        summary: 'A locally posted card that is not in the DB yet.',
+        sourceTag: 'User Submitted',
+        authorHandle: '@you',
+        authorName: 'You',
+        timeLabel: 'now',
+        vScore: 50,
+        tags: const [],
+      );
+      s.addUserCard(local);
+      final target = s.cards.firstWhere((c) => c.id == 'sports-cricket');
+      s.toggleLike(target);
+      s.setCards([target]);
+      expect(s.cards.any((c) => c.id == 'local-x'), isTrue);
+      expect(
+        s.cards.firstWhere((c) => c.id == target.id).likeCount,
+        target.likeCount + 1,
+      );
+    });
+  });
+
   group('recommendation engine', () {
     NewsCard byId(String id) => seedCards.firstWhere((c) => c.id == id);
 
@@ -199,6 +227,26 @@ void main() {
 
     expect(find.text('Messages'), findsOneWidget);
     expect(find.text('Priya Nair'), findsOneWidget);
+  });
+
+  testWidgets('double tap likes the first card', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byIcon(Icons.favorite_rounded), findsNothing);
+
+    await tester.tap(find.byType(NewsCardView).first);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.byType(NewsCardView).first);
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byIcon(Icons.favorite_rounded), findsWidgets);
   });
 
   testWidgets('small phone 320x568 renders feed without overflow', (
