@@ -20,6 +20,7 @@ import 'demo_data_generated.dart';
 import 'models.dart';
 import 'recommendation.dart';
 import 'theme.dart';
+import 'search_page.dart';
 import 'user_profile_page.dart';
 
 // ---------------------------------------------------------------------------
@@ -238,9 +239,11 @@ class NewsCardView extends StatelessWidget {
     final glass = PulseColors.muted;
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFEEEEEE))),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(
+          top: BorderSide(color: Theme.of(context).colorScheme.outline),
+        ),
       ),
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: SafeArea(
@@ -554,7 +557,7 @@ class NewsCardView extends StatelessWidget {
               flex: 9,
               child: Container(
                 width: double.infinity,
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.surface,
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1244,6 +1247,25 @@ class _FeedPageState extends State<FeedPage> {
                   ),
                 ),
                 _buildGoalSection(),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
+                    Icons.search_rounded,
+                    color: PulseColors.accent,
+                  ),
+                  title: const Text('Search news'),
+                  subtitle: const Text('Topics, people, places'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    final nav = Navigator.of(context);
+                    nav.pop();
+                    nav.push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => SearchPage(state: state),
+                      ),
+                    );
+                  },
+                ),
                 const Divider(height: 1),
                 const Padding(
                   padding: EdgeInsets.fromLTRB(16, 14, 16, 4),

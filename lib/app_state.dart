@@ -37,6 +37,7 @@ class AppState extends ChangeNotifier {
   final Set<String> _mutedContactIds = {};
   final Set<String> _followedHandles = {};
   final Map<String, int> _viewCounts = {};
+  final List<String> _viewHistory = [];
   int _sharesSent = 0;
 
   String? _goalPrompt;
@@ -146,8 +147,16 @@ class AppState extends ChangeNotifier {
   /// Counts one feed view of [id] in this session (Me page stats).
   void recordView(String id) {
     _viewCounts[id] = (_viewCounts[id] ?? 0) + 1;
+    _viewHistory.remove(id);
+    _viewHistory.insert(0, id);
     notifyListeners();
   }
+
+  /// Cards in most-recently-viewed order (Me page history).
+  List<NewsCard> get viewedCards => [
+    for (final id in _viewHistory)
+      if (cardById(id) != null) cardById(id)!,
+  ];
 
   /// Base views (seed/DB) + this session's views.
   int viewsFor(NewsCard card) => card.viewCount + (_viewCounts[card.id] ?? 0);

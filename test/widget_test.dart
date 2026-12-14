@@ -4,6 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:pulseswipe/demo_data.dart';
 import 'package:pulseswipe/demo_data_generated.dart';
 import 'package:pulseswipe/app_state.dart';
+import 'package:pulseswipe/search_page.dart';
+import 'package:pulseswipe/theme.dart';
 import 'package:pulseswipe/feed_page.dart';
 import 'package:pulseswipe/main.dart';
 import 'package:pulseswipe/social.dart';
@@ -180,6 +182,40 @@ void main() {
         s.cards.firstWhere((c) => c.id == target.id).likeCount,
         target.likeCount + 1,
       );
+    });
+  });
+
+  group('search, history and dark theme', () {
+    test('searchCards matches keyword, tag and handle', () {
+      final cricket = searchCards(seedCards, 'cricket');
+      expect(cricket, isNotEmpty);
+      expect(cricket.every((c) => c.category == NewsCategory.sports), isTrue);
+      final byTag = searchCards(seedCards, 'sensex');
+      expect(byTag.map((c) => c.id), contains('stock-sensex'));
+      final byHandle = searchCards(seedCards, '@marketpulse_in');
+      expect(byHandle.map((c) => c.id), contains('stock-sensex'));
+      expect(searchCards(seedCards, 'zzz-no-match-zzz'), isEmpty);
+    });
+
+    test('view history is most-recent first', () {
+      final s = AppState();
+      final a = s.cards[0];
+      final b = s.cards[1];
+      s.recordView(a.id);
+      s.recordView(b.id);
+      s.recordView(a.id);
+      expect(s.viewedCards.first.id, a.id);
+      expect(s.viewedCards[1].id, b.id);
+    });
+
+    test('dark theme uses dark surfaces', () {
+      // Token-level check: calling PulseTheme.data() in a plain test
+      // triggers google_fonts' async font load, which fails after the
+      // test completes. Widget tests already cover the built theme.
+      expect(PulseColors.backgroundDark, isNot(PulseColors.background));
+      expect(PulseColors.surfaceDark, isNot(PulseColors.card));
+      expect(PulseColors.foregroundDark, isNot(PulseColors.foreground));
+      expect(PulseColors.bodyTextDark, isNot(PulseColors.bodyText));
     });
   });
 

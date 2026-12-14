@@ -44,6 +44,11 @@ Future<void> main() async {
   runApp(PulseSwipeApp(initialCards: initialCards));
 }
 
+/// App-wide theme mode, toggled from Profile → Appearance.
+final ValueNotifier<ThemeMode> themeModeNotifier = ValueNotifier(
+  ThemeMode.system,
+);
+
 class PulseSwipeApp extends StatelessWidget {
   const PulseSwipeApp({super.key, this.initialCards});
 
@@ -52,11 +57,18 @@ class PulseSwipeApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Instanews',
-      debugShowCheckedModeBanner: false,
-      theme: PulseTheme.data(),
-      home: _ShellPage(initialCards: initialCards),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: themeModeNotifier,
+      builder: (context, mode, _) {
+        return MaterialApp(
+          title: 'Instanews',
+          debugShowCheckedModeBanner: false,
+          theme: PulseTheme.data(),
+          darkTheme: PulseTheme.data(brightness: Brightness.dark),
+          themeMode: mode,
+          home: _ShellPage(initialCards: initialCards),
+        );
+      },
     );
   }
 }
@@ -279,6 +291,52 @@ class ProfilePage extends StatelessWidget {
               const AuthSection(),
               const SizedBox(height: 12),
               const InstallCard(),
+              const SizedBox(height: 12),
+              const InviteCard(),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Appearance',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      ValueListenableBuilder<ThemeMode>(
+                        valueListenable: themeModeNotifier,
+                        builder: (context, mode, _) {
+                          return SegmentedButton<ThemeMode>(
+                            segments: const [
+                              ButtonSegment(
+                                value: ThemeMode.light,
+                                icon: Icon(Icons.light_mode_rounded),
+                                label: Text('Light'),
+                              ),
+                              ButtonSegment(
+                                value: ThemeMode.dark,
+                                icon: Icon(Icons.dark_mode_rounded),
+                                label: Text('Dark'),
+                              ),
+                              ButtonSegment(
+                                value: ThemeMode.system,
+                                icon: Icon(Icons.settings_suggest_rounded),
+                                label: Text('System'),
+                              ),
+                            ],
+                            selected: {mode},
+                            onSelectionChanged: (selected) {
+                              themeModeNotifier.value = selected.first;
+                            },
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -406,6 +464,54 @@ class ProfilePage extends StatelessWidget {
                   const Divider(height: 1),
                 ],
               ],
+              const SizedBox(height: 28),
+              const Text(
+                'Recently viewed',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: PulseColors.foreground,
+                ),
+              ),
+              const SizedBox(height: 6),
+              if (state.viewedCards.isEmpty)
+                const Text(
+                  'Nothing viewed yet — swipe through the feed.',
+                  style: TextStyle(color: PulseColors.mutedForeground),
+                )
+              else
+                for (final post in state.viewedCards.take(5)) ...[
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: categoryColor(post.category),
+                      child: Icon(
+                        categoryIcon(post.category),
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ),
+                    title: Text(
+                      post.headline,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      'Views ${state.viewsFor(post)} • Likes ${post.likeCount} • '
+                      '${post.category.label}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            NewsDetailPage(state: state, card: post),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                ],
               const SizedBox(height: 28),
               const Text(
                 'Your activity',

@@ -8,6 +8,10 @@ import 'package:flutter/material.dart';
 
 import 'services/auth_service.dart';
 import 'services/install_service.dart';
+
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher_string.dart';
+
 import 'theme.dart';
 
 class LoginPage extends StatelessWidget {
@@ -170,6 +174,75 @@ class InstallCard extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Invite-friends card (Me page): copy the app link or invite via WhatsApp.
+class InviteCard extends StatelessWidget {
+  const InviteCard({super.key});
+
+  static const String _inviteLink = 'https://instanews.live';
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.person_add_alt_1_rounded,
+              color: PulseColors.primary,
+              size: 32,
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Invite friends',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    'Share Instanews with your friends.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: PulseColors.mutedForeground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Copy invite link',
+              icon: const Icon(Icons.link_rounded),
+              onPressed: () async {
+                await Clipboard.setData(const ClipboardData(text: _inviteLink));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Invite link copied')),
+                  );
+                }
+              },
+            ),
+            TextButton.icon(
+              onPressed: () async {
+                final text = Uri.encodeComponent(
+                  'Join me on Instanews — short AI news, swiped in seconds: $_inviteLink',
+                );
+                await launchUrlString(
+                  'https://wa.me/?text=$text',
+                  mode: LaunchMode.externalApplication,
+                );
+              },
+              icon: const Icon(Icons.chat_rounded, color: Colors.green),
+              label: const Text('WhatsApp'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
