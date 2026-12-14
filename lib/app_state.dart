@@ -37,6 +37,7 @@ class AppState extends ChangeNotifier {
   final Set<String> _mutedContactIds = {};
   final Set<String> _followedHandles = {};
   final Map<String, int> _viewCounts = {};
+  int _sharesSent = 0;
 
   String? _goalPrompt;
   List<GoalInterest> _goalInterests = const [];
@@ -76,6 +77,9 @@ class AppState extends ChangeNotifier {
   int get likedCount => _likedIds.length;
   int get savedCount => _savedIds.length;
   int get commentedCount => _commentedIds.length;
+  int get seenCount => _seenIds.length;
+  int get viewedCount => _viewCounts.values.fold(0, (sum, v) => sum + v);
+  int get sharesSent => _sharesSent;
 
   NewsCard? cardById(String id) {
     for (final card in _cards) {
@@ -181,6 +185,7 @@ class AppState extends ChangeNotifier {
   /// Sends [card] as a rich news card into the DM thread with [contact].
   void shareCardTo(NewsCard card, DemoContact contact, String? note) {
     profile.apply(card, FeedWeights.share);
+    _sharesSent++;
     _replaceCard(card.copyWith(shareCount: card.shareCount + 1));
     threadFor(contact.id).add(
       DmMessage(

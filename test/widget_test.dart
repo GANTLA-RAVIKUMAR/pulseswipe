@@ -80,6 +80,17 @@ void main() {
   });
 
   group('follow, mute and social lists', () {
+    test('activity counters: views and shares', () {
+      final s = AppState();
+      final card = s.cards.first;
+      s.recordView(card.id);
+      s.recordView(card.id);
+      expect(s.viewedCount, 2);
+      expect(s.viewsFor(card), card.viewCount + 2);
+      s.shareCardTo(card, seedContacts.first, null);
+      expect(s.sharesSent, 1);
+    });
+
     test('notification mute toggles per chat', () {
       final s = AppState();
       expect(s.isMuted('u-priya'), isFalse);

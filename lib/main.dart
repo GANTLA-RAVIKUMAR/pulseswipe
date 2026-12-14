@@ -406,6 +406,46 @@ class ProfilePage extends StatelessWidget {
                   const Divider(height: 1),
                 ],
               ],
+              const SizedBox(height: 28),
+              const Text(
+                'Your activity',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: PulseColors.foreground,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Badges unlock as you read, like, save, share and post.',
+                style: TextStyle(color: PulseColors.mutedForeground),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _stat('Viewed', state.viewedCount),
+                  _stat('Shared', state.sharesSent),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _badge('First like', state.likedCount > 0),
+                  _badge('First save', state.savedCount > 0),
+                  _badge('First share', state.sharesSent > 0),
+                  _badge('First post', myPosts.isNotEmpty),
+                  _badge('Goal setter', state.hasGoal),
+                  _badge('10 views', state.viewedCount >= 10),
+                  _badge('50 views', state.viewedCount >= 50),
+                  _badge(
+                    'Social',
+                    followingOf('@you', state, state.cards).isNotEmpty,
+                  ),
+                ],
+              ),
             ],
           ),
         );
@@ -449,6 +489,29 @@ class ProfilePage extends StatelessWidget {
       MaterialPageRoute<void>(
         builder: (_) =>
             SocialListPage(title: title, profiles: profiles, state: state),
+      ),
+    );
+  }
+
+  Widget _badge(String label, bool unlocked) {
+    return Chip(
+      avatar: Icon(
+        unlocked ? Icons.emoji_events_rounded : Icons.lock_outline_rounded,
+        size: 14,
+        color: unlocked ? PulseColors.primary : PulseColors.mutedForeground,
+      ),
+      label: Text(
+        label,
+        style: TextStyle(
+          color: unlocked
+              ? PulseColors.foreground
+              : PulseColors.mutedForeground,
+          fontWeight: unlocked ? FontWeight.w600 : FontWeight.normal,
+        ),
+      ),
+      backgroundColor: unlocked ? PulseColors.background : PulseColors.muted,
+      side: BorderSide(
+        color: unlocked ? PulseColors.border : Colors.transparent,
       ),
     );
   }
