@@ -43,6 +43,7 @@ class NewsCard {
     this.location,
     this.sharedByHandle,
     this.likeCount = 0,
+    this.viewCount = 0,
     this.commentCount = 0,
     this.shareCount = 0,
     this.coverIndex = 0,
@@ -78,6 +79,7 @@ class NewsCard {
   final String? sharedByHandle;
 
   final int likeCount;
+  final int viewCount;
   final int commentCount;
   final int shareCount;
 
@@ -98,7 +100,12 @@ class NewsCard {
   /// Not persisted to the DB — publishes as [imageUrl] instead.
   final Uint8List? localImageBytes;
 
-  NewsCard copyWith({int? likeCount, int? commentCount, int? shareCount}) {
+  NewsCard copyWith({
+    int? likeCount,
+    int? viewCount,
+    int? commentCount,
+    int? shareCount,
+  }) {
     return NewsCard(
       id: id,
       category: category,
@@ -113,6 +120,7 @@ class NewsCard {
       location: location,
       sharedByHandle: sharedByHandle,
       likeCount: likeCount ?? this.likeCount,
+      viewCount: viewCount ?? this.viewCount,
       commentCount: commentCount ?? this.commentCount,
       shareCount: shareCount ?? this.shareCount,
       coverIndex: coverIndex,

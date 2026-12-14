@@ -322,3 +322,63 @@ class SocialListPage extends StatelessWidget {
     );
   }
 }
+
+/// Simple tappable news list (Liked / Saved / Commented from Me page).
+class NewsCardListPage extends StatelessWidget {
+  const NewsCardListPage({
+    super.key,
+    required this.title,
+    required this.cards,
+    required this.state,
+  });
+
+  final String title;
+  final List<NewsCard> cards;
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: state,
+      builder: (context, _) {
+        return Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: ListView.separated(
+            itemCount: cards.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final card = cards[index];
+              return ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: categoryColor(card.category),
+                  child: Icon(
+                    categoryIcon(card.category),
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                ),
+                title: Text(
+                  card.headline,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  'Views ${state.viewsFor(card)} • Likes ${card.likeCount} • '
+                  '${card.category.label} • ${card.timeLabel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => NewsDetailPage(state: state, card: card),
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}

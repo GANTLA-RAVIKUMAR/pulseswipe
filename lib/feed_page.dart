@@ -841,6 +841,7 @@ class _FeedPageState extends State<FeedPage> {
                       onPageChanged: (index) {
                         if (index < _display.length) {
                           state.markSeen(_display[index].id);
+                          state.recordView(_display[index].id);
                         }
                         unawaited(SoundService.instance.playPageTurn());
                       },
@@ -1275,17 +1276,7 @@ class _FeedPageState extends State<FeedPage> {
                       _selectCategory(category);
                     },
                   ),
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text(
-                    'Demo data: cards are built into the app. Real X / Instagram / '
-                    'Gemini pipeline plugs in later (see services/news_repository.dart).',
-                    style: TextStyle(
-                      color: PulseColors.mutedForeground,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
+                const SizedBox(height: 16),
               ],
             ),
           ),

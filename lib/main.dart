@@ -221,6 +221,19 @@ class ProfilePage extends StatelessWidget {
       animation: state,
       builder: (context, _) {
         final profile = state.profile;
+        final myPosts = state.cards
+            .where((c) => c.authorHandle == '@you')
+            .toList();
+        final myViews = myPosts.fold<int>(
+          0,
+          (sum, c) => sum + state.viewsFor(c),
+        );
+        final myLikes = myPosts.fold<int>(0, (sum, c) => sum + c.likeCount);
+        final myComments = myPosts.fold<int>(
+          0,
+          (sum, c) => sum + c.commentCount,
+        );
+        final myShares = myPosts.fold<int>(0, (sum, c) => sum + c.shareCount);
         return Scaffold(
           appBar: AppBar(title: const Text('Profile')),
           body: ListView(
@@ -230,7 +243,7 @@ class ProfilePage extends StatelessWidget {
                 children: [
                   const CircleAvatar(
                     radius: 32,
-                    backgroundColor: Colors.indigo,
+                    backgroundColor: PulseColors.primary,
                     child: Text(
                       'Y',
                       style: TextStyle(
@@ -256,7 +269,7 @@ class ProfilePage extends StatelessWidget {
                         style: TextStyle(color: PulseColors.mutedForeground),
                       ),
                       Text(
-                        'Citizen reporter (demo)',
+                        'Citizen reporter',
                         style: TextStyle(color: PulseColors.mutedForeground),
                       ),
                     ],
@@ -271,9 +284,33 @@ class ProfilePage extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _stat('Liked', state.likedCount),
-                  _stat('Saved', state.savedCount),
-                  _stat('Commented', state.commentedCount),
+                  InkWell(
+                    onTap: () => _openCards(
+                      context,
+                      'Liked',
+                      state.cards.where((c) => state.isLiked(c.id)).toList(),
+                      'Nothing liked yet',
+                    ),
+                    child: _stat('Liked', state.likedCount),
+                  ),
+                  InkWell(
+                    onTap: () => _openCards(
+                      context,
+                      'Saved',
+                      state.savedCards,
+                      'Nothing saved yet',
+                    ),
+                    child: _stat('Saved', state.savedCount),
+                  ),
+                  InkWell(
+                    onTap: () => _openCards(
+                      context,
+                      'Commented',
+                      state.commentedCards,
+                      'Not commented yet',
+                    ),
+                    child: _stat('Commented', state.commentedCount),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -281,14 +318,11 @@ class ProfilePage extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   InkWell(
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => SocialListPage(
-                          title: 'Followers',
-                          profiles: followersOf('@you', state.cards),
-                          state: state,
-                        ),
-                      ),
+                    onTap: () => _openSocial(
+                      context,
+                      'Followers',
+                      followersOf('@you', state.cards),
+                      'No followers found',
                     ),
                     child: _stat(
                       'Followers',
@@ -296,14 +330,11 @@ class ProfilePage extends StatelessWidget {
                     ),
                   ),
                   InkWell(
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => SocialListPage(
-                          title: 'Following',
-                          profiles: followingOf('@you', state, state.cards),
-                          state: state,
-                        ),
-                      ),
+                    onTap: () => _openSocial(
+                      context,
+                      'Following',
+                      followingOf('@you', state, state.cards),
+                      'No one is following',
                     ),
                     child: _stat(
                       'Following',
@@ -312,6 +343,70 @@ class ProfilePage extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 28),
+              const Text(
+                'My posts',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: PulseColors.foreground,
+                ),
+              ),
+              const SizedBox(height: 6),
+              if (myPosts.isEmpty)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text(
+                      'No posts yet — tap the Post tab and publish your first news.',
+                      style: TextStyle(color: PulseColors.mutedForeground),
+                    ),
+                  ),
+                )
+              else ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _stat('Views', myViews),
+                    _stat('Likes', myLikes),
+                    _stat('Comments', myComments),
+                    _stat('Shares', myShares),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                for (final post in myPosts) ...[
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: categoryColor(post.category),
+                      child: Icon(
+                        categoryIcon(post.category),
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ),
+                    title: Text(
+                      post.headline,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      'Views ${state.viewsFor(post)} • Likes ${post.likeCount} • '
+                      'Comments ${post.commentCount} • Shares ${post.shareCount}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            NewsDetailPage(state: state, card: post),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                ],
+              ],
               const SizedBox(height: 28),
               const Text(
                 'Your interests (feed learns from you)',
@@ -375,6 +470,46 @@ class ProfilePage extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  /// Opens a card list, or shows [emptyToast] when there is nothing yet.
+  void _openCards(
+    BuildContext context,
+    String title,
+    List<NewsCard> cards,
+    String emptyToast,
+  ) {
+    if (cards.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(emptyToast)));
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            NewsCardListPage(title: title, cards: cards, state: state),
+      ),
+    );
+  }
+
+  /// Opens a followers/following list, or shows [emptyToast] when empty.
+  void _openSocial(
+    BuildContext context,
+    String title,
+    List<UserProfileData> profiles,
+    String emptyToast,
+  ) {
+    if (profiles.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(emptyToast)));
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            SocialListPage(title: title, profiles: profiles, state: state),
+      ),
     );
   }
 

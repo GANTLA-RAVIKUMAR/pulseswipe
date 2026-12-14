@@ -66,6 +66,7 @@ class SupabaseNewsRepository implements NewsRepository {
       location: row['location'] as String?,
       sharedByHandle: row['shared_by_handle'] as String?,
       likeCount: _int(row['like_count']),
+      viewCount: _int(row['view_count']),
       commentCount: _int(row['comment_count']),
       shareCount: _int(row['share_count']),
       coverIndex: _int(row['cover_index']),

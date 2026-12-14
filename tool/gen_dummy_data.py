@@ -238,6 +238,7 @@ def make_cards(users):
             "location": user["city"] if category == "local" else None,
             "sharedByHandle": None,
             "likeCount": RNG.randrange(120, 4200),
+            "viewCount": RNG.randrange(400, 15000),
             "commentCount": RNG.randrange(15, 420),
             "shareCount": RNG.randrange(8, 640),
             "coverIndex": i % 4,
@@ -296,6 +297,7 @@ def main() -> int:
         if c["location"]:
             dart.append(f"    location: {dart_str(c['location'])},")
         dart.append(f"    likeCount: {c['likeCount']},")
+        dart.append(f"    viewCount: {c['viewCount']},")
         dart.append(f"    commentCount: {c['commentCount']},")
         dart.append(f"    shareCount: {c['shareCount']},")
         dart.append(f"    coverIndex: {c['coverIndex']},")
@@ -321,12 +323,12 @@ def main() -> int:
         sql_lines.append(
             "insert into public.news_cards (id, category, headline, summary, source_tag, "
             "author_handle, author_name, time_label, v_score, tags, location, "
-            "shared_by_handle, like_count, comment_count, share_count, cover_index) values ("
+            "shared_by_handle, like_count, view_count, comment_count, share_count, cover_index) values ("
             + ", ".join([
                 sql_str(c["id"]), sql_str(c["category"]), sql_str(c["headline"]), sql_str(c["summary"]),
                 sql_str(c["sourceTag"]), sql_str(c["authorHandle"]), sql_str(c["authorName"]),
                 sql_str(c["timeLabel"]), str(c["vScore"]), tags_sql, sql_str(c["location"]),
-                sql_str(c["sharedByHandle"]), str(c["likeCount"]), str(c["commentCount"]),
+                sql_str(c["sharedByHandle"]), str(c["likeCount"]), str(c["viewCount"]), str(c["commentCount"]),
                 str(c["shareCount"]), str(c["coverIndex"]),
             ])
             + ") on conflict (id) do nothing;"

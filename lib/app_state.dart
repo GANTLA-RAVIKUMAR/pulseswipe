@@ -36,6 +36,7 @@ class AppState extends ChangeNotifier {
   final Set<String> _readContactIds = {};
   final Set<String> _mutedContactIds = {};
   final Set<String> _followedHandles = {};
+  final Map<String, int> _viewCounts = {};
 
   String? _goalPrompt;
   List<GoalInterest> _goalInterests = const [];
@@ -137,6 +138,15 @@ class AppState extends ChangeNotifier {
   void markSeen(String id) {
     if (_seenIds.add(id)) notifyListeners();
   }
+
+  /// Counts one feed view of [id] in this session (Me page stats).
+  void recordView(String id) {
+    _viewCounts[id] = (_viewCounts[id] ?? 0) + 1;
+    notifyListeners();
+  }
+
+  /// Base views (seed/DB) + this session's views.
+  int viewsFor(NewsCard card) => card.viewCount + (_viewCounts[card.id] ?? 0);
 
   // -- Comments --------------------------------------------------------------
 
@@ -268,4 +278,7 @@ class AppState extends ChangeNotifier {
 
   List<NewsCard> get savedCards =>
       _cards.where((c) => _savedIds.contains(c.id)).toList();
+
+  List<NewsCard> get commentedCards =>
+      _cards.where((c) => _commentedIds.contains(c.id)).toList();
 }
