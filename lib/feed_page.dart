@@ -669,6 +669,7 @@ class _FeedPageState extends State<FeedPage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final PageController _pageController = PageController();
   final TextEditingController _goalController = TextEditingController();
+  final GlobalKey _goalFieldKey = GlobalKey();
 
   NewsCategory _filter = NewsCategory.all;
   List<NewsCard> _display = [];
@@ -790,7 +791,14 @@ class _FeedPageState extends State<FeedPage> {
     // Goal mode: only content matching your goal interests — no
     // distractions from other categories/topics.
     if (state.hasGoal) {
-      return base.where((c) => matchesGoal(c, state.goalInterests)).toList();
+      final matched = base
+          .where((c) => matchesGoal(c, state.goalInterests))
+          .toList();
+      // Graceful fallback: a goal that matches nothing yet (e.g. free-text
+      // "Chef") must never dead-end on an empty feed whose Browse button
+      // re-applies the same filter. Show the base feed instead —
+      // _applyGoal tells the user no stories match yet.
+      return matched.isEmpty ? base : matched;
     }
     return base;
   }
@@ -1025,6 +1033,22 @@ class _FeedPageState extends State<FeedPage> {
     );
   }
 
+  /// When the goal field is tapped (keyboard about to cover the drawer
+  /// bottom), scroll the field + submit button into the visible area
+  /// above the keyboard instead of leaving the button hidden behind it.
+  void _scrollGoalFieldIntoView() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final fieldContext = _goalFieldKey.currentContext;
+      if (fieldContext != null) {
+        Scrollable.ensureVisible(
+          fieldContext,
+          duration: const Duration(milliseconds: 250),
+          alignment: 0.12,
+        );
+      }
+    });
+  }
+
   void _applyGoal(String raw) {
     final prompt = raw.trim();
     if (prompt.isEmpty) {
@@ -1039,14 +1063,20 @@ class _FeedPageState extends State<FeedPage> {
     }
     final messenger = ScaffoldMessenger.of(context);
     state.setGoal(prompt);
+    final matchedCount = state.cards
+        .where((c) => matchesGoal(c, state.goalInterests))
+        .length;
     _goalController.text = prompt;
     Navigator.of(context).pop();
     _selectCategory(NewsCategory.all);
     messenger.showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text(
-          'Goal set — feed filtered to your interests. '
-          'Use Reset algorithm anytime to clear it.',
+          matchedCount == 0
+              ? 'No stories match "$prompt" yet — showing latest news. '
+                    'Matching stories will appear here as they are published.'
+              : 'Goal set — feed filtered to your interests. '
+                    'Use Reset algorithm anytime to clear it.',
         ),
       ),
     );
@@ -1106,7 +1136,9 @@ class _FeedPageState extends State<FeedPage> {
           ),
           const SizedBox(height: 10),
           TextField(
+            key: _goalFieldKey,
             controller: _goalController,
+            onTap: _scrollGoalFieldIntoView,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _applyGoal(_goalController.text),
             decoration: InputDecoration(
@@ -1120,6 +1152,29 @@ class _FeedPageState extends State<FeedPage> {
             ),
           ),
           const SizedBox(height: 8),
+          // Submit directly under the field (above the preset chips) so
+          // it stays reachable when the keyboard covers the drawer bottom.
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => _applyGoal(_goalController.text),
+              style: FilledButton.styleFrom(
+                backgroundColor: ink,
+                foregroundColor: theme.colorScheme.surface,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              icon: const Icon(Icons.flag_rounded, size: 18),
+              label: const Text('Set my goal'),
+            ),
+          ),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1140,27 +1195,6 @@ class _FeedPageState extends State<FeedPage> {
                   },
                 ),
             ],
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () => _applyGoal(_goalController.text),
-              style: FilledButton.styleFrom(
-                backgroundColor: ink,
-                foregroundColor: theme.colorScheme.surface,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                textStyle: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              icon: const Icon(Icons.flag_rounded, size: 18),
-              label: const Text('Set my goal'),
-            ),
           ),
           if (state.hasGoal) ...[
             const SizedBox(height: 12),
@@ -1467,8 +1501,13 @@ class _FeedPageState extends State<FeedPage> {
             ),
             const SizedBox(height: 16),
             FilledButton(
-              onPressed: () => _selectCategory(NewsCategory.all),
-              child: const Text('Browse all news'),
+              onPressed: () {
+                if (state.hasGoal) state.clearGoal();
+                _selectCategory(NewsCategory.all);
+              },
+              child: Text(
+                state.hasGoal ? 'Clear goal & browse all' : 'Browse all news',
+              ),
             ),
           ],
         ),

@@ -55,6 +55,14 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Clears only the goal (learned profile/likes/saves are kept) — the
+  /// escape hatch from an empty goal-filtered feed.
+  void clearGoal() {
+    _goalPrompt = null;
+    _goalInterests = const [];
+    notifyListeners();
+  }
+
   /// Clears the goal AND the learned interest profile (full algorithm
   /// reset). Likes/saves/bookmarks themselves are kept.
   void resetAlgorithm() {

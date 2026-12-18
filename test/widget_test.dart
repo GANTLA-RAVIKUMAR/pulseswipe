@@ -15,6 +15,23 @@ import 'package:pulseswipe/recommendation.dart';
 int _words(String text) =>
     text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
 
+/// Drags the drawer list until [finder] exists within the viewport.
+Future<void> _dragDrawerUntil(WidgetTester tester, Finder finder) async {
+  final list = find.descendant(
+    of: find.byType(Drawer),
+    matching: find.byType(ListView),
+  );
+  for (var i = 0; i < 12; i++) {
+    if (finder.evaluate().isNotEmpty) {
+      final dy = tester.getCenter(finder.first).dy;
+      if (dy > 0 && dy < 700) return;
+    }
+    await tester.drag(list, const Offset(0, -260));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+  }
+}
+
 void main() {
   // google_fonts would fetch over HTTP in tests; use fallback fonts there.
   GoogleFonts.config.allowRuntimeFetching = false;
@@ -342,6 +359,65 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('All News'), findsOneWidget);
+  });
+
+  testWidgets('generic goal with no matches falls back to latest news', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byIcon(Icons.menu_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await _dragDrawerUntil(tester, find.byType(TextField));
+    await tester.enterText(find.byType(TextField), 'I want to become a Chef');
+    await tester.pump(const Duration(milliseconds: 200));
+    await _dragDrawerUntil(tester, find.text('Set my goal'));
+    await tester.tap(find.text('Set my goal'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    expect(tester.takeException(), isNull);
+    // Honest feedback + graceful fallback instead of a dead-end empty
+    // feed whose Browse button re-applies the same goal filter.
+    expect(find.textContaining('No stories match'), findsOneWidget);
+    expect(find.byType(NewsCardView), findsWidgets);
+    expect(find.text('Nothing here yet'), findsNothing);
+  });
+
+  testWidgets('goal submit button stays above the keyboard', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(() => tester.view.viewInsets = FakeViewPadding.zero);
+
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byIcon(Icons.menu_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await _dragDrawerUntil(tester, find.byType(TextField));
+    // Real order: user taps the field, then the keyboard animates in.
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(tester.takeException(), isNull);
+    // Visible area above the keyboard ends at 844 - 300 = 544.
+    expect(tester.getTopLeft(find.text('Set my goal')).dy, lessThan(544));
   });
 
   testWidgets('landscape renders feed without overflow', (tester) async {
