@@ -6,6 +6,7 @@ import 'package:pulseswipe/demo_data_generated.dart';
 import 'package:pulseswipe/app_state.dart';
 import 'package:pulseswipe/search_page.dart';
 import 'package:pulseswipe/localization.dart';
+import 'package:pulseswipe/services/auth_service.dart';
 import 'package:pulseswipe/theme.dart';
 import 'package:pulseswipe/feed_page.dart';
 import 'package:pulseswipe/main.dart';
@@ -551,6 +552,21 @@ void main() {
       expect(
         AppStrings('తెలుగు').noMatchMessage('Chef'),
         isNot(contains('{prompt}')),
+      );
+    });
+
+    test('google sign-in unavailable throws friendly message', () async {
+      // No dart-defines in tests: client stays null after lazy retry,
+      // and users must see a friendly message (not a StateError).
+      await expectLater(
+        PulseAuth.signInWithGoogle(),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('not available right now'),
+          ),
+        ),
       );
     });
 

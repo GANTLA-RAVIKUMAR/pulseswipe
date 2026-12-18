@@ -29,11 +29,15 @@ class PulseAuth {
   /// On mobile it opens the browser and returns via
   /// pulseswipe://login-callback.
   static Future<void> signInWithGoogle() async {
-    final client = _client;
+    var client = _client;
     if (client == null) {
-      throw StateError(
-        'Supabase is not connected yet. Connect your Supabase project '
-        'first (see automation/README.md), then try Google sign-in again.',
+      // Lazy retry: startup init may have failed transiently (e.g.
+      // storage blocked in an in-app browser) — try once more now.
+      client = await PulseSupabase.init();
+    }
+    if (client == null) {
+      throw Exception(
+        'Google sign-in is not available right now. Please try again later.',
       );
     }
     final redirectTo = kIsWeb

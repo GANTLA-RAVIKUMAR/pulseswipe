@@ -10,6 +10,7 @@
 //   * Values come from --dart-define (CI/host env), never hardcoded.
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class PulseSupabase {
@@ -54,9 +55,51 @@ class PulseSupabase {
       debugPrint('Supabase disabled (demo data): $problem');
       return null;
     }
-    await Supabase.initialize(url: _url, publishableKey: _publishableKey);
+    try {
+      // Probe plugin storage first: some mobile / in-app browsers throw
+      // when SharedPreferences (localStorage) is accessed, which would
+      // otherwise abort initialize() and leave the client null — making
+      // Google sign-in report "not connected" on those devices.
+      await SharedPreferences.getInstance();
+      await Supabase.initialize(url: _url, publishableKey: _publishableKey);
+    } catch (e) {
+      debugPrint(
+        'Supabase init with persistent storage failed ($e); '
+        'retrying with in-memory session storage',
+      );
+      await Supabase.initialize(
+        url: _url,
+        publishableKey: _publishableKey,
+        authOptions: FlutterAuthClientOptions(
+          persistSession: false,
+          autoRefreshToken: false,
+          localStorage: const EmptyLocalStorage(),
+          pkceAsyncStorage: _MemoryPkceStorage(),
+        ),
+      );
+    }
     client = Supabase.instance.client;
     debugPrint('Supabase connected');
     return client;
+  }
+}
+
+/// In-memory PKCE verifier storage for the fallback init path above
+/// (used only when device storage is unavailable; sessions then do
+/// not survive an app restart, but sign-in still works).
+class _MemoryPkceStorage implements GotrueAsyncStorage {
+  final Map<String, String> _items = {};
+
+  @override
+  Future<String?> getItem({required String key}) async => _items[key];
+
+  @override
+  Future<void> setItem({required String key, required String value}) async {
+    _items[key] = value;
+  }
+
+  @override
+  Future<void> removeItem({required String key}) async {
+    _items.remove(key);
   }
 }

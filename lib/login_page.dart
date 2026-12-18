@@ -23,7 +23,20 @@ class GoogleLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(size: Size.square(size), painter: _GoogleLogoPainter());
+    // Bundled Icons8 rendering of the official Google G (unmodified,
+    // with attribution on the login page). The canvas painter remains
+    // only as a fallback if the asset cannot load.
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.22),
+      child: Image.asset(
+        'assets/branding/google_logo.jpg',
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) =>
+            CustomPaint(size: Size.square(size), painter: _GoogleLogoPainter()),
+      ),
+    );
   }
 }
 
@@ -73,9 +86,13 @@ class LoginPage extends StatelessWidget {
       await PulseAuth.signInWithGoogle();
       if (context.mounted) Navigator.of(context).pop();
     } catch (e) {
+      debugPrint('Google sign-in failed: $e');
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Google sign-in failed. Please try again.'),
+          ),
+        );
       }
     }
   }
@@ -116,7 +133,13 @@ class LoginPage extends StatelessWidget {
                     onPressed: () => _signInWithGoogle(context),
                     icon: const GoogleLogo(size: 20),
                     label: Text(strings.continueGoogle),
+                    // Official Google-button styling (white surface):
+                    // the bundled logo JPG has a white background.
                     style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xFF1F1F1F),
+                      elevation: 1,
+                      side: const BorderSide(color: Color(0xFFDADCE0)),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                   ),
@@ -127,6 +150,14 @@ class LoginPage extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 12.5,
+                    color: PulseColors.mutedForeground,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Google logo by Icons8',
+                  style: TextStyle(
+                    fontSize: 10,
                     color: PulseColors.mutedForeground,
                   ),
                 ),
