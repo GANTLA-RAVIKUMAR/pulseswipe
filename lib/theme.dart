@@ -42,6 +42,55 @@ class PulseColors {
   static const Color mutedDark = Color(0xFF292524);
 }
 
+/// App-wide theme mode: Day (light) or Night (dark) only — no System.
+/// Switched by the small sun/moon button in the top-right corner.
+final ValueNotifier<ThemeMode> themeModeNotifier = ValueNotifier<ThemeMode>(
+  ThemeMode.light,
+);
+
+/// Small sun/moon switch for the top-right corner of app bars.
+/// [color] overrides the icon colour (feed top bar sits over artwork).
+class ThemeToggleIconButton extends StatelessWidget {
+  const ThemeToggleIconButton({super.key, this.color});
+
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: themeModeNotifier,
+      builder: (context, mode, _) {
+        final isNight = mode == ThemeMode.dark;
+        final iconColor = color ?? Theme.of(context).textTheme.bodyLarge!.color;
+        return IconButton(
+          tooltip: isNight ? 'Switch to day mode' : 'Switch to night mode',
+          onPressed: () => themeModeNotifier.value = isNight
+              ? ThemeMode.light
+              : ThemeMode.dark,
+          style: IconButton.styleFrom(
+            minimumSize: const Size(40, 40),
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          icon: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            transitionBuilder: (child, animation) => ScaleTransition(
+              scale: animation,
+              child: FadeTransition(opacity: animation, child: child),
+            ),
+            child: Icon(
+              isNight ? Icons.nights_stay_rounded : Icons.wb_sunny_rounded,
+              key: ValueKey(isNight),
+              size: 21,
+              color: iconColor,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class PulseSpace {
   PulseSpace._();
 

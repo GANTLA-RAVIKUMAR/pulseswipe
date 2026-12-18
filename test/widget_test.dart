@@ -420,6 +420,35 @@ void main() {
     expect(tester.getTopLeft(find.text('Set my goal')).dy, lessThan(544));
   });
 
+  testWidgets('day/night toggle switches modes, no system mode', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(() => themeModeNotifier.value = ThemeMode.light);
+
+    themeModeNotifier.value = ThemeMode.light;
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(themeModeNotifier.value, ThemeMode.light);
+    expect(find.byTooltip('Switch to night mode'), findsWidgets);
+    expect(find.text('System'), findsNothing);
+
+    await tester.tap(find.byTooltip('Switch to night mode').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(themeModeNotifier.value, ThemeMode.dark);
+
+    await tester.tap(find.byTooltip('Switch to day mode').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(themeModeNotifier.value, ThemeMode.light);
+  });
+
   testWidgets('landscape renders feed without overflow', (tester) async {
     tester.view.physicalSize = const Size(2532, 1170); // 844x390 logical
     tester.view.devicePixelRatio = 3.0;

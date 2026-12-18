@@ -44,10 +44,8 @@ Future<void> main() async {
   runApp(PulseSwipeApp(initialCards: initialCards));
 }
 
-/// App-wide theme mode, toggled from Profile → Appearance.
-final ValueNotifier<ThemeMode> themeModeNotifier = ValueNotifier(
-  ThemeMode.system,
-);
+// Theme mode (Day/Night only, no System) lives in theme.dart:
+// themeModeNotifier + ThemeToggleIconButton (top-right sun/moon switch).
 
 class PulseSwipeApp extends StatelessWidget {
   const PulseSwipeApp({super.key, this.initialCards});
@@ -246,7 +244,10 @@ class ProfilePage extends StatelessWidget {
         );
         final myShares = myPosts.fold<int>(0, (sum, c) => sum + c.shareCount);
         return Scaffold(
-          appBar: AppBar(title: const Text('Profile')),
+          appBar: AppBar(
+            title: const Text('Profile'),
+            actions: const [ThemeToggleIconButton()],
+          ),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -293,50 +294,6 @@ class ProfilePage extends StatelessWidget {
               const InstallCard(),
               const SizedBox(height: 12),
               const InviteCard(),
-              const SizedBox(height: 12),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Appearance',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 8),
-                      ValueListenableBuilder<ThemeMode>(
-                        valueListenable: themeModeNotifier,
-                        builder: (context, mode, _) {
-                          return SegmentedButton<ThemeMode>(
-                            segments: const [
-                              ButtonSegment(
-                                value: ThemeMode.light,
-                                icon: Icon(Icons.light_mode_rounded),
-                                label: Text('Light'),
-                              ),
-                              ButtonSegment(
-                                value: ThemeMode.dark,
-                                icon: Icon(Icons.dark_mode_rounded),
-                                label: Text('Dark'),
-                              ),
-                              ButtonSegment(
-                                value: ThemeMode.system,
-                                icon: Icon(Icons.settings_suggest_rounded),
-                                label: Text('System'),
-                              ),
-                            ],
-                            selected: {mode},
-                            onSelectionChanged: (selected) {
-                              themeModeNotifier.value = selected.first;
-                            },
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,

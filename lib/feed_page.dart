@@ -993,13 +993,21 @@ class _FeedPageState extends State<FeedPage> {
                           ),
                         ),
                         SizedBox(
-                          width: 64,
+                          width: 104,
                           child: Align(
-                            alignment: Alignment.center,
-                            child: _topBarButton(
-                              icon: Icons.refresh_rounded,
-                              tooltip: 'Refresh feed',
-                              onPressed: () => unawaited(_attemptRefresh()),
+                            alignment: Alignment.centerRight,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const ThemeToggleIconButton(
+                                  color: Colors.white,
+                                ),
+                                _topBarButton(
+                                  icon: Icons.refresh_rounded,
+                                  tooltip: 'Refresh feed',
+                                  onPressed: () => unawaited(_attemptRefresh()),
+                                ),
+                              ],
                             ),
                           ),
                         ),
