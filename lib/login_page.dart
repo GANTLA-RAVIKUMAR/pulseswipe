@@ -12,6 +12,7 @@ import 'services/install_service.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
+import 'localization.dart';
 import 'theme.dart';
 
 /// The multicolour Google "G" logo, drawn with canvas arcs.
@@ -63,7 +64,9 @@ class _GoogleLogoPainter extends CustomPainter {
 }
 
 class LoginPage extends StatelessWidget {
-  const LoginPage({super.key});
+  const LoginPage({super.key, this.language = 'English'});
+
+  final String language;
 
   Future<void> _signInWithGoogle(BuildContext context) async {
     try {
@@ -79,6 +82,7 @@ class LoginPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings(language);
     return Scaffold(
       appBar: AppBar(title: const Text('Login')),
       body: Center(
@@ -95,15 +99,15 @@ class LoginPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Welcome to Instanews',
+                  strings.welcomeTitle,
                   style: Theme.of(context).textTheme.titleLarge,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Login with Google to post news and follow your favourite categories.',
+                Text(
+                  strings.loginSubtitle,
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: PulseColors.mutedForeground),
+                  style: const TextStyle(color: PulseColors.mutedForeground),
                 ),
                 const SizedBox(height: 24),
                 SizedBox(
@@ -111,17 +115,17 @@ class LoginPage extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: () => _signInWithGoogle(context),
                     icon: const GoogleLogo(size: 20),
-                    label: const Text('Continue with Google'),
+                    label: Text(strings.continueGoogle),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'Google sign-in is the only login. You can share any post to anyone without an account — no restrictions.',
+                Text(
+                  strings.loginNote,
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 12.5,
                     color: PulseColors.mutedForeground,
                   ),
@@ -300,7 +304,9 @@ class InviteCard extends StatelessWidget {
 /// cards. Tapping Google opens the login page (or the account sheet
 /// when signed in); Invite opens a small sheet with copy/WhatsApp.
 class ProfileQuickActions extends StatefulWidget {
-  const ProfileQuickActions({super.key});
+  const ProfileQuickActions({super.key, this.language = 'English'});
+
+  final String language;
 
   @override
   State<ProfileQuickActions> createState() => _ProfileQuickActionsState();
@@ -310,8 +316,11 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
   static const String _inviteLink = 'https://instanews.live';
 
   Future<void> _openLogin() async {
-    await Navigator.of(context)
-        .push<void>(MaterialPageRoute<void>(builder: (_) => const LoginPage()));
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => LoginPage(language: widget.language),
+      ),
+    );
     if (mounted) setState(() {});
   }
 
@@ -334,7 +343,7 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
                     ),
                   ),
                 ),
-                title: const Text('Signed in with Google'),
+                title: Text(AppStrings(widget.language).signedInGoogle),
                 subtitle: Text(
                   email,
                   maxLines: 1,
@@ -343,7 +352,7 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
               ),
               ListTile(
                 leading: const Icon(Icons.logout_rounded),
-                title: const Text('Sign out'),
+                title: Text(AppStrings(widget.language).signOut),
                 onTap: () async {
                   Navigator.of(sheetContext).pop();
                   await PulseAuth.signOut();
@@ -366,15 +375,15 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const ListTile(
+              ListTile(
                 title: Text(
-                  'Invite friends',
-                  style: TextStyle(fontWeight: FontWeight.w600),
+                  AppStrings(widget.language).inviteFriends,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
               ListTile(
                 leading: const Icon(Icons.link_rounded),
-                title: const Text('Copy invite link'),
+                title: Text(AppStrings(widget.language).copyInviteLink),
                 onTap: () async {
                   Navigator.of(sheetContext).pop();
                   await Clipboard.setData(
@@ -382,7 +391,11 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
                   );
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Invite link copied')),
+                      SnackBar(
+                        content: Text(
+                          AppStrings(widget.language).inviteLinkCopied,
+                        ),
+                      ),
                     );
                   }
                 },
@@ -412,6 +425,7 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
   @override
   Widget build(BuildContext context) {
     final email = PulseAuth.email;
+    final strings = AppStrings(widget.language);
     final ink = Theme.of(context).textTheme.bodyLarge!.color!;
     final sub = Theme.of(context).textTheme.bodySmall!.color!;
     return Card(
@@ -422,13 +436,13 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
           children: [
             if (email == null)
               IconButton(
-                tooltip: 'Continue with Google',
+                tooltip: strings.continueGoogle,
                 icon: const GoogleLogo(size: 26),
                 onPressed: _openLogin,
               )
             else
               IconButton(
-                tooltip: 'Account',
+                tooltip: strings.account,
                 icon: CircleAvatar(
                   radius: 14,
                   backgroundColor: PulseColors.primary,
@@ -449,7 +463,9 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
                 final service = InstallService.instance;
                 final enabled = !service.isInstalled && service.canInstall;
                 return IconButton(
-                  tooltip: service.isInstalled ? 'Installed' : 'Install app',
+                  tooltip: service.isInstalled
+                      ? strings.installed
+                      : strings.installApp,
                   icon: Icon(
                     service.isInstalled
                         ? Icons.check_circle_rounded
@@ -468,7 +484,7 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
               },
             ),
             IconButton(
-              tooltip: 'Invite friends',
+              tooltip: strings.inviteFriends,
               icon: Icon(Icons.person_add_alt_1_rounded, color: ink, size: 26),
               onPressed: _showInviteSheet,
             ),

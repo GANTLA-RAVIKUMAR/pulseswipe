@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'app_state.dart';
 import 'chat_pages.dart' show NewsDetailPage;
 import 'feed_page.dart';
+import 'localization.dart';
 import 'models.dart';
 import 'social.dart';
 import 'theme.dart';
@@ -237,13 +238,14 @@ class UserProfilePage extends StatelessWidget {
               size: 18,
             ),
           ),
-          title: Text(
+          title: TranslatedText(
             card.headline,
+            language: state.language,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
           subtitle: Text(
-            '${card.category.label} • ${card.timeLabel} • ${card.likeCount} likes',
+            '${AppStrings(state.language).categoryLabel(card.category)} • ${card.timeLabel} • ${card.likeCount} ${AppStrings(state.language).likes}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -357,14 +359,15 @@ class NewsCardListPage extends StatelessWidget {
                     size: 18,
                   ),
                 ),
-                title: Text(
+                title: TranslatedText(
                   card.headline,
+                  language: state.language,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(
-                  'Views ${state.viewsFor(card)} • Likes ${card.likeCount} • '
-                  '${card.category.label} • ${card.timeLabel}',
+                  '${AppStrings(state.language).views} ${state.viewsFor(card)} • ${AppStrings(state.language).likes} ${card.likeCount} • '
+                  '${AppStrings(state.language).categoryLabel(card.category)} • ${card.timeLabel}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

@@ -1,0 +1,940 @@
+// App + news localization.
+//
+// Two parts:
+//  1. [AppStrings] — UI chrome strings for the 8 picker languages
+//     (English source, others translated; missing keys fall back to
+//     English so the UI never shows a raw key).
+//  2. [TranslationService] + [TranslatedText] — runtime news-text
+//     translation (headline/summary) via free no-key MT endpoints
+//     (Google gtx first, MyMemory fallback), cached in memory per
+//     language+text. On any failure the source (English) text shows.
+
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+/// Picker display name (as stored in AppState.language) -> MT code.
+const Map<String, String> _languageCodes = {
+  'English': 'en',
+  'తెలుగు': 'te',
+  'हिन्दी': 'hi',
+  'தமிழ்': 'ta',
+  'ಕನ್ನಡ': 'kn',
+  'മലയാളം': 'ml',
+  'मराठी': 'mr',
+  'বাংলা': 'bn',
+};
+
+String languageCodeForDisplay(String display) =>
+    _languageCodes[display] ?? 'en';
+
+const Map<String, String> _en = {
+  'nav_news': 'News',
+  'nav_chats': 'Chats',
+  'nav_post': 'Post',
+  'nav_saved': 'Saved',
+  'nav_me': 'Me',
+  'search_news': 'Search news',
+  'search_topics_sub': 'Topics, people, places',
+  'search_label': 'Search',
+  'search_hint': 'Topic, keyword, or @handle',
+  'search_empty_hint': 'Search by topic, keyword, place, or @handle.',
+  'nothing_found': 'Nothing found for "{q}"',
+  'categories': 'Categories',
+  'your_goal': 'Your goal',
+  'goal_question': 'What do you want to become?',
+  'goal_desc': 'Set a goal and your feed focuses on matching stories, motivation and real journeys.',
+  'goal_hint': 'e.g. I want to become a Cricketer',
+  'set_my_goal': 'Set my goal',
+  'reset_algorithm': 'Reset algorithm',
+  'your_interests': 'INTERESTS',
+  'goal_filtered_note':
+      'Feed is filtered to these interests only — no other distractions.',
+  'goal_set_msg': 'Goal set — feed filtered to your interests. Use Reset algorithm anytime to clear it.',
+  'no_match_msg': 'No stories match "{prompt}" yet — showing latest news. Matching stories will appear here as they are published.',
+  'algorithm_reset_msg': 'Algorithm reset — back to the normal feed.',
+  'empty_title': 'Nothing here yet',
+  'following_empty': 'In Following, you see cards by people you follow, plus your saved cards. Tap an author to visit their profile and follow them.',
+  'browse_all': 'Browse all news',
+  'clear_goal_browse': 'Clear goal & browse all',
+  'cat_all': 'All News',
+  'cat_local': 'Local News',
+  'cat_stock': 'Stock Market',
+  'cat_sports': 'Sports',
+  'cat_movies': 'Movies',
+  'cat_tech': 'Tech',
+  'cat_following': 'Following',
+  'profile_title': 'Profile',
+  'citizen_reporter': 'Citizen reporter',
+  'guest_title': 'You are browsing as guest',
+  'guest_subtitle':
+      'Google sign-in is the only login. Sharing works without an account.',
+  'continue_google': 'Continue with Google',
+  'signed_in_google': 'Signed in with Google',
+  'sign_out': 'Sign out',
+  'account': 'Account',
+  'install_title': 'Install Instanews app',
+  'install_sub':
+      'Add Instanews to your home screen for a full-screen experience.',
+  'install_sub_alt': 'Open instanews.live in Chrome/Edge, then use the browser Install option.',
+  'installed_title': 'Instanews is installed',
+  'installed_sub':
+      'You are using the installed app. No browser bars — just the news.',
+  'install_app': 'Install app',
+  'installed': 'Installed',
+  'invite_friends': 'Invite friends',
+  'invite_sub': 'Share Instanews with your friends.',
+  'copy_invite_link': 'Copy invite link',
+  'invite_link_copied': 'Invite link copied',
+  'whatsapp': 'WhatsApp',
+  'liked': 'Liked',
+  'saved': 'Saved',
+  'commented': 'Commented',
+  'followers': 'Followers',
+  'my_posts': 'My posts',
+  'no_posts_yet':
+      'No posts yet — tap the Post tab and publish your first news.',
+  'views': 'Views',
+  'likes': 'Likes',
+  'comments': 'Comments',
+  'shares': 'Shares',
+  'recently_viewed': 'Recently viewed',
+  'nothing_viewed': 'Nothing viewed yet — swipe through the feed.',
+  'your_activity': 'Your activity',
+  'activity_sub': 'Your views and shares this session.',
+  'viewed': 'Viewed',
+  'shared': 'Shared',
+  'messages_title': 'Messages',
+  'tagline': 'Short news, swiped in seconds',
+  'photo_prefix': 'Photo',
+  'goal_suffix': 'Goal',
+  'welcome_title': 'Welcome to Instanews',
+  'login_subtitle':
+      'Login with Google to post news and follow your favourite categories.',
+  'login_note': 'Google sign-in is the only login. You can share any post to anyone without an account — no restrictions.',
+  'post_news_title': 'Post news',
+};
+
+const Map<String, Map<String, String>> _localized = {
+  'te': {
+    'nav_news': 'వార్తలు',
+    'nav_chats': 'చాట్స్',
+    'nav_post': 'పోస్ట్',
+    'nav_saved': 'సేవ్ చేసినవి',
+    'nav_me': 'నేను',
+    'search_news': 'వార్తలు వెతకండి',
+    'search_topics_sub': 'అంశాలు, వ్యక్తులు, స్థలాలు',
+    'search_label': 'వెతకండి',
+    'search_hint': 'అంశం, కీవర్డ్ లేదా @హ్యాండిల్',
+    'search_empty_hint': 'అంశం, కీవర్డ్, స్థలం లేదా @హ్యాండిల్‌తో వెతకండి.',
+    'nothing_found': '"{q}" కోసం ఏదీ దొరకలేదు',
+    'categories': 'విభాగాలు',
+    'your_goal': 'మీ లక్ష్యం',
+    'goal_question': 'మీరు ఏమి అవ్వాలనుకుంటున్నారు?',
+    'goal_desc': 'లక్ష్యం పెట్టండి, మీ ఫీడ్ అందుకు తగిన వార్తలు, ప్రేరణ మరియు నిజమైన జీవిత కథలపై దృష్టి పెడుతుంది.',
+    'goal_hint': 'ఉదా. నేను క్రికెటర్ అవ్వాలనుకుంటున్నాను',
+    'set_my_goal': 'నా లక్ష్యం పెట్టు',
+    'reset_algorithm': 'అల్గోరిథం రీసెట్ చేయి',
+    'your_interests': 'ఆసక్తులు',
+    'goal_filtered_note':
+        'ఫీడ్ ఈ ఆసక్తులకు మాత్రమే పరిమితం — ఇతర అంతరాయాలు లేవు.',
+    'goal_set_msg': 'లక్ష్యం పెట్టబడింది — ఫీడ్ మీ ఆసక్తులకు ఫిల్టర్ అయింది. ఎప్పుడైనా క్లియర్ చేయడానికి రీసెట్ ఉపయోగించండి.',
+    'no_match_msg': '"{prompt}" కు సరిపోయే వార్తలు ఇంకా లేవు — తాజా వార్తలు చూపుతున్నాము. సరిపోయే వార్తలు ప్రచురించినప్పుడు ఇక్కడ కనిపిస్తాయి.',
+    'algorithm_reset_msg':
+        'అల్గోరిథం రీసెట్ అయింది — సాధారణ ఫీడ్‌కు తిరిగి వెళ్ళండి.',
+    'empty_title': 'ఇంకా ఏదీ లేదు',
+    'following_empty': 'ఫాలోయింగ్‌లో, మీరు ఫాలో చేసే వ్యక్తుల కార్డులు మరియు మీరు సేవ్ చేసిన కార్డులు కనిపిస్తాయి. ప్రొఫైల్ చూడటానికి రచయితను నొక్కి ఫాలో చేయండి.',
+    'browse_all': 'అన్ని వార్తలు చూడండి',
+    'clear_goal_browse': 'లక్ష్యం క్లియర్ చేసి అన్నీ చూడండి',
+    'cat_all': 'అన్ని వార్తలు',
+    'cat_local': 'స్థానిక వార్తలు',
+    'cat_stock': 'స్టాక్ మార్కెట్',
+    'cat_sports': 'క్రీడలు',
+    'cat_movies': 'సినిమాలు',
+    'cat_tech': 'టెక్',
+    'cat_following': 'ఫాలోయింగ్',
+    'profile_title': 'ప్రొఫైల్',
+    'citizen_reporter': 'పౌర విలేఖరి',
+    'guest_title': 'మీరు అతిథిగా బ్రౌజ్ చేస్తున్నారు',
+    'guest_subtitle':
+        'Google సైన్-ఇన్ మాత్రమే లాగిన్. ఖాతా లేకుండానే షేర్ చేయవచ్చు.',
+    'continue_google': 'Google తో కొనసాగించండి',
+    'signed_in_google': 'Google తో సైన్ ఇన్ అయ్యారు',
+    'sign_out': 'సైన్ అవుట్',
+    'account': 'ఖాతా',
+    'install_title': 'Instanews యాప్ ఇన్స్టాల్ చేయండి',
+    'install_sub': 'పూర్తి స్క్రీన్ అనుభవం కోసం Instanews ని మీ హోమ్ స్క్రీన్‌కు జోడించండి.',
+    'install_sub_alt': 'Chrome/Edge లో instanews.live తెరిచి, బ్రౌజర్ ఇన్స్టాల్ ఆప్షన్ వాడండి.',
+    'installed_title': 'Instanews ఇన్స్టాల్ అయింది',
+    'installed_sub': 'మీరు ఇన్స్టాల్ చేసిన యాప్ వాడుతున్నారు. బ్రౌజర్ బార్లు లేవు — వార్తలు మాత్రమే.',
+    'install_app': 'యాప్ ఇన్స్టాల్ చేయండి',
+    'installed': 'ఇన్స్టాల్ అయింది',
+    'invite_friends': 'స్నేహితులను ఆహ్వానించండి',
+    'invite_sub': 'మీ స్నేహితులతో Instanews షేర్ చేయండి.',
+    'copy_invite_link': 'ఇన్వైట్ లింక్ కాపీ చేయండి',
+    'invite_link_copied': 'ఇన్వైట్ లింక్ కాపీ అయింది',
+    'liked': 'లైక్ చేసినవి',
+    'saved': 'సేవ్ చేసినవి',
+    'commented': 'వ్యాఖ్యానించినవి',
+    'followers': 'ఫాలోవర్లు',
+    'my_posts': 'నా పోస్టులు',
+    'no_posts_yet': 'ఇంకా పోస్టులు లేవు — పోస్ట్ ట్యాబ్ నొక్కి మీ మొదటి వార్త ప్రచురించండి.',
+    'views': 'వీక్షణలు',
+    'likes': 'లైక్స్',
+    'comments': 'వ్యాఖ్యలు',
+    'shares': 'షేర్లు',
+    'recently_viewed': 'ఇటీవల చూసినవి',
+    'nothing_viewed': 'ఇంకా ఏదీ చూడలేదు — ఫీడ్ స్వైప్ చేయండి.',
+    'your_activity': 'మీ కార్యకలాపం',
+    'activity_sub': 'ఈ సెషన్‌లో మీ వీక్షణలు మరియు షేర్లు.',
+    'viewed': 'చూసినవి',
+    'shared': 'షేర్ చేసినవి',
+    'messages_title': 'సందేశాలు',
+    'tagline': 'చిన్న వార్తలు, సెకన్లలో స్వైప్ చేయండి',
+    'photo_prefix': 'ఫోటో',
+    'goal_suffix': 'లక్ష్యం',
+    'welcome_title': 'Instanews కు స్వాగతం',
+    'login_subtitle': 'వార్తలు పోస్ట్ చేయడానికి మరియు మీకు ఇష్టమైన విభాగాలను ఫాలో చేయడానికి Google తో లాగిన్ అవ్వండి.',
+    'login_note': 'Google సైన్-ఇన్ మాత్రమే లాగిన్. ఖాతా లేకుండానే ఎవరికైనా ఏ పోస్ట్ అయినా షేర్ చేయవచ్చు — ఎలాంటి ఆంక్షలు లేవు.',
+    'post_news_title': 'వార్త పోస్ట్ చేయండి',
+  },
+  'hi': {
+    'nav_news': 'समाचार',
+    'nav_chats': 'चैट',
+    'nav_post': 'पोस्ट',
+    'nav_saved': 'सहेजे गए',
+    'nav_me': 'मैं',
+    'search_news': 'समाचार खोजें',
+    'search_topics_sub': 'विषय, लोग, जगहें',
+    'search_label': 'खोजें',
+    'search_hint': 'विषय, कीवर्ड या @हैंडल',
+    'search_empty_hint': 'विषय, कीवर्ड, जगह या @हैंडल से खोजें।',
+    'nothing_found': '"{q}" के लिए कुछ नहीं मिला',
+    'categories': 'श्रेणियाँ',
+    'your_goal': 'आपका लक्ष्य',
+    'goal_question': 'आप क्या बनना चाहते हैं?',
+    'goal_desc': 'लक्ष्य तय करें और आपका फ़ीड मेल खाते समाचारों, प्रेरणा और असली कहानियों पर केंद्रित होगा।',
+    'goal_hint': 'उदा. मैं क्रिकेटर बनना चाहता हूँ',
+    'set_my_goal': 'मेरा लक्ष्य तय करें',
+    'reset_algorithm': 'एल्गोरिथ्म रीसेट करें',
+    'your_interests': 'रुचियाँ',
+    'goal_filtered_note':
+        'फ़ीड केवल इन्हीं रुचियों तक सीमित है — कोई अन्य भटकाव नहीं।',
+    'goal_set_msg': 'लक्ष्य तय हो गया — फ़ीड आपकी रुचियों के अनुसार फ़िल्टर है। साफ़ करने के लिए कभी भी रीसेट करें।',
+    'no_match_msg': '"{prompt}" से मेल खाती कोई कहानी अभी नहीं है — नवीनतम समाचार दिखा रहे हैं। प्रकाशित होते ही मेल खाती कहानियाँ यहाँ दिखेंगी।',
+    'algorithm_reset_msg': 'एल्गोरिथ्म रीसेट — सामान्य फ़ीड पर वापस।',
+    'empty_title': 'यहाँ अभी कुछ नहीं',
+    'following_empty': 'फ़ॉलोइंग में, आपको फ़ॉलो किए गए लोगों के कार्ड और आपके सहेजे गए कार्ड दिखेंगे। लेखक की प्रोफ़ाइल देखने और फ़ॉलो करने के लिए उन पर टैप करें।',
+    'browse_all': 'सभी समाचार देखें',
+    'clear_goal_browse': 'लक्ष्य साफ़ करें और सब देखें',
+    'cat_all': 'सभी समाचार',
+    'cat_local': 'स्थानीय समाचार',
+    'cat_stock': 'शेयर बाज़ार',
+    'cat_sports': 'खेल',
+    'cat_movies': 'फ़िल्में',
+    'cat_tech': 'तकनीक',
+    'cat_following': 'फ़ॉलोइंग',
+    'profile_title': 'प्रोफ़ाइल',
+    'citizen_reporter': 'नागरिक पत्रकार',
+    'guest_title': 'आप अतिथि के रूप में ब्राउज़ कर रहे हैं',
+    'guest_subtitle': 'Google साइन-इन ही एकमात्र लॉगिन है। खाते के बिना भी शेयर किया जा सकता है।',
+    'continue_google': 'Google के साथ जारी रखें',
+    'signed_in_google': 'Google से साइन इन किया',
+    'sign_out': 'साइन आउट',
+    'account': 'खाता',
+    'install_title': 'Instanews ऐप इंस्टॉल करें',
+    'install_sub':
+        'पूर्ण-स्क्रीन अनुभव के लिए Instanews को अपनी होम स्क्रीन पर जोड़ें।',
+    'install_sub_alt': 'Chrome/Edge में instanews.live खोलें, फिर ब्राउज़र का इंस्टॉल विकल्प उपयोग करें।',
+    'installed_title': 'Instanews इंस्टॉल है',
+    'installed_sub': 'आप इंस्टॉल किया गया ऐप उपयोग कर रहे हैं। कोई ब्राउज़र बार नहीं — सिर्फ़ समाचार।',
+    'install_app': 'ऐप इंस्टॉल करें',
+    'installed': 'इंस्टॉल है',
+    'invite_friends': 'दोस्तों को आमंत्रित करें',
+    'invite_sub': 'अपने दोस्तों के साथ Instanews शेयर करें।',
+    'copy_invite_link': 'आमंत्रण लिंक कॉपी करें',
+    'invite_link_copied': 'आमंत्रण लिंक कॉपी हुआ',
+    'liked': 'पसंद किए गए',
+    'saved': 'सहेजे गए',
+    'commented': 'टिप्पणी किए गए',
+    'followers': 'फ़ॉलोअर्स',
+    'my_posts': 'मेरी पोस्ट',
+    'no_posts_yet':
+        'अभी कोई पोस्ट नहीं — पोस्ट टैब टैप करके अपनी पहली ख़बर प्रकाशित करें।',
+    'views': 'दृश्य',
+    'likes': 'लाइक्स',
+    'comments': 'टिप्पणियाँ',
+    'shares': 'शेयर',
+    'recently_viewed': 'हाल ही में देखे गए',
+    'nothing_viewed': 'अभी कुछ नहीं देखा — फ़ीड स्वाइप करें।',
+    'your_activity': 'आपकी गतिविधि',
+    'activity_sub': 'इस सत्र में आपके दृश्य और शेयर।',
+    'viewed': 'देखे गए',
+    'shared': 'शेयर किए गए',
+    'messages_title': 'संदेश',
+    'tagline': 'छोटी ख़बरें, सेकंडों में स्वाइप करें',
+    'photo_prefix': 'फ़ोटो',
+    'goal_suffix': 'लक्ष्य',
+    'welcome_title': 'Instanews में आपका स्वागत है',
+    'login_subtitle': 'समाचार पोस्ट करने और अपनी पसंद की श्रेणियाँ फ़ॉलो करने के लिए Google से लॉगिन करें।',
+    'login_note': 'Google साइन-इन ही एकमात्र लॉगिन है। बिना खाते के कोई भी पोस्ट किसी के साथ भी शेयर कर सकते हैं — कोई रोक नहीं।',
+    'post_news_title': 'समाचार पोस्ट करें',
+  },
+  'ta': {
+    'nav_news': 'செய்திகள்',
+    'nav_chats': 'அரட்டை',
+    'nav_post': 'இடுகை',
+    'nav_saved': 'சேமித்தவை',
+    'nav_me': 'நான்',
+    'search_news': 'செய்திகளைத் தேடுங்கள்',
+    'search_topics_sub': 'தலைப்புகள், நபர்கள், இடங்கள்',
+    'search_label': 'தேடு',
+    'search_hint': 'தலைப்பு, முக்கியச்சொல் அல்லது @கைப்பிடி',
+    'search_empty_hint':
+        'தலைப்பு, முக்கியச்சொல், இடம் அல்லது @கைப்பிடி மூலம் தேடவும்.',
+    'nothing_found': '"{q}" க்கு எதுவும் கிடைக்கவில்லை',
+    'categories': 'பிரிவுகள்',
+    'your_goal': 'உங்கள் இலக்கு',
+    'goal_question': 'நீங்கள் என்னவாக விரும்புகிறீர்கள்?',
+    'goal_desc': 'இலக்கை அமைக்கவும், உங்கள் ஊட்டம் பொருந்தும் செய்திகள், ஊக்கம் மற்றும் உண்மையான பயணங்களில் கவனம் செலுத்தும்.',
+    'goal_hint': 'எ.கா. நான் ஒரு கிரிக்கெட் வீரராக விரும்புகிறேன்',
+    'set_my_goal': 'என் இலக்கை அமைக்கவும்',
+    'reset_algorithm': 'வழிமுறையை மீட்டமைக்கவும்',
+    'your_interests': 'ஆர்வங்கள்',
+    'goal_filtered_note': 'ஊட்டம் இந்த ஆர்வங்களுக்கு மட்டுமே வடிகட்டப்பட்டது — வேறு கவனச்சிதறல்கள் இல்லை.',
+    'goal_set_msg': 'இலக்கு அமைக்கப்பட்டது — ஊட்டம் உங்கள் ஆர்வங்களுக்கு வடிகட்டப்பட்டது. எப்போது வேண்டுமானாலும் மீட்டமைப்பைப் பயன்படுத்தவும்.',
+    'no_match_msg': '"{prompt}" உடன் பொருந்தும் செய்திகள் இன்னும் இல்லை — சமீபத்திய செய்திகளைக் காட்டுகிறோம். பொருந்தும் செய்திகள் வெளியிடப்பட்டதும் இங்கே தோன்றும்.',
+    'algorithm_reset_msg':
+        'வழிமுறை மீட்டமைக்கப்பட்டது — வழக்கமான ஊட்டத்திற்குத் திரும்பவும்.',
+    'empty_title': 'இங்கே இன்னும் எதுவும் இல்லை',
+    'following_empty': 'பின்தொடர்தலில், நீங்கள் பின்தொடரும் நபர்களின் அட்டைகளும் நீங்கள் சேமித்த அட்டைகளும் தெரியும். சுயவிவரத்தைப் பார்க்கவும் பின்தொடரவும் ஆசிரியரைத் தட்டவும்.',
+    'browse_all': 'அனைத்துச் செய்திகளையும் பார்க்கவும்',
+    'clear_goal_browse': 'இலக்கை அழித்து அனைத்தையும் பார்க்கவும்',
+    'cat_all': 'அனைத்துச் செய்திகள்',
+    'cat_local': 'உள்ளூர் செய்திகள்',
+    'cat_stock': 'பங்குச் சந்தை',
+    'cat_sports': 'விளையாட்டு',
+    'cat_movies': 'திரைப்படங்கள்',
+    'cat_tech': 'தொழில்நுட்பம்',
+    'cat_following': 'பின்தொடர்கிறவை',
+    'profile_title': 'சுயவிவரம்',
+    'citizen_reporter': 'குடிமகன் நிருபர்',
+    'guest_title': 'நீங்கள் விருந்தினராக உலாவுகிறீர்கள்',
+    'guest_subtitle':
+        'Google உள்நுழைவு மட்டுமே உள்நுழைவு. கணக்கு இல்லாமல் பகிரலாம்.',
+    'continue_google': 'Google உடன் தொடரவும்',
+    'signed_in_google': 'Google மூலம் உள்நுழைந்துள்ளீர்கள்',
+    'sign_out': 'வெளியேறு',
+    'account': 'கணக்கு',
+    'install_title': 'Instanews பயன்பாட்டை நிறுவவும்',
+    'install_sub': 'முழுத்திரை அனுபவத்திற்கு Instanews ஐ உங்கள் முகப்புத் திரையில் சேர்க்கவும்.',
+    'install_sub_alt': 'Chrome/Edge இல் instanews.live ஐத் திறந்து, உலாவியின் நிறுவல் விருப்பத்தைப் பயன்படுத்தவும்.',
+    'installed_title': 'Instanews நிறுவப்பட்டுள்ளது',
+    'installed_sub': 'நீங்கள் நிறுவப்பட்ட பயன்பாட்டைப் பயன்படுத்துகிறீர்கள். உலாவி பட்டைகள் இல்லை — செய்திகள் மட்டும்.',
+    'install_app': 'பயன்பாட்டை நிறுவவும்',
+    'installed': 'நிறுவப்பட்டது',
+    'invite_friends': 'நண்பர்களை அழைக்கவும்',
+    'invite_sub': 'உங்கள் நண்பர்களுடன் Instanews ஐப் பகிரவும்.',
+    'copy_invite_link': 'அழைப்பு இணைப்பை நகலெடுக்கவும்',
+    'invite_link_copied': 'அழைப்பு இணைப்பு நகலெடுக்கப்பட்டது',
+    'liked': 'விரும்பியவை',
+    'saved': 'சேமித்தவை',
+    'commented': 'கருத்திட்டவை',
+    'followers': 'பின்தொடர்பவர்கள்',
+    'my_posts': 'என் இடுகைகள்',
+    'no_posts_yet': 'இன்னும் இடுகைகள் இல்லை — இடுகை தாவலைத் தட்டி உங்கள் முதல் செய்தியை வெளியிடவும்.',
+    'views': 'காட்சிகள்',
+    'likes': 'விருப்பங்கள்',
+    'comments': 'கருத்துகள்',
+    'shares': 'பகிர்வுகள்',
+    'recently_viewed': 'சமீபத்தில் பார்த்தவை',
+    'nothing_viewed':
+        'இன்னும் எதுவும் பார்க்கவில்லை — ஊட்டத்தை ஸ்வைப் செய்யவும்.',
+    'your_activity': 'உங்கள் செயல்பாடு',
+    'activity_sub': 'இந்த அமர்வில் உங்கள் பார்வைகள் மற்றும் பகிர்வுகள்.',
+    'viewed': 'பார்த்தவை',
+    'shared': 'பகிர்ந்தவை',
+    'messages_title': 'செய்திகள்',
+    'tagline': 'குறுகிய செய்திகள், வினாடிகளில் ஸ்வைப் செய்யவும்',
+    'photo_prefix': 'புகைப்படம்',
+    'goal_suffix': 'இலக்கு',
+    'welcome_title': 'Instanews க்கு வருக',
+    'login_subtitle': 'செய்திகளை இடுகையிடவும் உங்களுக்குப் பிடித்த பிரிவுகளைப் பின்தொடரவும் Google மூலம் உள்நுழையவும்.',
+    'login_note': 'Google உள்நுழைவு மட்டுமே உள்நுழைவு. கணக்கு இல்லாமல் எந்தப் பதிவையும் யாருடனும் பகிரலாம் — எந்தக் கட்டுப்பாடும் இல்லை.',
+    'post_news_title': 'செய்தியை இடுகையிடவும்',
+  },
+  'kn': {
+    'nav_news': 'ಸುದ್ದಿಗಳು',
+    'nav_chats': 'ಚಾಟ್‌ಗಳು',
+    'nav_post': 'ಪೋಸ್ಟ್',
+    'nav_saved': 'ಉಳಿಸಿದವು',
+    'nav_me': 'ನಾನು',
+    'search_news': 'ಸುದ್ದಿ ಹುಡುಕಿ',
+    'search_topics_sub': 'ವಿಷಯಗಳು, ಜನರು, ಸ್ಥಳಗಳು',
+    'search_label': 'ಹುಡುಕಿ',
+    'search_hint': 'ವಿಷಯ, ಕೀವರ್ಡ್ ಅಥವಾ @ಹ್ಯಾಂಡಲ್',
+    'search_empty_hint': 'ವಿಷಯ, ಕೀವರ್ಡ್, ಸ್ಥಳ ಅಥವಾ @ಹ್ಯಾಂಡಲ್‌ನಿಂದ ಹುಡುಕಿ.',
+    'nothing_found': '"{q}" ಗೆ ಏನೂ ಸಿಗಲಿಲ್ಲ',
+    'categories': 'ವರ್ಗಗಳು',
+    'your_goal': 'ನಿಮ್ಮ ಗುರಿ',
+    'goal_question': 'ನೀವು ಏನಾಗಲು ಬಯಸುತ್ತೀರಿ?',
+    'goal_desc': 'ಗುರಿ ಹೊಂದಿಸಿ, ನಿಮ್ಮ ಫೀಡ್ ಹೊಂದಾಣಿಕೆಯ ಸುದ್ದಿಗಳು, ಪ್ರೇರಣೆ ಮತ್ತು ನೈಜ ಪ್ರಯಾಣಗಳ ಮೇಲೆ ಕೇಂದ್ರೀಕರಿಸುತ್ತದೆ.',
+    'goal_hint': 'ಉದಾ. ನಾನು ಕ್ರಿಕೆಟಿಗನಾಗಲು ಬಯಸುತ್ತೇನೆ',
+    'set_my_goal': 'ನನ್ನ ಗುರಿ ಹೊಂದಿಸಿ',
+    'reset_algorithm': 'ಅಲ್ಗಾರಿದಮ್ ಮರುಹೊಂದಿಸಿ',
+    'your_interests': 'ಆಸಕ್ತಿಗಳು',
+    'goal_filtered_note':
+        'ಫೀಡ್ ಈ ಆಸಕ್ತಿಗಳಿಗೆ ಮಾತ್ರ ಸೀಮಿತವಾಗಿದೆ — ಬೇರೆ ಗಮನಭಂಗವಿಲ್ಲ.',
+    'goal_set_msg': 'ಗುರಿ ಹೊಂದಿಸಲಾಗಿದೆ — ಫೀಡ್ ನಿಮ್ಮ ಆಸಕ್ತಿಗಳಿಗೆ ಫಿಲ್ಟರ್ ಆಗಿದೆ. ಯಾವಾಗ ಬೇಕಾದರೂ ಮರುಹೊಂದಿಸಿ ತೆರವುಗೊಳಿಸಿ.',
+    'no_match_msg': '"{prompt}" ಗೆ ಹೊಂದುವ ಸುದ್ದಿಗಳು ಇನ್ನೂ ಇಲ್ಲ — ಇತ್ತೀಚಿನ ಸುದ್ದಿಗಳನ್ನು ತೋರಿಸುತ್ತಿದ್ದೇವೆ. ಹೊಂದುವ ಸುದ್ದಿಗಳು ಪ್ರಕಟವಾದಾಗ ಇಲ್ಲಿ ಕಾಣುತ್ತವೆ.',
+    'algorithm_reset_msg':
+        'ಅಲ್ಗಾರಿದಮ್ ಮರುಹೊಂದಿಸಲಾಗಿದೆ — ಸಾಮಾನ್ಯ ಫೀಡ್‌ಗೆ ಹಿಂತಿರುಗಿ.',
+    'empty_title': 'ಇಲ್ಲಿ ಇನ್ನೂ ಏನೂ ಇಲ್ಲ',
+    'following_empty': 'ಫಾಲೋಯಿಂಗ್‌ನಲ್ಲಿ, ನೀವು ಅನುಸರಿಸುವ ಜನರ ಕಾರ್ಡ್‌ಗಳು ಮತ್ತು ನೀವು ಉಳಿಸಿದ ಕಾರ್ಡ್‌ಗಳು ಕಾಣುತ್ತವೆ. ಪ್ರೊಫೈಲ್ ನೋಡಲು ಮತ್ತು ಅನುಸರಿಸಲು ಲೇಖಕರನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ.',
+    'browse_all': 'ಎಲ್ಲಾ ಸುದ್ದಿಗಳನ್ನು ನೋಡಿ',
+    'clear_goal_browse': 'ಗುರಿ ತೆರವುಗೊಳಿಸಿ ಎಲ್ಲವನ್ನೂ ನೋಡಿ',
+    'cat_all': 'ಎಲ್ಲಾ ಸುದ್ದಿಗಳು',
+    'cat_local': 'ಸ್ಥಳೀಯ ಸುದ್ದಿಗಳು',
+    'cat_stock': 'ಷೇರು ಮಾರುಕಟ್ಟೆ',
+    'cat_sports': 'ಕ್ರೀಡೆ',
+    'cat_movies': 'ಚಲನಚಿತ್ರಗಳು',
+    'cat_tech': 'ತಂತ್ರಜ್ಞಾನ',
+    'cat_following': 'ಫಾಲೋಯಿಂಗ್',
+    'profile_title': 'ಪ್ರೊಫೈಲ್',
+    'citizen_reporter': 'ನಾಗರಿಕ ವರದಿಗಾರ',
+    'guest_title': 'ನೀವು ಅತಿಥಿಯಾಗಿ ಬ್ರೌಸ್ ಮಾಡುತ್ತಿದ್ದೀರಿ',
+    'guest_subtitle':
+        'Google ಸೈನ್-ಇನ್ ಮಾತ್ರ ಲಾಗಿನ್. ಖಾತೆ ಇಲ್ಲದೆಯೂ ಹಂಚಿಕೊಳ್ಳಬಹುದು.',
+    'continue_google': 'Google ನೊಂದಿಗೆ ಮುಂದುವರಿಯಿರಿ',
+    'signed_in_google': 'Google ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಆಗಿದೆ',
+    'sign_out': 'ಸೈನ್ ಔಟ್',
+    'account': 'ಖಾತೆ',
+    'install_title': 'Instanews ಅಪ್ಲಿಕೇಶನ್ ಸ್ಥಾಪಿಸಿ',
+    'install_sub':
+        'ಪೂರ್ಣ ಪರದೆಯ ಅನುಭವಕ್ಕಾಗಿ Instanews ಅನ್ನು ನಿಮ್ಮ ಮುಖಪುಟಕ್ಕೆ ಸೇರಿಸಿ.',
+    'install_sub_alt':
+        'Chrome/Edge ನಲ್ಲಿ instanews.live ತೆರೆದು, ಬ್ರೌಸರ್ ಸ್ಥಾಪನೆ ಆಯ್ಕೆ ಬಳಸಿ.',
+    'installed_title': 'Instanews ಸ್ಥಾಪನೆಯಾಗಿದೆ',
+    'installed_sub': 'ನೀವು ಸ್ಥಾಪಿಸಿದ ಅಪ್ಲಿಕೇಶನ್ ಬಳಸುತ್ತಿದ್ದೀರಿ. ಬ್ರೌಸರ್ ಬಾರ್‌ಗಳಿಲ್ಲ — ಸುದ್ದಿ ಮಾತ್ರ.',
+    'install_app': 'ಅಪ್ಲಿಕೇಶನ್ ಸ್ಥಾಪಿಸಿ',
+    'installed': 'ಸ್ಥಾಪಿಸಲಾಗಿದೆ',
+    'invite_friends': 'ಸ್ನೇಹಿತರನ್ನು ಆಹ್ವಾನಿಸಿ',
+    'invite_sub': 'ನಿಮ್ಮ ಸ್ನೇಹಿತರೊಂದಿಗೆ Instanews ಹಂಚಿಕೊಳ್ಳಿ.',
+    'copy_invite_link': 'ಆಹ್ವಾನ ಲಿಂಕ್ ನಕಲಿಸಿ',
+    'invite_link_copied': 'ಆಹ್ವಾನ ಲಿಂಕ್ ನಕಲಿಸಲಾಗಿದೆ',
+    'liked': 'ಇಷ್ಟಪಟ್ಟವು',
+    'saved': 'ಉಳಿಸಿದವು',
+    'commented': 'ಪ್ರತಿಕ್ರಿಯಿಸಿದವು',
+    'followers': 'ಅನುಯಾಯಿಗಳು',
+    'my_posts': 'ನನ್ನ ಪೋಸ್ಟ್‌ಗಳು',
+    'no_posts_yet': 'ಇನ್ನೂ ಪೋಸ್ಟ್‌ಗಳಿಲ್ಲ — ಪೋಸ್ಟ್ ಟ್ಯಾಬ್ ಟ್ಯಾಪ್ ಮಾಡಿ ನಿಮ್ಮ ಮೊದಲ ಸುದ್ದಿ ಪ್ರಕಟಿಸಿ.',
+    'views': 'ವೀಕ್ಷಣೆಗಳು',
+    'likes': 'ಲೈಕ್‌ಗಳು',
+    'comments': 'ಪ್ರತಿಕ್ರಿಯೆಗಳು',
+    'shares': 'ಹಂಚಿಕೆಗಳು',
+    'recently_viewed': 'ಇತ್ತೀಚೆಗೆ ನೋಡಿದವು',
+    'nothing_viewed': 'ಇನ್ನೂ ಏನೂ ನೋಡಿಲ್ಲ — ಫೀಡ್ ಸ್ವೈಪ್ ಮಾಡಿ.',
+    'your_activity': 'ನಿಮ್ಮ ಚಟುವಟಿಕೆ',
+    'activity_sub': 'ಈ ಅಧಿವೇಶನದಲ್ಲಿ ನಿಮ್ಮ ವೀಕ್ಷಣೆಗಳು ಮತ್ತು ಹಂಚಿಕೆಗಳು.',
+    'viewed': 'ನೋಡಿದವು',
+    'shared': 'ಹಂಚಿಕೊಂಡವು',
+    'messages_title': 'ಸಂದೇಶಗಳು',
+    'tagline': 'ಸಣ್ಣ ಸುದ್ದಿಗಳು, ಸೆಕೆಂಡುಗಳಲ್ಲಿ ಸ್ವೈಪ್ ಮಾಡಿ',
+    'photo_prefix': 'ಫೋಟೋ',
+    'goal_suffix': 'ಗುರಿ',
+    'welcome_title': 'Instanews ಗೆ ಸ್ವಾಗತ',
+    'login_subtitle': 'ಸುದ್ದಿ ಪೋಸ್ಟ್ ಮಾಡಲು ಮತ್ತು ನಿಮ್ಮ ನೆಚ್ಚಿನ ವರ್ಗಗಳನ್ನು ಅನುಸರಿಸಲು Google ನೊಂದಿಗೆ ಲಾಗಿನ್ ಆಗಿ.',
+    'login_note': 'Google ಸೈನ್-ಇನ್ ಮಾತ್ರ ಲಾಗಿನ್. ಖಾತೆ ಇಲ್ಲದೆ ಯಾವುದೇ ಪೋಸ್ಟ್ ಅನ್ನು ಯಾರೊಂದಿಗಾದರೂ ಹಂಚಿಕೊಳ್ಳಬಹುದು — ಯಾವುದೇ ನಿರ್ಬಂಧಗಳಿಲ್ಲ.',
+    'post_news_title': 'ಸುದ್ದಿ ಪೋಸ್ಟ್ ಮಾಡಿ',
+  },
+  'ml': {
+    'nav_news': 'വാർത്തകൾ',
+    'nav_chats': 'ചാറ്റുകൾ',
+    'nav_post': 'പോസ്റ്റ്',
+    'nav_saved': 'സേവ് ചെയ്തവ',
+    'nav_me': 'ഞാൻ',
+    'search_news': 'വാർത്തകൾ തിരയുക',
+    'search_topics_sub': 'വിഷയങ്ങൾ, ആളുകൾ, സ്ഥലങ്ങൾ',
+    'search_label': 'തിരയുക',
+    'search_hint': 'വിഷയം, കീവേഡ് അല്ലെങ്കിൽ @ഹാൻഡിൽ',
+    'search_empty_hint':
+        'വിഷയം, കീവേഡ്, സ്ഥലം അല്ലെങ്കിൽ @ഹാൻഡിൽ ഉപയോഗിച്ച് തിരയുക.',
+    'nothing_found': '"{q}" ന് ഒന്നും കണ്ടെത്തിയില്ല',
+    'categories': 'വിഭാഗങ്ങൾ',
+    'your_goal': 'നിങ്ങളുടെ ലക്ഷ്യം',
+    'goal_question': 'നിങ്ങൾ എന്താകാൻ ആഗ്രഹിക്കുന്നു?',
+    'goal_desc': 'ലക്ഷ്യം വെക്കുക, നിങ്ങളുടെ ഫീഡ് പൊരുത്തപ്പെടുന്ന വാർത്തകളിലും പ്രചോദനത്തിലും യഥാർത്ഥ യാത്രകളിലും ശ്രദ്ധ കേന്ദ്രീകരിക്കും.',
+    'goal_hint': 'ഉദാ. എനിക്ക് ക്രിക്കറ്ററാകണം',
+    'set_my_goal': 'എന്റെ ലക്ഷ്യം വെക്കുക',
+    'reset_algorithm': 'അൽഗോരിതം പുനഃക്രമീകരിക്കുക',
+    'your_interests': 'താൽപ്പര്യങ്ങൾ',
+    'goal_filtered_note': 'ഫീഡ് ഈ താൽപ്പര്യങ്ങളിലേക്ക് മാത്രം പരിമിതപ്പെടുത്തിയിരിക്കുന്നു — മറ്റൊരു ശ്രദ്ധ വ്യതിയാനവുമില്ല.',
+    'goal_set_msg': 'ലക്ഷ്യം വെച്ചു — ഫീഡ് നിങ്ങളുടെ താൽപ്പര്യങ്ങളിലേക്ക് ഫിൽട്ടർ ചെയ്തു. എപ്പോൾ വേണമെങ്കിലും പുനഃക്രമീകരിച്ച് മായ്ക്കുക.',
+    'no_match_msg': '"{prompt}" നോട് പൊരുത്തപ്പെടുന്ന വാർത്തകൾ ഇതുവരെ ഇല്ല — ഏറ്റവും പുതിയ വാർത്തകൾ കാണിക്കുന്നു. പൊരുത്തപ്പെടുന്ന വാർത്തകൾ പ്രസിദ്ധീകരിക്കുമ്പോൾ ഇവിടെ വരും.',
+    'algorithm_reset_msg':
+        'അൽഗോരിതം പുനഃക്രമീകരിച്ചു — സാധാരണ ഫീഡിലേക്ക് മടങ്ങുക.',
+    'empty_title': 'ഇവിടെ ഇതുവരെ ഒന്നുമില്ല',
+    'following_empty': 'ഫോളോയിംഗിൽ, നിങ്ങൾ പിന്തുടരുന്ന ആളുകളുടെ കാർഡുകളും നിങ്ങൾ സേവ് ചെയ്ത കാർഡുകളും കാണാം. പ്രൊഫൈൽ കാണാനും പിന്തുടരാനും രചയിതാവിനെ ടാപ്പ് ചെയ്യുക.',
+    'browse_all': 'എല്ലാ വാർത്തകളും കാണുക',
+    'clear_goal_browse': 'ലക്ഷ്യം മായിച്ച് എല്ലാം കാണുക',
+    'cat_all': 'എല്ലാ വാർത്തകൾ',
+    'cat_local': 'പ്രാദേശിക വാർത്തകൾ',
+    'cat_stock': 'സ്റ്റോക്ക് മാർക്കറ്റ്',
+    'cat_sports': 'കായികം',
+    'cat_movies': 'സിനിമകൾ',
+    'cat_tech': 'സാങ്കേതികം',
+    'cat_following': 'ഫോളോയിംഗ്',
+    'profile_title': 'പ്രൊഫൈൽ',
+    'citizen_reporter': 'പൗര റിപ്പോർട്ടർ',
+    'guest_title': 'നിങ്ങൾ അതിഥിയായി ബ്രൗസ് ചെയ്യുകയാണ്',
+    'guest_subtitle':
+        'Google സൈൻ-ഇൻ മാത്രമാണ് ലോഗിൻ. അക്കൗണ്ട് ഇല്ലാതെയും പങ്കിടാം.',
+    'continue_google': 'Google ഉപയോഗിച്ച് തുടരുക',
+    'signed_in_google': 'Google ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്തു',
+    'sign_out': 'സൈൻ ഔട്ട്',
+    'account': 'അക്കൗണ്ട്',
+    'install_title': 'Instanews ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുക',
+    'install_sub': 'പൂർണ്ണ സ്‌ക്രീൻ അനുഭവത്തിനായി Instanews നിങ്ങളുടെ ഹോം സ്‌ക്രീനിൽ ചേർക്കുക.',
+    'install_sub_alt': 'Chrome/Edge-ൽ instanews.live തുറന്ന് ബ്രൗസറിന്റെ ഇൻസ്റ്റാൾ ഓപ്ഷൻ ഉപയോഗിക്കുക.',
+    'installed_title': 'Instanews ഇൻസ്റ്റാൾ ചെയ്തു',
+    'installed_sub': 'നിങ്ങൾ ഇൻസ്റ്റാൾ ചെയ്ത ആപ്പാണ് ഉപയോഗിക്കുന്നത്. ബ്രൗസർ ബാറുകളില്ല — വാർത്തകൾ മാത്രം.',
+    'install_app': 'ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുക',
+    'installed': 'ഇൻസ്റ്റാൾ ചെയ്തു',
+    'invite_friends': 'സുഹൃത്തുക്കളെ ക്ഷണിക്കുക',
+    'invite_sub': 'നിങ്ങളുടെ സുഹൃത്തുക്കളുമായി Instanews പങ്കിടുക.',
+    'copy_invite_link': 'ക്ഷണ ലിങ്ക് പകർത്തുക',
+    'invite_link_copied': 'ക്ഷണ ലിങ്ക് പകർത്തി',
+    'liked': 'ലൈക്ക് ചെയ്തവ',
+    'saved': 'സേവ് ചെയ്തവ',
+    'commented': 'അഭിപ്രായമിട്ടവ',
+    'followers': 'അനുയായികൾ',
+    'my_posts': 'എന്റെ പോസ്റ്റുകൾ',
+    'no_posts_yet': 'ഇതുവരെ പോസ്റ്റുകളില്ല — പോസ്റ്റ് ടാബ് ടാപ്പ് ചെയ്ത് നിങ്ങളുടെ ആദ്യ വാർത്ത പ്രസിദ്ധീകരിക്കുക.',
+    'views': 'കാഴ്ചകൾ',
+    'likes': 'ലൈക്കുകൾ',
+    'comments': 'അഭിപ്രായങ്ങൾ',
+    'shares': 'പങ്കിടലുകൾ',
+    'recently_viewed': 'അടുത്തിടെ കണ്ടവ',
+    'nothing_viewed': 'ഇതുവരെ ഒന്നും കണ്ടിട്ടില്ല — ഫീഡ് സ്വൈപ്പ് ചെയ്യുക.',
+    'your_activity': 'നിങ്ങളുടെ പ്രവർത്തനം',
+    'activity_sub': 'ഈ സെഷനിൽ നിങ്ങളുടെ കാഴ്ചകളും പങ്കിടലുകളും.',
+    'viewed': 'കണ്ടവ',
+    'shared': 'പങ്കിട്ടവ',
+    'messages_title': 'സന്ദേശങ്ങൾ',
+    'tagline': 'ചെറിയ വാർത്തകൾ, സെക്കൻഡുകൾക്കുള്ളിൽ സ്വൈപ്പ് ചെയ്യുക',
+    'photo_prefix': 'ഫോട്ടോ',
+    'goal_suffix': 'ലക്ഷ്യം',
+    'welcome_title': 'Instanews-ലേക്ക് സ്വാഗതം',
+    'login_subtitle': 'വാർത്തകൾ പോസ്റ്റ് ചെയ്യാനും നിങ്ങളുടെ പ്രിയപ്പെട്ട വിഭാഗങ്ങൾ പിന്തുടരാനും Google ഉപയോഗിച്ച് ലോഗിൻ ചെയ്യുക.',
+    'login_note': 'Google സൈൻ-ഇൻ മാത്രമാണ് ലോഗിൻ. അക്കൗണ്ട് ഇല്ലാതെ ഏത് പോസ്റ്റും ആരുമായും പങ്കിടാം — നിയന്ത്രണങ്ങളില്ല.',
+    'post_news_title': 'വാർത്ത പോസ്റ്റ് ചെയ്യുക',
+  },
+  'mr': {
+    'nav_news': 'बातम्या',
+    'nav_chats': 'चॅट',
+    'nav_post': 'पोस्ट',
+    'nav_saved': 'जतन केलेले',
+    'nav_me': 'मी',
+    'search_news': 'बातम्या शोधा',
+    'search_topics_sub': 'विषय, लोक, ठिकाणे',
+    'search_label': 'शोधा',
+    'search_hint': 'विषय, कीवर्ड किंवा @हँडल',
+    'search_empty_hint': 'विषय, कीवर्ड, ठिकाण किंवा @हँडलने शोधा.',
+    'nothing_found': '"{q}" साठी काहीही सापडले नाही',
+    'categories': 'श्रेणी',
+    'your_goal': 'तुमचे ध्येय',
+    'goal_question': 'तुम्हाला काय व्हायचे आहे?',
+    'goal_desc': 'ध्येय ठरवा आणि तुमचा फीड जुळणाऱ्या बातम्या, प्रेरणा आणि खऱ्या प्रवासांवर लक्ष केंद्रित करेल.',
+    'goal_hint': 'उदा. मला क्रिकेटपटू व्हायचे आहे',
+    'set_my_goal': 'माझे ध्येय ठरवा',
+    'reset_algorithm': 'अल्गोरिदम रीसेट करा',
+    'your_interests': 'आवडी',
+    'goal_filtered_note':
+        'फीड फक्त या आवर्डीपुरताच मर्यादित आहे — इतर विचलन नाही.',
+    'goal_set_msg': 'ध्येय ठरले — फीड तुमच्या आवर्डीप्रमाणे फिल्टर झाला. कधीही रीसेट करून साफ करा.',
+    'no_match_msg': '"{prompt}" शी जुळणाऱ्या बातम्या अजून नाहीत — ताज्या बातम्या दाखवत आहोत. जुळणाऱ्या बातम्या प्रकाशित झाल्यावर इथे दिसतील.',
+    'algorithm_reset_msg': 'अल्गोरिदम रीसेट — नेहमीच्या फीडवर परत.',
+    'empty_title': 'इथे अजून काही नाही',
+    'following_empty': 'फॉलोइंगमध्ये, तुम्ही फॉलो केलेल्या लोकांची कार्डे आणि तुमची जतन केलेली कार्डे दिसतात. प्रोफाइल पाहण्यासाठी आणि फॉलो करण्यासाठी लेखकावर टॅप करा.',
+    'browse_all': 'सर्व बातम्या पहा',
+    'clear_goal_browse': 'ध्येय साफ करून सर्व पहा',
+    'cat_all': 'सर्व बातम्या',
+    'cat_local': 'स्थानिक बातम्या',
+    'cat_stock': 'शेअर बाजार',
+    'cat_sports': 'क्रीडा',
+    'cat_movies': 'चित्रपट',
+    'cat_tech': 'तंत्रज्ञान',
+    'cat_following': 'फॉलोइंग',
+    'profile_title': 'प्रोफाइल',
+    'citizen_reporter': 'नागरिक पत्रकार',
+    'guest_title': 'तुम्ही पाहुणे म्हणून ब्राउझ करत आहात',
+    'guest_subtitle':
+        'Google साइन-इन हाच एकमेव लॉगिन आहे. खात्याशिवायही शेअर करता येते.',
+    'continue_google': 'Google सह पुढे जा',
+    'signed_in_google': 'Google सह साइन इन झाले',
+    'sign_out': 'साइन आउट',
+    'account': 'खाते',
+    'install_title': 'Instanews अॅप इंस्टॉल करा',
+    'install_sub':
+        'पूर्ण-स्क्रीन अनुभवासाठी Instanews तुमच्या होम स्क्रीनवर जोडा.',
+    'install_sub_alt': 'Chrome/Edge मध्ये instanews.live उघडा, मग ब्राउझरचा इंस्टॉल पर्याय वापरा.',
+    'installed_title': 'Instanews इंस्टॉल आहे',
+    'installed_sub': 'तुम्ही इंस्टॉल केलेले अॅप वापरत आहात. ब्राउझर बार नाहीत — फक्त बातम्या.',
+    'install_app': 'अॅप इंस्टॉल करा',
+    'installed': 'इंस्टॉल आहे',
+    'invite_friends': 'मित्रांना आमंत्रित करा',
+    'invite_sub': 'तुमच्या मित्रांसोबत Instanews शेअर करा.',
+    'copy_invite_link': 'आमंत्रण लिंक कॉपी करा',
+    'invite_link_copied': 'आमंत्रण लिंक कॉपी झाली',
+    'liked': 'लाइक केलेले',
+    'saved': 'जतन केलेले',
+    'commented': 'टिप्पणी केलेले',
+    'followers': 'फॉलोअर्स',
+    'my_posts': 'माझ्या पोस्ट',
+    'no_posts_yet':
+        'अजून पोस्ट नाहीत — पोस्ट टॅब टॅप करून तुमची पहिली बातमी प्रकाशित करा.',
+    'views': 'पाहण्या',
+    'likes': 'लाइक्स',
+    'comments': 'टिप्पण्या',
+    'shares': 'शेअर्स',
+    'recently_viewed': 'अलीकडे पाहिलेले',
+    'nothing_viewed': 'अजून काहीही पाहिले नाही — फीड स्वाइप करा.',
+    'your_activity': 'तुमची क्रिया',
+    'activity_sub': 'या सत्रात तुमची दृश्ये आणि शेअर्स.',
+    'viewed': 'पाहिलेले',
+    'shared': 'शेअर केलेले',
+    'messages_title': 'संदेश',
+    'tagline': 'लहान बातम्या, सेकंदात स्वाइप करा',
+    'photo_prefix': 'फोटो',
+    'goal_suffix': 'ध्येय',
+    'welcome_title': 'Instanews मध्ये स्वागत आहे',
+    'login_subtitle': 'बातम्या पोस्ट करण्यासाठी आणि तुमच्या आवडीच्या श्रेणी फॉलो करण्यासाठी Google ने लॉगिन करा.',
+    'login_note': 'Google साइन-इन हाच एकमेव लॉगिन आहे. खात्याशिवाय कोणतीही पोस्ट कोणासोबतही शेअर करता येते — कोणतेही बंधन नाही.',
+    'post_news_title': 'बातमी पोस्ट करा',
+  },
+  'bn': {
+    'nav_news': 'খবর',
+    'nav_chats': 'চ্যাট',
+    'nav_post': 'পোস্ট',
+    'nav_saved': 'সংরক্ষিত',
+    'nav_me': 'আমি',
+    'search_news': 'খবর খুঁজুন',
+    'search_topics_sub': 'বিষয়, মানুষ, জায়গা',
+    'search_label': 'খুঁজুন',
+    'search_hint': 'বিষয়, কীওয়ার্ড বা @হ্যান্ডল',
+    'search_empty_hint': 'বিষয়, কীওয়ার্ড, জায়গা বা @হ্যান্ডল দিয়ে খুঁজুন।',
+    'nothing_found': '"{q}" এর জন্য কিছু পাওয়া যায়নি',
+    'categories': 'বিভাগ',
+    'your_goal': 'আপনার লক্ষ্য',
+    'goal_question': 'আপনি কী হতে চান?',
+    'goal_desc': 'লক্ষ্য ঠিক করুন এবং আপনার ফিড মিলে যাওয়া খবর, অনুপ্রেরণা ও আসল যাত্রার দিকে মনোনিবেশ করবে।',
+    'goal_hint': 'যেমন আমি ক্রিকেটার হতে চাই',
+    'set_my_goal': 'আমার লক্ষ্য ঠিক করুন',
+    'reset_algorithm': 'অ্যালগরিদম রিসেট করুন',
+    'your_interests': 'আগ্রহ',
+    'goal_filtered_note':
+        'ফিড শুধু এই আগ্রহগুলোতেই সীমাবদ্ধ — অন্য কোনো বিভ্রান্তি নেই।',
+    'goal_set_msg': 'লক্ষ্য ঠিক হয়েছে — ফিড আপনার আগ্রহ অনুযায়ী ফিল্টার হয়েছে। পরিষ্কার করতে যেকোনো সময় রিসেট ব্যবহার করুন।',
+    'no_match_msg': '"{prompt}" এর সঙ্গে মেলা কোনো খবর এখনো নেই — সর্বশেষ খবর দেখানো হচ্ছে। মেলা খবর প্রকাশ হলে এখানে দেখা যাবে।',
+    'algorithm_reset_msg': 'অ্যালগরিদম রিসেট — স্বাভাবিক ফিডে ফিরে যান।',
+    'empty_title': 'এখানে এখনো কিছু নেই',
+    'following_empty': 'ফলোয়িংয়ে, আপনি যাদের ফলো করেন তাদের কার্ড এবং আপনার সংরক্ষিত কার্ড দেখা যায়। প্রোফাইল দেখতে ও ফলো করতে লেখককে ট্যাপ করুন।',
+    'browse_all': 'সব খবর দেখুন',
+    'clear_goal_browse': 'লক্ষ্য পরিষ্কার করে সব দেখুন',
+    'cat_all': 'সব খবর',
+    'cat_local': 'স্থানীয় খবর',
+    'cat_stock': 'শেয়ার বাজার',
+    'cat_sports': 'খেলাধুলা',
+    'cat_movies': 'সিনেমা',
+    'cat_tech': 'প্রযুক্তি',
+    'cat_following': 'ফলোয়িং',
+    'profile_title': 'প্রোফাইল',
+    'citizen_reporter': 'নাগরিক সাংবাদিক',
+    'guest_title': 'আপনি অতিথি হিসেবে ব্রাউজ করছেন',
+    'guest_subtitle':
+        'Google সাইন-ইন-ই একমাত্র লগইন। অ্যাকাউন্ট ছাড়াই শেয়ার করা যায়।',
+    'continue_google': 'Google দিয়ে এগিয়ে যান',
+    'signed_in_google': 'Google দিয়ে সাইন ইন হয়েছে',
+    'sign_out': 'সাইন আউট',
+    'account': 'অ্যাকাউন্ট',
+    'install_title': 'Instanews অ্যাপ ইনস্টল করুন',
+    'install_sub':
+        'পূর্ণ-স্ক্রিন অভিজ্ঞতার জন্য Instanews আপনার হোম স্ক্রিনে যোগ করুন।',
+    'install_sub_alt': 'Chrome/Edge-এ instanews.live খুলুন, তারপর ব্রাউজারের ইনস্টল বিকল্প ব্যবহার করুন।',
+    'installed_title': 'Instanews ইনস্টল হয়েছে',
+    'installed_sub':
+        'আপনি ইনস্টল করা অ্যাপ ব্যবহার করছেন। ব্রাউজার বার নেই — শুধু খবর।',
+    'install_app': 'অ্যাপ ইনস্টল করুন',
+    'installed': 'ইনস্টল হয়েছে',
+    'invite_friends': 'বন্ধুদের আমন্ত্রণ জানান',
+    'invite_sub': 'আপনার বন্ধুদের সঙ্গে Instanews শেয়ার করুন।',
+    'copy_invite_link': 'আমন্ত্রণ লিংক কপি করুন',
+    'invite_link_copied': 'আমন্ত্রণ লিংক কপি হয়েছে',
+    'liked': 'পছন্দ করা',
+    'saved': 'সংরক্ষিত',
+    'commented': 'মন্তব্য করা',
+    'followers': 'অনুসারী',
+    'my_posts': 'আমার পোস্ট',
+    'no_posts_yet': 'এখনো কোনো পোস্ট নেই — পোস্ট ট্যাব ট্যাপ করে আপনার প্রথম খবর প্রকাশ করুন।',
+    'views': 'ভিউ',
+    'likes': 'লাইক',
+    'comments': 'মন্তব্য',
+    'shares': 'শেয়ার',
+    'recently_viewed': 'সম্প্রতি দেখা',
+    'nothing_viewed': 'এখনো কিছু দেখা হয়নি — ফিড সোয়াইপ করুন।',
+    'your_activity': 'আপনার কার্যকলাপ',
+    'activity_sub': 'এই সেশনে আপনার ভিউ ও শেয়ার।',
+    'viewed': 'দেখা',
+    'shared': 'শেয়ার করা',
+    'messages_title': 'বার্তা',
+    'tagline': 'ছোট খবর, সেকেন্ডে সোয়াইপ করুন',
+    'photo_prefix': 'ছবি',
+    'goal_suffix': 'লক্ষ্য',
+    'welcome_title': 'Instanews-এ স্বাগতম',
+    'login_subtitle': 'খবর পোস্ট করতে এবং আপনার প্রিয় বিভাগ ফলো করতে Google দিয়ে লগইন করুন।',
+    'login_note': 'Google সাইন-ইন-ই একমাত্র লগইন। অ্যাকাউন্ট ছাড়া যেকোনো পোস্ট সবার সঙ্গে শেয়ার করা যায় — কোনো বিধিনিষেধ নেই।',
+    'post_news_title': 'খবর পোস্ট করুন',
+  },
+};
+
+/// Localized UI strings for [language] (picker display name, e.g.
+/// 'తెలుగు'). Missing keys fall back to English.
+class AppStrings {
+  const AppStrings(this.language);
+
+  final String language;
+
+  String get code => languageCodeForDisplay(language);
+
+  String t(String key) => _localized[code]?[key] ?? _en[key] ?? key;
+
+  String get navNews => t('nav_news');
+  String get navChats => t('nav_chats');
+  String get navPost => t('nav_post');
+  String get navSaved => t('nav_saved');
+  String get navMe => t('nav_me');
+  String get searchNews => t('search_news');
+  String get searchTopicsSub => t('search_topics_sub');
+  String get searchLabel => t('search_label');
+  String get searchHint => t('search_hint');
+  String get searchEmptyHint => t('search_empty_hint');
+  String nothingFoundFor(String query) =>
+      t('nothing_found').replaceAll('{q}', query);
+  String get categories => t('categories');
+  String get yourGoal => t('your_goal');
+  String get goalQuestion => t('goal_question');
+  String get goalDesc => t('goal_desc');
+  String get goalHint => t('goal_hint');
+  String get setMyGoal => t('set_my_goal');
+  String get resetAlgorithm => t('reset_algorithm');
+  String get yourInterests => t('your_interests');
+  String get goalFilteredNote => t('goal_filtered_note');
+  String get goalSetMessage => t('goal_set_msg');
+  String noMatchMessage(String prompt) =>
+      t('no_match_msg').replaceAll('{prompt}', prompt);
+  String get algorithmResetMessage => t('algorithm_reset_msg');
+  String get emptyTitle => t('empty_title');
+  String get followingEmpty => t('following_empty');
+  String get browseAll => t('browse_all');
+  String get clearGoalBrowse => t('clear_goal_browse');
+  String get profileTitle => t('profile_title');
+  String get citizenReporter => t('citizen_reporter');
+  String get guestTitle => t('guest_title');
+  String get guestSubtitle => t('guest_subtitle');
+  String get continueGoogle => t('continue_google');
+  String get signedInGoogle => t('signed_in_google');
+  String get signOut => t('sign_out');
+  String get account => t('account');
+  String get installTitle => t('install_title');
+  String get installSub => t('install_sub');
+  String get installSubAlt => t('install_sub_alt');
+  String get installedTitle => t('installed_title');
+  String get installedSub => t('installed_sub');
+  String get installApp => t('install_app');
+  String get installed => t('installed');
+  String get inviteFriends => t('invite_friends');
+  String get inviteSub => t('invite_sub');
+  String get copyInviteLink => t('copy_invite_link');
+  String get inviteLinkCopied => t('invite_link_copied');
+  String get whatsapp => t('whatsapp');
+  String get liked => t('liked');
+  String get saved => t('saved');
+  String get commented => t('commented');
+  String get followers => t('followers');
+  String get myPosts => t('my_posts');
+  String get noPostsYet => t('no_posts_yet');
+  String get views => t('views');
+  String get likes => t('likes');
+  String get comments => t('comments');
+  String get shares => t('shares');
+  String get recentlyViewed => t('recently_viewed');
+  String get nothingViewed => t('nothing_viewed');
+  String get yourActivity => t('your_activity');
+  String get activitySub => t('activity_sub');
+  String get viewed => t('viewed');
+  String get shared => t('shared');
+  String get messagesTitle => t('messages_title');
+  String get tagline => t('tagline');
+  String get photoPrefix => t('photo_prefix');
+  String get goalSuffix => t('goal_suffix');
+  String get welcomeTitle => t('welcome_title');
+  String get loginSubtitle => t('login_subtitle');
+  String get loginNote => t('login_note');
+  String get postNewsTitle => t('post_news_title');
+
+  String categoryLabel(NewsCategory category) => t('cat_${category.name}');
+}
+
+/// Parses a Google-gtx translate response body into plain text.
+String parseGoogleTranslateBody(String body) {
+  final decoded = jsonDecode(body) as List;
+  final segments = decoded[0] as List;
+  return segments.map((segment) => (segment as List)[0].toString()).join();
+}
+
+/// Parses a MyMemory response body into plain text.
+String parseMyMemoryBody(String body) {
+  final decoded = jsonDecode(body) as Map<String, dynamic>;
+  final data = decoded['responseData'] as Map<String, dynamic>?;
+  return (data?['translatedText'] ?? '').toString();
+}
+
+/// Runtime MT for news text with an in-memory cache. Google gtx is
+/// tried first, MyMemory as fallback; any failure returns the source.
+class TranslationService {
+  TranslationService._();
+
+  static final Map<String, String> _cache = {};
+
+  static String _key(String code, String text) =>
+      '$code|${text.length}|${text.hashCode}';
+
+  static String? cached(String code, String text) => _cache[_key(code, text)];
+
+  static Future<String> translateTo(String displayLanguage, String text) async {
+    final code = languageCodeForDisplay(displayLanguage);
+    if (code == 'en' || text.trim().isEmpty) return text;
+    final key = _key(code, text);
+    final hit = _cache[key];
+    if (hit != null) return hit;
+
+    try {
+      final uri = Uri.parse(
+        'https://translate.googleapis.com/translate_a/single'
+        '?client=gtx&sl=en&tl=$code&dt=t&q=${Uri.encodeQueryComponent(text)}',
+      );
+      final resp = await http.get(uri).timeout(const Duration(seconds: 10));
+      if (resp.statusCode == 200) {
+        final parsed = parseGoogleTranslateBody(resp.body);
+        if (parsed.trim().isNotEmpty) {
+          _cache[key] = parsed;
+          return parsed;
+        }
+      }
+    } catch (_) {
+      // Fall through to MyMemory.
+    }
+
+    try {
+      final uri = Uri.parse(
+        'https://api.mymemory.translated.net/get'
+        '?q=${Uri.encodeQueryComponent(text)}&langpair=en|$code',
+      );
+      final resp = await http.get(uri).timeout(const Duration(seconds: 10));
+      if (resp.statusCode == 200) {
+        final parsed = parseMyMemoryBody(resp.body);
+        if (parsed.trim().isNotEmpty &&
+            !parsed.toUpperCase().contains('MYMEMORY WARNING')) {
+          _cache[key] = parsed;
+          return parsed;
+        }
+      }
+    } catch (_) {
+      // Graceful: caller keeps showing the source text.
+    }
+    return text;
+  }
+}
+
+/// A [Text] that shows [text] in the source language instantly, then
+/// swaps in the machine translation for [language] once it arrives.
+/// English (and any failure) keeps [text] unchanged.
+class TranslatedText extends StatefulWidget {
+  const TranslatedText(
+    this.text, {
+    super.key,
+    required this.language,
+    this.style,
+    this.maxLines,
+    this.overflow,
+    this.textAlign,
+  });
+
+  final String text;
+
+  /// Picker display name from AppState.language (e.g. 'తెలుగు').
+  final String language;
+  final TextStyle? style;
+  final int? maxLines;
+  final TextOverflow? overflow;
+  final TextAlign? textAlign;
+
+  @override
+  State<TranslatedText> createState() => _TranslatedTextState();
+}
+
+class _TranslatedTextState extends State<TranslatedText> {
+  late String _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    _shown = widget.text;
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant TranslatedText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text ||
+        oldWidget.language != widget.language) {
+      _shown = widget.text;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final requestedText = widget.text;
+    final requestedLanguage = widget.language;
+    final code = languageCodeForDisplay(requestedLanguage);
+    if (code == 'en') return;
+    final cached = TranslationService.cached(code, requestedText);
+    if (cached != null) {
+      if (mounted) setState(() => _shown = cached);
+      return;
+    }
+    final result = await TranslationService.translateTo(
+      requestedLanguage,
+      requestedText,
+    );
+    if (!mounted) return;
+    if (widget.text != requestedText || widget.language != requestedLanguage) {
+      return;
+    }
+    if (result != requestedText) setState(() => _shown = result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      _shown,
+      style: widget.style,
+      maxLines: widget.maxLines,
+      overflow: widget.overflow,
+      textAlign: widget.textAlign,
+    );
+  }
+}

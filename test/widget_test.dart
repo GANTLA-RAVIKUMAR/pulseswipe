@@ -5,6 +5,7 @@ import 'package:pulseswipe/demo_data.dart';
 import 'package:pulseswipe/demo_data_generated.dart';
 import 'package:pulseswipe/app_state.dart';
 import 'package:pulseswipe/search_page.dart';
+import 'package:pulseswipe/localization.dart';
 import 'package:pulseswipe/theme.dart';
 import 'package:pulseswipe/feed_page.dart';
 import 'package:pulseswipe/main.dart';
@@ -473,6 +474,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('తెలుగు'), findsWidgets);
+    // Whole UI chrome switches language too (bottom nav in Telugu).
+    expect(find.text('వార్తలు'), findsWidgets);
 
     await tester.tap(find.byTooltip('Location').first);
     await tester.pump();
@@ -534,6 +537,35 @@ void main() {
     expect(find.text('My own test headline here'), findsWidgets);
     expect(find.text(formatCount(1234)), findsWidgets);
     expect(tester.takeException(), isNull);
+  });
+
+  group('localization', () {
+    test('AppStrings returns Telugu with English fallback', () {
+      expect(AppStrings('తెలుగు').navNews, 'వార్తలు');
+      expect(
+        AppStrings('తెలుగు').categoryLabel(NewsCategory.sports),
+        'క్రీడలు',
+      );
+      expect(AppStrings('English').navNews, 'News');
+      expect(AppStrings('తెలుగు').noMatchMessage('Chef'), contains('Chef'));
+      expect(
+        AppStrings('తెలుగు').noMatchMessage('Chef'),
+        isNot(contains('{prompt}')),
+      );
+    });
+
+    test('translation response parsers join segments', () {
+      expect(
+        parseGoogleTranslateBody(
+          '[[["నమస్కారం ","Hello ",null,null,1],["ప్రపంచం","world",null,null,1]],null,"en"]',
+        ),
+        'నమస్కారం ప్రపంచం',
+      );
+      expect(
+        parseMyMemoryBody('{"responseData":{"translatedText":"నమస్కారం"}}'),
+        'నమస్కారం',
+      );
+    });
   });
 
   testWidgets('landscape renders feed without overflow', (tester) async {

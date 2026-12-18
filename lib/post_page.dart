@@ -14,6 +14,7 @@ import 'package:image_picker/image_picker.dart';
 import 'app_state.dart';
 import 'services/supabase_client.dart';
 import 'feed_page.dart' show categoryColor, categoryIcon;
+import 'localization.dart';
 import 'models.dart';
 import 'theme.dart';
 
@@ -202,7 +203,9 @@ class _PostNewsPageState extends State<PostNewsPage> {
     final headlineWords = _wordCount(_headlineController.text);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Post News')),
+      appBar: AppBar(
+        title: Text(AppStrings(widget.state.language).postNewsTitle),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -407,7 +410,11 @@ class _PostNewsPageState extends State<PostNewsPage> {
                     ),
                   )
                 : const Icon(Icons.publish_rounded),
-            label: Text(_submitting ? 'AI pre-check running…' : 'Publish news'),
+            label: Text(
+              _submitting
+                  ? 'AI pre-check running…'
+                  : AppStrings(widget.state.language).postNewsTitle,
+            ),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),

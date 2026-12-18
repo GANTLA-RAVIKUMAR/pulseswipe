@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'app_state.dart';
 import 'chat_pages.dart' show NewsDetailPage;
 import 'feed_page.dart';
+import 'localization.dart';
 import 'models.dart';
 import 'theme.dart';
 
@@ -59,8 +60,9 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final results = searchCards(state.cards, _query);
+    final strings = AppStrings(state.language);
     return Scaffold(
-      appBar: AppBar(title: const Text('Search news')),
+      appBar: AppBar(title: Text(strings.searchNews)),
       body: Column(
         children: [
           Padding(
@@ -69,8 +71,8 @@ class _SearchPageState extends State<SearchPage> {
               controller: _controller,
               autofocus: true,
               decoration: InputDecoration(
-                labelText: 'Search',
-                hintText: 'Topic, keyword, or @handle',
+                labelText: strings.searchLabel,
+                hintText: strings.searchHint,
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _query.isEmpty
                     ? null
@@ -109,13 +111,15 @@ class _SearchPageState extends State<SearchPage> {
             ),
           Expanded(
             child: _query.trim().isEmpty
-                ? const Center(
+                ? Center(
                     child: Padding(
-                      padding: EdgeInsets.all(32),
+                      padding: const EdgeInsets.all(32),
                       child: Text(
-                        'Search by topic, keyword, place, or @handle.',
+                        strings.searchEmptyHint,
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: PulseColors.mutedForeground),
+                        style: const TextStyle(
+                          color: PulseColors.mutedForeground,
+                        ),
                       ),
                     ),
                   )
@@ -124,7 +128,7 @@ class _SearchPageState extends State<SearchPage> {
                     child: Padding(
                       padding: const EdgeInsets.all(32),
                       child: Text(
-                        'Nothing found for “${_query.trim()}”',
+                        strings.nothingFoundFor(_query.trim()),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: PulseColors.mutedForeground,
@@ -146,14 +150,15 @@ class _SearchPageState extends State<SearchPage> {
                             size: 18,
                           ),
                         ),
-                        title: Text(
+                        title: TranslatedText(
                           card.headline,
+                          language: state.language,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                         subtitle: Text(
-                          '${card.authorHandle} • ${card.category.label} • '
-                          '${card.timeLabel} • ${state.viewsFor(card)} views',
+                          '${card.authorHandle} • ${strings.categoryLabel(card.category)} • '
+                          '${card.timeLabel} • ${state.viewsFor(card)} ${strings.views}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

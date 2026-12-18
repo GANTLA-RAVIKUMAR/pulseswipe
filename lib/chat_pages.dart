@@ -7,6 +7,7 @@ import 'app_state.dart';
 import 'demo_data.dart';
 import 'demo_data_generated.dart';
 import 'feed_page.dart';
+import 'localization.dart';
 import 'models.dart';
 import 'theme.dart';
 import 'user_profile_page.dart';
@@ -26,7 +27,7 @@ class DmListPage extends StatelessWidget {
       animation: state,
       builder: (context, _) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Messages')),
+          appBar: AppBar(title: Text(AppStrings(state.language).messagesTitle)),
           body: ListView(
             children: [
               for (final contact in seedContacts) ...[
@@ -496,8 +497,9 @@ class _NewsMiniCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 3),
-                        Text(
+                        TranslatedText(
                           card.headline,
+                          language: state.language,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

@@ -19,6 +19,7 @@ import 'services/install_service.dart';
 import 'services/supabase_client.dart';
 import 'login_page.dart';
 import 'social.dart';
+import 'localization.dart';
 import 'theme.dart';
 import 'user_profile_page.dart';
 
@@ -90,6 +91,7 @@ class _ShellPageState extends State<_ShellPage> {
       animation: _state,
       builder: (context, _) {
         final unread = _state.totalUnread;
+        final strings = AppStrings(_state.language);
         return Scaffold(
           body: IndexedStack(
             index: _index,
@@ -108,10 +110,10 @@ class _ShellPageState extends State<_ShellPage> {
             selectedIndex: _index,
             onDestinationSelected: (index) => setState(() => _index = index),
             destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.newspaper_outlined),
-                selectedIcon: Icon(Icons.newspaper_rounded),
-                label: 'News',
+              NavigationDestination(
+                icon: const Icon(Icons.newspaper_outlined),
+                selectedIcon: const Icon(Icons.newspaper_rounded),
+                label: strings.navNews,
               ),
               NavigationDestination(
                 icon: Badge(
@@ -124,22 +126,22 @@ class _ShellPageState extends State<_ShellPage> {
                   label: Text('$unread'),
                   child: const Icon(Icons.chat_bubble_rounded),
                 ),
-                label: 'Chats',
+                label: strings.navChats,
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.add_circle_outline_rounded),
-                selectedIcon: Icon(Icons.add_circle_rounded),
-                label: 'Post',
+              NavigationDestination(
+                icon: const Icon(Icons.add_circle_outline_rounded),
+                selectedIcon: const Icon(Icons.add_circle_rounded),
+                label: strings.navPost,
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.bookmark_border_rounded),
-                selectedIcon: Icon(Icons.bookmark_rounded),
-                label: 'Saved',
+              NavigationDestination(
+                icon: const Icon(Icons.bookmark_border_rounded),
+                selectedIcon: const Icon(Icons.bookmark_rounded),
+                label: strings.navSaved,
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.person_outline_rounded),
-                selectedIcon: Icon(Icons.person_rounded),
-                label: 'Me',
+              NavigationDestination(
+                icon: const Icon(Icons.person_outline_rounded),
+                selectedIcon: const Icon(Icons.person_rounded),
+                label: strings.navMe,
               ),
             ],
           ),
@@ -165,7 +167,7 @@ class SavedPage extends StatelessWidget {
       builder: (context, _) {
         final saved = state.savedCards;
         return Scaffold(
-          appBar: AppBar(title: const Text('Saved news')),
+          appBar: AppBar(title: Text(AppStrings(state.language).navSaved)),
           body: saved.isEmpty
               ? const Center(
                   child: Padding(
@@ -190,13 +192,14 @@ class SavedPage extends StatelessWidget {
                           size: 18,
                         ),
                       ),
-                      title: Text(
+                      title: TranslatedText(
                         card.headline,
+                        language: state.language,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(
-                        '${card.category.label} • ${card.sourceTag} • ${card.timeLabel}',
+                        '${AppStrings(state.language).categoryLabel(card.category)} • ${card.sourceTag} • ${card.timeLabel}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -268,9 +271,10 @@ class ProfilePage extends StatelessWidget {
           (sum, c) => sum + c.commentCount,
         );
         final myShares = myPosts.fold<int>(0, (sum, c) => sum + c.shareCount);
+        final strings = AppStrings(state.language);
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Profile'),
+            title: Text(strings.profileTitle),
             actions: const [ThemeToggleIconButton()],
           ),
           body: ListView(
@@ -291,7 +295,7 @@ class ProfilePage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 16),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -307,7 +311,7 @@ class ProfilePage extends StatelessWidget {
                           style: TextStyle(color: PulseColors.mutedForeground),
                         ),
                         Text(
-                          'Citizen reporter',
+                          strings.citizenReporter,
                           style: TextStyle(color: PulseColors.mutedForeground),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -356,74 +360,82 @@ class ProfilePage extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              const ProfileQuickActions(),
+              ProfileQuickActions(language: state.language),
               const SizedBox(height: 24),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  InkWell(
-                    onTap: () => _openCards(
-                      context,
-                      'Liked',
-                      state.cards.where((c) => state.isLiked(c.id)).toList(),
-                      'Nothing liked yet',
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _openCards(
+                        context,
+                        strings.liked,
+                        state.cards.where((c) => state.isLiked(c.id)).toList(),
+                        'Nothing liked yet',
+                      ),
+                      child: _stat(strings.liked, state.likedCount),
                     ),
-                    child: _stat('Liked', state.likedCount),
                   ),
-                  InkWell(
-                    onTap: () => _openCards(
-                      context,
-                      'Saved',
-                      state.savedCards,
-                      'Nothing saved yet',
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _openCards(
+                        context,
+                        strings.saved,
+                        state.savedCards,
+                        'Nothing saved yet',
+                      ),
+                      child: _stat(strings.saved, state.savedCount),
                     ),
-                    child: _stat('Saved', state.savedCount),
                   ),
-                  InkWell(
-                    onTap: () => _openCards(
-                      context,
-                      'Commented',
-                      state.commentedCards,
-                      'Not commented yet',
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _openCards(
+                        context,
+                        strings.commented,
+                        state.commentedCards,
+                        'Not commented yet',
+                      ),
+                      child: _stat(strings.commented, state.commentedCount),
                     ),
-                    child: _stat('Commented', state.commentedCount),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  InkWell(
-                    onTap: () => _openSocial(
-                      context,
-                      'Followers',
-                      followersOf('@you', state.cards),
-                      'No followers found',
-                    ),
-                    child: _stat(
-                      'Followers',
-                      followersOf('@you', state.cards).length,
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _openSocial(
+                        context,
+                        'Followers',
+                        followersOf('@you', state.cards),
+                        'No followers found',
+                      ),
+                      child: _stat(
+                        strings.followers,
+                        followersOf('@you', state.cards).length,
+                      ),
                     ),
                   ),
-                  InkWell(
-                    onTap: () => _openSocial(
-                      context,
-                      'Following',
-                      followingOf('@you', state, state.cards),
-                      'No one is following',
-                    ),
-                    child: _stat(
-                      'Following',
-                      followingOf('@you', state, state.cards).length,
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _openSocial(
+                        context,
+                        'Following',
+                        followingOf('@you', state, state.cards),
+                        'No one is following',
+                      ),
+                      child: _stat(
+                        strings.categoryLabel(NewsCategory.following),
+                        followingOf('@you', state, state.cards).length,
+                      ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 28),
-              const Text(
-                'My posts',
-                style: TextStyle(
+              Text(
+                strings.myPosts,
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                   color: PulseColors.foreground,
@@ -431,22 +443,24 @@ class ProfilePage extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               if (myPosts.isEmpty)
-                const Card(
+                Card(
                   child: Padding(
-                    padding: EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(12),
                     child: Text(
-                      'No posts yet — tap the Post tab and publish your first news.',
-                      style: TextStyle(color: PulseColors.mutedForeground),
+                      strings.noPostsYet,
+                      style: const TextStyle(
+                        color: PulseColors.mutedForeground,
+                      ),
                     ),
                   ),
                 )
               else ...[
                 Row(
                   children: [
-                    Expanded(child: _stat('Views', myViews)),
-                    Expanded(child: _stat('Likes', myLikes)),
-                    Expanded(child: _stat('Comments', myComments)),
-                    Expanded(child: _stat('Shares', myShares)),
+                    Expanded(child: _stat(strings.views, myViews)),
+                    Expanded(child: _stat(strings.likes, myLikes)),
+                    Expanded(child: _stat(strings.comments, myComments)),
+                    Expanded(child: _stat(strings.shares, myShares)),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -465,9 +479,9 @@ class ProfilePage extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 28),
-              const Text(
-                'Recently viewed',
-                style: TextStyle(
+              Text(
+                strings.recentlyViewed,
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                   color: PulseColors.foreground,
@@ -475,9 +489,9 @@ class ProfilePage extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               if (state.viewedCards.isEmpty)
-                const Text(
-                  'Nothing viewed yet — swipe through the feed.',
-                  style: TextStyle(color: PulseColors.mutedForeground),
+                Text(
+                  strings.nothingViewed,
+                  style: const TextStyle(color: PulseColors.mutedForeground),
                 )
               else
                 for (final post in state.viewedCards.take(5)) ...[
@@ -491,14 +505,15 @@ class ProfilePage extends StatelessWidget {
                         size: 18,
                       ),
                     ),
-                    title: Text(
+                    title: TranslatedText(
                       post.headline,
+                      language: state.language,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     subtitle: Text(
-                      'Views ${state.viewsFor(post)} • Likes ${post.likeCount} • '
-                      '${post.category.label}',
+                      '${strings.views} ${state.viewsFor(post)} • ${strings.likes} ${post.likeCount} • '
+                      '${strings.categoryLabel(post.category)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -513,25 +528,25 @@ class ProfilePage extends StatelessWidget {
                   const Divider(height: 1),
                 ],
               const SizedBox(height: 28),
-              const Text(
-                'Your activity',
-                style: TextStyle(
+              Text(
+                strings.yourActivity,
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                   color: PulseColors.foreground,
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Your views and shares this session.',
+              Text(
+                strings.activitySub,
                 style: TextStyle(color: PulseColors.mutedForeground),
               ),
               const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _stat('Viewed', state.viewedCount),
-                  _stat('Shared', state.sharesSent),
+                  Expanded(child: _stat(strings.viewed, state.viewedCount)),
+                  Expanded(child: _stat(strings.shared, state.sharesSent)),
                 ],
               ),
               // TODO(badges): Badge feature parked in this comment for

@@ -17,6 +17,7 @@ import 'services/sound_service.dart';
 import 'services/supabase_client.dart';
 import 'demo_data.dart';
 import 'demo_data_generated.dart';
+import 'localization.dart';
 import 'models.dart';
 import 'recommendation.dart';
 import 'theme.dart';
@@ -610,7 +611,7 @@ class NewsCardView extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                          'Photo: ${current.imageCredit}',
+                          '${AppStrings(state.language).photoPrefix}: ${current.imageCredit}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -621,8 +622,9 @@ class NewsCardView extends StatelessWidget {
                       ),
                     const SizedBox(height: 8),
                     Flexible(
-                      child: Text(
+                      child: TranslatedText(
                         current.headline,
+                        language: state.language,
                         style: Theme.of(context).textTheme.headlineMedium,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -632,8 +634,9 @@ class NewsCardView extends StatelessWidget {
                     Expanded(
                       child: Align(
                         alignment: Alignment.topLeft,
-                        child: Text(
+                        child: TranslatedText(
                           current.summary,
+                          language: state.language,
                           style: Theme.of(context).textTheme.bodyLarge,
                           maxLines: 8,
                           overflow: TextOverflow.ellipsis,
@@ -834,6 +837,7 @@ class _FeedPageState extends State<FeedPage> {
     return AnimatedBuilder(
       animation: state,
       builder: (context, _) {
+        final strings = AppStrings(state.language);
         // A user-posted card appeared while on another tab: re-rank once.
         if (_knownCardCount != state.cards.length) {
           WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
@@ -896,8 +900,10 @@ class _FeedPageState extends State<FeedPage> {
                                     if (velocity < -350) {
                                       Navigator.of(context).push(
                                         MaterialPageRoute<void>(
-                                          builder: (_) =>
-                                              SourcePage(card: card),
+                                          builder: (_) => SourcePage(
+                                            card: card,
+                                            language: state.language,
+                                          ),
                                         ),
                                       );
                                     } else if (velocity > 350) {
@@ -979,8 +985,8 @@ class _FeedPageState extends State<FeedPage> {
                         Expanded(
                           child: Text(
                             state.hasGoal
-                                ? '${_filter.label} • Goal'
-                                : _filter.label,
+                                ? '${strings.categoryLabel(_filter)} • ${strings.goalSuffix}'
+                                : strings.categoryLabel(_filter),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               color: Colors.white,
@@ -1071,6 +1077,7 @@ class _FeedPageState extends State<FeedPage> {
     }
     final messenger = ScaffoldMessenger.of(context);
     state.setGoal(prompt);
+    final strings = AppStrings(state.language);
     final matchedCount = state.cards
         .where((c) => matchesGoal(c, state.goalInterests))
         .length;
@@ -1081,10 +1088,8 @@ class _FeedPageState extends State<FeedPage> {
       SnackBar(
         content: Text(
           matchedCount == 0
-              ? 'No stories match "$prompt" yet — showing latest news. '
-                    'Matching stories will appear here as they are published.'
-              : 'Goal set — feed filtered to your interests. '
-                    'Use Reset algorithm anytime to clear it.',
+              ? strings.noMatchMessage(prompt)
+              : strings.goalSetMessage,
         ),
       ),
     );
@@ -1097,9 +1102,7 @@ class _FeedPageState extends State<FeedPage> {
     Navigator.of(context).pop();
     _selectCategory(NewsCategory.all);
     messenger.showSnackBar(
-      const SnackBar(
-        content: Text('Algorithm reset — back to the normal feed.'),
-      ),
+      SnackBar(content: Text(AppStrings(state.language).algorithmResetMessage)),
     );
   }
 
@@ -1108,6 +1111,7 @@ class _FeedPageState extends State<FeedPage> {
     final ink = theme.textTheme.bodyLarge!.color!;
     final sub = theme.textTheme.bodySmall!.color!;
     final fill = ink.withValues(alpha: 0.06);
+    final strings = AppStrings(state.language);
     const presets = [
       ('Cricketer', 'I want to become a Cricketer'),
       ('Footballer', 'I want to become a Footballer'),
@@ -1122,7 +1126,7 @@ class _FeedPageState extends State<FeedPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'YOUR GOAL',
+            strings.yourGoal.toUpperCase(),
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
@@ -1132,14 +1136,13 @@ class _FeedPageState extends State<FeedPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            'What do you want to become?',
+            strings.goalQuestion,
             style: Theme.of(context).textTheme.titleLarge
                 ?.copyWith(fontSize: 20),
           ),
           const SizedBox(height: 6),
           Text(
-            'Set a goal and your feed focuses on matching stories, '
-            'motivation and real journeys.',
+            strings.goalDesc,
             style: TextStyle(fontSize: 13, height: 1.45, color: sub),
           ),
           const SizedBox(height: 10),
@@ -1150,8 +1153,8 @@ class _FeedPageState extends State<FeedPage> {
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _applyGoal(_goalController.text),
             decoration: InputDecoration(
-              labelText: 'Your goal',
-              hintText: 'e.g. I want to become a Cricketer',
+              labelText: strings.yourGoal,
+              hintText: strings.goalHint,
               suffixIcon: IconButton(
                 tooltip: 'Set goal',
                 icon: Icon(Icons.arrow_forward_rounded, color: sub),
@@ -1179,7 +1182,7 @@ class _FeedPageState extends State<FeedPage> {
                 ),
               ),
               icon: const Icon(Icons.flag_rounded, size: 18),
-              label: const Text('Set my goal'),
+              label: Text(strings.setMyGoal),
             ),
           ),
           const SizedBox(height: 12),
@@ -1238,7 +1241,7 @@ class _FeedPageState extends State<FeedPage> {
                     ],
                   ),
                   Text(
-                    'INTERESTS',
+                    strings.yourInterests,
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -1268,7 +1271,7 @@ class _FeedPageState extends State<FeedPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Feed is filtered to these interests only — no other distractions.',
+                    strings.goalFilteredNote,
                     style: TextStyle(fontSize: 12, color: sub),
                   ),
                 ],
@@ -1310,6 +1313,7 @@ class _FeedPageState extends State<FeedPage> {
     final sub = theme.textTheme.bodySmall!.color!;
     final hairline = theme.dividerColor;
     final fill = ink.withValues(alpha: 0.06);
+    final strings = AppStrings(state.language);
     return Drawer(
       backgroundColor: Theme.of(context).colorScheme.surface,
       child: Column(
@@ -1347,7 +1351,7 @@ class _FeedPageState extends State<FeedPage> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Short news, swiped in seconds',
+                              strings.tagline,
                               style: TextStyle(fontSize: 13, color: sub),
                             ),
                           ],
@@ -1369,7 +1373,7 @@ class _FeedPageState extends State<FeedPage> {
                       selected: false,
                     ),
                     title: Text(
-                      'Search news',
+                      strings.searchNews,
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -1377,7 +1381,7 @@ class _FeedPageState extends State<FeedPage> {
                       ),
                     ),
                     subtitle: Text(
-                      'Topics, people, places',
+                      strings.searchTopicsSub,
                       style: TextStyle(fontSize: 12.5, color: sub),
                     ),
                     trailing: Icon(
@@ -1400,7 +1404,7 @@ class _FeedPageState extends State<FeedPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 18, 16, 6),
                   child: Text(
-                    'CATEGORIES',
+                    strings.categories.toUpperCase(),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -1429,7 +1433,7 @@ class _FeedPageState extends State<FeedPage> {
                         selected: _filter == category,
                       ),
                       title: Text(
-                        category.label,
+                        strings.categoryLabel(category),
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: _filter == category
@@ -1475,7 +1479,7 @@ class _FeedPageState extends State<FeedPage> {
                     ),
                   ),
                   icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                  label: const Text('Reset algorithm'),
+                  label: Text(strings.resetAlgorithm),
                 ),
               ),
             ),
@@ -1486,6 +1490,7 @@ class _FeedPageState extends State<FeedPage> {
   }
 
   Widget _buildEmpty() {
+    final strings = AppStrings(state.language);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -1498,15 +1503,12 @@ class _FeedPageState extends State<FeedPage> {
               color: Colors.black38,
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Nothing here yet',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            Text(
+              strings.emptyTitle,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'In Following, you see cards by people you follow, plus your saved cards. Tap an author to visit their profile and follow them.',
-              textAlign: TextAlign.center,
-            ),
+            Text(strings.followingEmpty, textAlign: TextAlign.center),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: () {
@@ -1514,7 +1516,7 @@ class _FeedPageState extends State<FeedPage> {
                 _selectCategory(NewsCategory.all);
               },
               child: Text(
-                state.hasGoal ? 'Clear goal & browse all' : 'Browse all news',
+                state.hasGoal ? strings.clearGoalBrowse : strings.browseAll,
               ),
             ),
           ],
@@ -1529,9 +1531,10 @@ class _FeedPageState extends State<FeedPage> {
 // ---------------------------------------------------------------------------
 
 class SourcePage extends StatelessWidget {
-  const SourcePage({super.key, required this.card});
+  const SourcePage({super.key, required this.card, this.language = 'English'});
 
   final NewsCard card;
+  final String language;
 
   @override
   Widget build(BuildContext context) {
@@ -1563,16 +1566,18 @@ class SourcePage extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text(
+                  TranslatedText(
                     card.headline,
+                    language: language,
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
+                  TranslatedText(
                     card.summary,
+                    language: language,
                     style: const TextStyle(fontSize: 15, height: 1.4),
                   ),
                   const SizedBox(height: 12),
@@ -1720,8 +1725,9 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
-                Text(
+                TranslatedText(
                   card.headline,
+                  language: state.language,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: PulseColors.mutedForeground),
