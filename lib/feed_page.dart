@@ -582,18 +582,24 @@ class NewsCardView extends StatelessWidget {
                           Expanded(
                             child: Text(
                               '${current.authorName}  ${current.authorHandle}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13,
-                                color: PulseColors.foreground,
+                                color: Theme.of(context)
+                                    .textTheme
+                                    .bodyLarge!
+                                    .color,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           Text(
                             current.timeLabel,
-                            style: const TextStyle(
-                              color: PulseColors.mutedForeground,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall!
+                                  .color,
                               fontSize: 12,
                             ),
                           ),
@@ -607,9 +613,9 @@ class NewsCardView extends StatelessWidget {
                           'Photo: ${current.imageCredit}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 9.5,
-                            color: PulseColors.mutedForeground,
+                            color: Theme.of(context).textTheme.bodySmall!.color,
                           ),
                         ),
                       ),
