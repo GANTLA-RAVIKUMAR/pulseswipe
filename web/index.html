@@ -19,6 +19,9 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Instanews — short AI news, swiped in seconds.">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
 
   <!--
     Uncomment the tag below to lay the app out underneath the parts of the
@@ -54,6 +57,28 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    // Keep long-lived tabs (especially mobile/PWA resumes) on the latest
+    // build: ask the browser to check for a newer service worker whenever
+    // the tab becomes visible again and once a minute while it is open.
+    // The Flutter service worker then activates the update and reloads
+    // clients onto the fresh bundle. Without this, a resumed mobile tab
+    // keeps running the cached old build indefinitely.
+    (function () {
+      if (!('serviceWorker' in navigator)) return;
+      function checkForUpdate() {
+        navigator.serviceWorker.getRegistrations().then(function (registrations) {
+          registrations.forEach(function (registration) {
+            registration.update().catch(function () {});
+          });
+        }).catch(function () {});
+      }
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') checkForUpdate();
+      });
+      setInterval(checkForUpdate, 60000);
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
