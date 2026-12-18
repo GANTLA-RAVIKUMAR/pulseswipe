@@ -2,14 +2,15 @@
 //
 // Generated with the ui-ux-pro-max skill
 // (design-system/pulseswipe/MASTER.md + tokens.json):
-//   Primary  Breaking Red  #DC2626   (brand, selected nav, errors)
-//   Accent   Link Blue     #1E40AF   (primary CTAs: share, publish, send)
-//   Background #FEF2F2, Foreground ink #450A0A, Muted text #475569
-//   Headings: Newsreader serif (Google Fonts)
-//   Body:     Roboto (platform default)
+//   Primary  Breaking Red  #DC2626   (brand mark, errors — used sparingly)
+//   Accent   Link Blue     #1E40AF   (primary CTAs only: share, publish, send)
+//   Neutrals (stone): Background #FAFAF9, Ink #1C1917, Muted text #78716C,
+//   Border #E7E5E4 — colour stays out of the way of the text.
+//   Headings: Newsreader serif (Google Fonts), semibold
+//   Body/UI:  Inter (Google Fonts)
 //   Style:    Minimalism & Swiss — clean, spacious, geometric, essential
 //   Spacing:  4 / 8 / 16 / 24 / 32 rhythm; Radius: 10–16; Shadows sm/md/lg
-//   Dark mode mirrors the same tokens on deep-maroon surfaces.
+//   Dark mode mirrors the same tokens on neutral stone surfaces.
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -20,25 +21,25 @@ class PulseColors {
   static const Color primary = Color(0xFFDC2626);
   static const Color secondary = Color(0xFFEF4444);
   static const Color accent = Color(0xFF1E40AF);
-  static const Color background = Color(0xFFFEF2F2);
-  static const Color foreground = Color(0xFF450A0A);
+  static const Color background = Color(0xFFFAFAF9);
+  static const Color foreground = Color(0xFF1C1917);
   static const Color card = Colors.white;
-  static const Color muted = Color(0xFFF0EDF1);
-  static const Color mutedForeground = Color(0xFF475569);
-  static const Color border = Color(0xFFFECACA);
+  static const Color muted = Color(0xFFF5F5F4);
+  static const Color mutedForeground = Color(0xFF78716C);
+  static const Color border = Color(0xFFE7E5E4);
 
   /// Body text neutral for comfortable long-form reading (adaptation of
   /// the ink foreground token, which is used for headings/brand).
   static const Color bodyText = Color(0xFF292524);
 
   // Dark-mode counterparts.
-  static const Color backgroundDark = Color(0xFF160A0A);
-  static const Color surfaceDark = Color(0xFF2A1212);
-  static const Color foregroundDark = Color(0xFFF5ECEC);
-  static const Color bodyTextDark = Color(0xFFE8D5D5);
-  static const Color mutedForegroundDark = Color(0xFFC9A3A3);
-  static const Color borderDark = Color(0xFF4A2323);
-  static const Color mutedDark = Color(0xFF3A1D1D);
+  static const Color backgroundDark = Color(0xFF0C0A09);
+  static const Color surfaceDark = Color(0xFF1C1917);
+  static const Color foregroundDark = Color(0xFFF5F5F4);
+  static const Color bodyTextDark = Color(0xFFE7E5E4);
+  static const Color mutedForegroundDark = Color(0xFFA8A29E);
+  static const Color borderDark = Color(0xFF292524);
+  static const Color mutedDark = Color(0xFF292524);
 }
 
 class PulseSpace {
@@ -65,12 +66,13 @@ class PulseTheme {
         : PulseColors.mutedForeground;
     final border = isDark ? PulseColors.borderDark : PulseColors.border;
     final inputBorder = isDark
-        ? const Color(0xFF4A2323)
-        : const Color(0xFFE2E8F0);
+        ? const Color(0xFF44403C)
+        : const Color(0xFFE7E5E4);
 
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      fontFamily: GoogleFonts.inter().fontFamily,
       scaffoldBackgroundColor: bg,
       colorScheme: ColorScheme(
         brightness: brightness,
@@ -85,30 +87,39 @@ class PulseTheme {
         outline: border,
       ),
       textTheme: TextTheme(
-        // Editorial serif headlines (Newsreader, loaded via google_fonts).
+        // Editorial serif headlines (Newsreader, semibold — quieter than
+        // bold) + Inter for all UI/body text (Google Fonts).
         headlineMedium: GoogleFonts.newsreader(
-          fontSize: 23,
-          fontWeight: FontWeight.w700,
-          height: 1.18,
+          fontSize: 22,
+          fontWeight: FontWeight.w600,
+          height: 1.25,
           color: fg,
-          letterSpacing: -0.2,
+          letterSpacing: -0.3,
         ),
         titleLarge: GoogleFonts.newsreader(
           fontSize: 20,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
+          height: 1.2,
           color: fg,
+          letterSpacing: -0.2,
         ),
-        titleMedium: TextStyle(
+        titleMedium: GoogleFonts.inter(
           fontSize: 16,
           fontWeight: FontWeight.w600,
           color: fg,
+          letterSpacing: -0.1,
         ),
-        bodyLarge: TextStyle(fontSize: 15.5, height: 1.45, color: body),
-        bodyMedium: TextStyle(fontSize: 14, height: 1.4, color: body),
-        bodySmall: TextStyle(fontSize: 12.5, height: 1.35, color: mutedFg),
-        labelMedium: TextStyle(
-          fontSize: 12,
+        bodyLarge: GoogleFonts.inter(fontSize: 15.5, height: 1.5, color: body),
+        bodyMedium: GoogleFonts.inter(fontSize: 14, height: 1.45, color: body),
+        bodySmall: GoogleFonts.inter(
+          fontSize: 12.5,
+          height: 1.4,
+          color: mutedFg,
+        ),
+        labelMedium: GoogleFonts.inter(
+          fontSize: 11,
           fontWeight: FontWeight.w600,
+          letterSpacing: 0.9,
           color: mutedFg,
         ),
       ),
@@ -117,29 +128,36 @@ class PulseTheme {
         foregroundColor: fg,
         elevation: 0,
         scrolledUnderElevation: 0,
+        titleTextStyle: GoogleFonts.inter(
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          color: fg,
+          letterSpacing: -0.1,
+        ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
         indicatorColor: border.withValues(alpha: 0.55),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return const IconThemeData(color: PulseColors.primary);
+            return IconThemeData(color: fg);
           }
           return IconThemeData(color: mutedFg);
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return const TextStyle(
-              color: PulseColors.primary,
-              fontWeight: FontWeight.w700,
-            );
+            return TextStyle(color: fg, fontWeight: FontWeight.w600);
           }
           return TextStyle(color: mutedFg);
         }),
       ),
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-        labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        labelStyle: GoogleFonts.inter(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w500,
+          color: body,
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -155,7 +173,7 @@ class PulseTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: fg,
-          side: const BorderSide(color: PulseColors.primary, width: 1.5),
+          side: BorderSide(color: border),
           minimumSize: const Size(48, 48),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
@@ -178,7 +196,7 @@ class PulseTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: PulseColors.primary, width: 2),
+          borderSide: BorderSide(color: fg, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
@@ -193,7 +211,7 @@ class PulseTheme {
       cardTheme: CardThemeData(
         color: surface,
         elevation: 1,
-        shadowColor: Colors.black.withValues(alpha: 0.10),
+        shadowColor: Colors.black.withValues(alpha: 0.06),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       bottomSheetTheme: BottomSheetThemeData(

@@ -1060,6 +1060,10 @@ class _FeedPageState extends State<FeedPage> {
   }
 
   Widget _buildGoalSection() {
+    final theme = Theme.of(context);
+    final ink = theme.textTheme.bodyLarge!.color!;
+    final sub = theme.textTheme.bodySmall!.color!;
+    final fill = ink.withValues(alpha: 0.06);
     const presets = [
       ('Cricketer', 'I want to become a Cricketer'),
       ('Footballer', 'I want to become a Footballer'),
@@ -1069,32 +1073,30 @@ class _FeedPageState extends State<FeedPage> {
       ('Startup Founder', 'I want to become a Startup Founder'),
     ];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Icon(Icons.flag_rounded, color: PulseColors.primary, size: 20),
-              SizedBox(width: 8),
-              Text(
-                'What do you want to become?',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: PulseColors.foreground,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Tell the algorithm your goal — your feed will only show '
-            'matching content: motivation, real lives, even funny memes.',
+          Text(
+            'YOUR GOAL',
             style: TextStyle(
-              fontSize: 12.5,
-              color: PulseColors.mutedForeground,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 1.4,
+              color: sub,
             ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'What do you want to become?',
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontSize: 20),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Set a goal and your feed focuses on matching stories, '
+            'motivation and real journeys.',
+            style: TextStyle(fontSize: 13, height: 1.45, color: sub),
           ),
           const SizedBox(height: 10),
           TextField(
@@ -1104,10 +1106,9 @@ class _FeedPageState extends State<FeedPage> {
             decoration: InputDecoration(
               labelText: 'Your goal',
               hintText: 'e.g. I want to become a Cricketer',
-              prefixIcon: const Icon(Icons.psychology_rounded),
               suffixIcon: IconButton(
                 tooltip: 'Set goal',
-                icon: const Icon(Icons.arrow_forward_rounded),
+                icon: Icon(Icons.arrow_forward_rounded, color: sub),
                 onPressed: () => _applyGoal(_goalController.text),
               ),
             ),
@@ -1119,6 +1120,13 @@ class _FeedPageState extends State<FeedPage> {
             children: [
               for (final (label, prompt) in presets)
                 ActionChip(
+                  backgroundColor: fill,
+                  side: BorderSide.none,
+                  labelStyle: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: ink,
+                  ),
                   label: Text(label),
                   onPressed: () {
                     _goalController.text = prompt;
@@ -1132,7 +1140,19 @@ class _FeedPageState extends State<FeedPage> {
             width: double.infinity,
             child: FilledButton.icon(
               onPressed: () => _applyGoal(_goalController.text),
-              icon: const Icon(Icons.flag_rounded),
+              style: FilledButton.styleFrom(
+                backgroundColor: ink,
+                foregroundColor: theme.colorScheme.surface,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              icon: const Icon(Icons.flag_rounded, size: 18),
               label: const Text('Set my goal'),
             ),
           ),
@@ -1141,9 +1161,8 @@ class _FeedPageState extends State<FeedPage> {
             Container(
               width: double.infinity,
               decoration: BoxDecoration(
-                color: PulseColors.background,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: PulseColors.border),
+                color: fill,
+                borderRadius: BorderRadius.circular(14),
               ),
               padding: const EdgeInsets.all(12),
               child: Column(
@@ -1154,11 +1173,13 @@ class _FeedPageState extends State<FeedPage> {
                       Expanded(
                         child: Text(
                           '“${state.goalPrompt}”',
-                          style: const TextStyle(
-                            fontStyle: FontStyle.italic,
-                            fontWeight: FontWeight.w600,
-                            color: PulseColors.foreground,
-                          ),
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w500,
+                                fontStyle: FontStyle.italic,
+                                color: ink,
+                              ),
                         ),
                       ),
                       IconButton(
@@ -1168,12 +1189,13 @@ class _FeedPageState extends State<FeedPage> {
                       ),
                     ],
                   ),
-                  const Text(
-                    'Your interests',
+                  Text(
+                    'INTERESTS',
                     style: TextStyle(
+                      fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      color: PulseColors.foreground,
+                      letterSpacing: 1.4,
+                      color: sub,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -1182,16 +1204,24 @@ class _FeedPageState extends State<FeedPage> {
                     runSpacing: 6,
                     children: [
                       for (final interest in state.goalInterests)
-                        Chip(label: Text(interest.displayLabel)),
+                        Chip(
+                          backgroundColor: Theme.of(context)
+                              .colorScheme
+                              .surface,
+                          side: BorderSide(color: theme.dividerColor),
+                          labelStyle: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: ink,
+                          ),
+                          label: Text(interest.displayLabel),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Feed is filtered to these interests only — no other distractions.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: PulseColors.mutedForeground,
-                    ),
+                    style: TextStyle(fontSize: 12, color: sub),
                   ),
                 ],
               ),
@@ -1202,8 +1232,38 @@ class _FeedPageState extends State<FeedPage> {
     );
   }
 
+  /// Quiet neutral icon chip used for every drawer row (no per-category
+  /// colours — colour stays out of the way of the labels).
+  Widget _drawerNavIcon(IconData icon, {required bool selected}) {
+    // Theme-resolved colours only: raw PulseColors constants are the
+    // light-mode values and broke contrast in dark mode (the original
+    // illegible-drawer bug).
+    final theme = Theme.of(context);
+    final ink = theme.textTheme.bodyLarge!.color!;
+    final sub = theme.textTheme.bodySmall!.color!;
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: selected ? ink : ink.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Icon(
+        icon,
+        size: 19,
+        color: selected ? theme.colorScheme.surface : sub,
+      ),
+    );
+  }
+
   Widget _buildDrawer() {
+    final theme = Theme.of(context);
+    final ink = theme.textTheme.bodyLarge!.color!;
+    final sub = theme.textTheme.bodySmall!.color!;
+    final hairline = theme.dividerColor;
+    final fill = ink.withValues(alpha: 0.06);
     return Drawer(
+      backgroundColor: Theme.of(context).colorScheme.surface,
       child: Column(
         children: [
           Expanded(
@@ -1211,91 +1271,139 @@ class _FeedPageState extends State<FeedPage> {
               padding: EdgeInsets.zero,
               children: [
                 DrawerHeader(
+                  margin: EdgeInsets.zero,
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [PulseColors.primary, PulseColors.foreground],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    color: Colors.transparent,
+                    border: Border(bottom: BorderSide(color: hairline)),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  child: Row(
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(10),
                         child: Image.asset(
                           'assets/branding/logo.png',
-                          height: 44,
+                          height: 40,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Instanews',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Instanews',
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontSize: 21),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Short news, swiped in seconds',
+                              style: TextStyle(fontSize: 13, color: sub),
+                            ),
+                          ],
                         ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Categories — feed re-ranks as you engage',
-                        style: TextStyle(color: Colors.white70),
                       ),
                     ],
                   ),
                 ),
                 _buildGoalSection(),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(
-                    Icons.search_rounded,
-                    color: PulseColors.accent,
+                const Divider(height: 1, indent: 20, endIndent: 20),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
                   ),
-                  title: const Text('Search news'),
-                  subtitle: const Text('Topics, people, places'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    final nav = Navigator.of(context);
-                    nav.pop();
-                    nav.push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => SearchPage(state: state),
+                  child: ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    minTileHeight: 60,
+                    leading: _drawerNavIcon(
+                      Icons.search_rounded,
+                      selected: false,
+                    ),
+                    title: Text(
+                      'Search news',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: ink,
                       ),
-                    );
-                  },
+                    ),
+                    subtitle: Text(
+                      'Topics, people, places',
+                      style: TextStyle(fontSize: 12.5, color: sub),
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: sub,
+                    ),
+                    onTap: () {
+                      final nav = Navigator.of(context);
+                      nav.pop();
+                      nav.push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => SearchPage(state: state),
+                        ),
+                      );
+                    },
+                  ),
                 ),
-                const Divider(height: 1),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+                const Divider(height: 1, indent: 20, endIndent: 20),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 16, 6),
                   child: Text(
-                    'Categories',
+                    'CATEGORIES',
                     style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: PulseColors.foreground,
-                      fontSize: 15,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 1.4,
+                      color: sub,
                     ),
                   ),
                 ),
                 for (final category in NewsCategory.values)
-                  ListTile(
-                    leading: Icon(
-                      categoryIcon(category),
-                      color: categoryColor(category),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 2,
                     ),
-                    title: Text(category.label),
-                    trailing: _filter == category
-                        ? const Icon(
-                            Icons.check_rounded,
-                            color: PulseColors.accent,
-                          )
-                        : null,
-                    selected: _filter == category,
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      _selectCategory(category);
-                    },
+                    child: ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                      ),
+                      minTileHeight: 56,
+                      selectedTileColor: fill,
+                      leading: _drawerNavIcon(
+                        categoryIcon(category),
+                        selected: _filter == category,
+                      ),
+                      title: Text(
+                        category.label,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: _filter == category
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: ink,
+                        ),
+                      ),
+                      trailing: _filter == category
+                          ? Icon(Icons.check_rounded, size: 18, color: ink)
+                          : null,
+                      selected: _filter == category,
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        _selectCategory(category);
+                      },
+                    ),
                   ),
                 const SizedBox(height: 16),
               ],
@@ -1304,12 +1412,24 @@ class _FeedPageState extends State<FeedPage> {
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: _resetAlgorithm,
-                  icon: const Icon(Icons.restart_alt_rounded),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: ink,
+                    side: BorderSide(color: hairline),
+                    minimumSize: const Size(0, 48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
                   label: const Text('Reset algorithm'),
                 ),
               ),
