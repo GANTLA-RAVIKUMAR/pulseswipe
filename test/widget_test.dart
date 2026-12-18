@@ -276,6 +276,38 @@ void main() {
     expect(find.text('Priya Nair'), findsOneWidget);
   });
 
+  testWidgets('drawer order: search, categories, then goal', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.byIcon(Icons.menu_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Scroll a little so the goal section (below the fold) is built,
+    // then compare all three labels within the same frame.
+    final drawerList = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(ListView),
+    );
+    await tester.drag(drawerList, const Offset(0, -300));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final searchY = tester.getTopLeft(find.text('Search news')).dy;
+    final categoriesY = tester.getTopLeft(find.text('CATEGORIES')).dy;
+    final goalY = tester.getTopLeft(find.text('YOUR GOAL')).dy;
+
+    expect(searchY, lessThan(categoriesY));
+    expect(categoriesY, lessThan(goalY));
+  });
+
   testWidgets('double tap likes the first card', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3.0;

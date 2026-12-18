@@ -1314,13 +1314,8 @@ class _FeedPageState extends State<FeedPage> {
                     ],
                   ),
                 ),
-                _buildGoalSection(),
-                const Divider(height: 1, indent: 20, endIndent: 20),
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
                   child: ListTile(
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -1411,6 +1406,8 @@ class _FeedPageState extends State<FeedPage> {
                       },
                     ),
                   ),
+                const Divider(height: 1, indent: 20, endIndent: 20),
+                _buildGoalSection(),
                 const SizedBox(height: 16),
               ],
             ),
