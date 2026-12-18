@@ -6,11 +6,19 @@ project uses. Keys are read from .env.local on THIS machine and are
 never sent to the browser — the page only receives status codes,
 counts, and short details. Nothing here is deployed/published.
 
+Every route requires HTTP Basic Auth (admin.instanews.live via a
+Cloudflare Tunnel to this port). Credentials are the randomly
+generated ADMIN_USERNAME / ADMIN_PASSWORD in .env.local — created
+on first run if missing — with constant-time comparison and a
+5-failures/15-minutes lockout per IP.
+
 Run:  python tool/dashboard_server.py
 Open: http://localhost:8765
 """
 
 import argparse
+import base64
+import hmac
 import json
 import os
 import re
@@ -21,6 +29,13 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import hashlib
+from datetime import datetime, timezone
+from urllib.parse import parse_qs, urlparse
+
+import secrets
+import string
 
 import requests
 
@@ -39,6 +54,51 @@ def load_env():
                 key, value = line.split("=", 1)
                 env[key.strip()] = value.strip().strip('"').strip("'")
     return env
+
+
+# --- Admin Basic Auth credentials (generated once, stored in .env.local) ---
+def _load_or_create_admin_credentials():
+    env = load_env()
+    user = (env.get("ADMIN_USERNAME") or "").strip()
+    password = (env.get("ADMIN_PASSWORD") or "").strip()
+    if user and password:
+        return user, password
+    user = "ops_" + "".join(
+        secrets.choice(string.ascii_lowercase + string.digits) for _ in range(12)
+    )
+    alphabet = string.ascii_letters + string.digits + "!@#$%^&*-_"
+    password = "".join(secrets.choice(alphabet) for _ in range(28))
+    try:
+        with open(ROOT / ".env.local", "a", encoding="utf-8") as fh:
+            fh.write(f"\nADMIN_USERNAME={user}\nADMIN_PASSWORD={password}\n")
+    except OSError:
+        pass
+    return user, password
+
+
+ADMIN_USERNAME, ADMIN_PASSWORD = _load_or_create_admin_credentials()
+
+_AUTH_FAILS = {}
+_AUTH_LOCK = threading.Lock()
+
+
+def _auth_blocked(ip):
+    now = time.time()
+    with _AUTH_LOCK:
+        attempts = [t for t in _AUTH_FAILS.get(ip, []) if now - t < 900]
+        if attempts:
+            _AUTH_FAILS[ip] = attempts
+        elif ip in _AUTH_FAILS:
+            del _AUTH_FAILS[ip]
+        return len(attempts) >= 5
+
+
+def _auth_record(ip, ok):
+    with _AUTH_LOCK:
+        if ok:
+            _AUTH_FAILS.pop(ip, None)
+        else:
+            _AUTH_FAILS.setdefault(ip, []).append(time.time())
 
 
 # Serialize CLI subprocesses: gh/gddy share the Windows credential
@@ -287,11 +347,328 @@ def collect_status():
     return {"checks": results}
 
 
+# ---------------------------------------------------------------------------
+# Admin panel API (localhost only; mutations use the Supabase SECRET key
+# server-side from .env.local — it is never sent to the browser).
+# ---------------------------------------------------------------------------
+
+ADMIN_CATEGORIES = ("local", "stock", "sports", "movies", "tech")
+
+
+def _sb_admin_env():
+    env = load_env()
+    url = env.get("SUPABASE_URL", "").rstrip("/")
+    secret = env.get("SUPABASE_SECRET_KEY", "")
+    if not url or not secret or secret.startswith("sb_publishable_"):
+        return None, None, "Supabase secret key not configured on server (.env.local)"
+    headers = {"apikey": secret, "Authorization": f"Bearer {secret}"}
+    return url, headers, ""
+
+
+def _sb_fail(prefix, resp):
+    return {"ok": False, "error": f"{prefix} failed (HTTP {resp.status_code}): {resp.text[:200]}"}
+
+
+def admin_users(search=""):
+    url, headers, err = _sb_admin_env()
+    if err:
+        return 500, {"ok": False, "error": err}
+    try:
+        prof = requests.get(
+            f"{url}/rest/v1/profiles",
+            params={"select": "id,name,handle,city,favorite_categories,created_at",
+                    "order": "created_at.asc", "limit": "500"},
+            headers=headers, timeout=30,
+        )
+        if prof.status_code != 200:
+            return 500, _sb_fail("List users", prof)
+        cards = requests.get(
+            f"{url}/rest/v1/news_cards",
+            params={"select": "author_handle", "limit": "1000"},
+            headers=headers, timeout=30,
+        )
+        counts = {}
+        if cards.status_code == 200:
+            for c in cards.json():
+                handle = c.get("author_handle") or ""
+                counts[handle] = counts.get(handle, 0) + 1
+        q = (search or "").strip().lower()
+        users = []
+        for p in prof.json():
+            haystack = f"{p.get('name', '')} {p.get('handle', '')} {p.get('city', '')}".lower()
+            if q and q not in haystack:
+                continue
+            users.append({**p, "post_count": counts.get(p.get("handle", ""), 0)})
+        return 200, {"ok": True, "users": users, "total": len(users)}
+    except Exception as exc:
+        return 500, {"ok": False, "error": f"List users failed ({type(exc).__name__})"}
+
+
+def _fetch_cards_for_stats(url, headers):
+    fields = "id,category,headline,author_handle,time_label,like_count,comment_count,share_count,created_at"
+    resp = requests.get(
+        f"{url}/rest/v1/news_cards",
+        params={"select": fields + ",view_count", "order": "created_at.desc", "limit": "1000"},
+        headers=headers, timeout=30,
+    )
+    if resp.status_code == 200:
+        return resp.json(), True, None
+    resp2 = requests.get(
+        f"{url}/rest/v1/news_cards",
+        params={"select": fields, "order": "created_at.desc", "limit": "1000"},
+        headers=headers, timeout=30,
+    )
+    if resp2.status_code != 200:
+        return None, False, resp
+    return resp2.json(), False, None
+
+
+def admin_stats():
+    url, headers, err = _sb_admin_env()
+    if err:
+        return 500, {"ok": False, "error": err}
+    try:
+        prof = requests.get(
+            f"{url}/rest/v1/profiles",
+            params={"select": "handle", "limit": "1000"},
+            headers=headers, timeout=30,
+        )
+        if prof.status_code != 200:
+            return 500, _sb_fail("Count users", prof)
+        cards, views_available, bad_resp = _fetch_cards_for_stats(url, headers)
+        if cards is None:
+            return 500, _sb_fail("List cards", bad_resp)
+        today = datetime.now(timezone.utc).date().isoformat()
+        total_views = sum(int(c.get("view_count") or 0) for c in cards)
+        by_category = {}
+        for c in cards:
+            by_category[c.get("category") or "?"] = by_category.get(c.get("category") or "?", 0) + 1
+        auto_dates = [c["id"][5:15] for c in cards if str(c.get("id", "")).startswith("auto-")]
+        top = sorted(
+            cards,
+            key=lambda c: (int(c.get("view_count") or 0), int(c.get("like_count") or 0)),
+            reverse=True,
+        )[:8] if views_available else sorted(
+            cards, key=lambda c: int(c.get("like_count") or 0), reverse=True
+        )[:8]
+        return 200, {
+            "ok": True,
+            "totals": {
+                "users": len(prof.json()),
+                "cards": len(cards),
+                "views": total_views,
+                "views_available": views_available,
+                "likes": sum(int(c.get("like_count") or 0) for c in cards),
+                "comments": sum(int(c.get("comment_count") or 0) for c in cards),
+                "shares": sum(int(c.get("share_count") or 0) for c in cards),
+                "auto_today": sum(1 for c in cards if str(c.get("id", "")).startswith(f"auto-{today}-")),
+                "auto_total": len(auto_dates),
+                "latest_auto_date": max(auto_dates) if auto_dates else None,
+            },
+            "by_category": by_category,
+            "top_posts": [
+                {"id": c.get("id"), "headline": c.get("headline"), "category": c.get("category"),
+                 "author_handle": c.get("author_handle"), "views": int(c.get("view_count") or 0),
+                 "likes": int(c.get("like_count") or 0)}
+                for c in top
+            ],
+            "latest_posts": [
+                {"id": c.get("id"), "headline": c.get("headline"), "category": c.get("category"),
+                 "author_handle": c.get("author_handle"), "time_label": c.get("time_label"),
+                 "views": int(c.get("view_count") or 0), "likes": int(c.get("like_count") or 0),
+                 "comments": int(c.get("comment_count") or 0)}
+                for c in cards[:8]
+            ],
+        }
+    except Exception as exc:
+        return 500, {"ok": False, "error": f"Traffic stats failed ({type(exc).__name__})"}
+
+
+def admin_post_news(payload):
+    url, headers, err = _sb_admin_env()
+    if err:
+        return 500, {"ok": False, "error": err}
+    headline = str(payload.get("headline") or "").strip()
+    summary = str(payload.get("summary") or "").strip()
+    category = str(payload.get("category") or "").strip()
+    handle = str(payload.get("author_handle") or "").strip()
+    if len(headline) < 5 or len(headline) > 200:
+        return 400, {"ok": False, "error": "Headline must be 5-200 characters"}
+    if len(summary) < 30 or len(summary) > 2000:
+        return 400, {"ok": False, "error": "Summary must be 30-2000 characters"}
+    if category not in ADMIN_CATEGORIES:
+        return 400, {"ok": False, "error": "Pick a valid category"}
+    if not handle.startswith("@"):
+        return 400, {"ok": False, "error": "Pick an author"}
+    tags_raw = payload.get("tags") or []
+    if isinstance(tags_raw, str):
+        tags = [t.strip().lower() for t in tags_raw.split(",") if t.strip()]
+    else:
+        tags = [str(t).strip().lower() for t in tags_raw if str(t).strip()]
+    tags = tags[:5] or [category]
+    try:
+        lookup = requests.get(
+            f"{url}/rest/v1/profiles",
+            params={"select": "name,handle,city", "handle": f"eq.{handle}", "limit": "1"},
+            headers=headers, timeout=30,
+        )
+        if lookup.status_code != 200:
+            return 500, _sb_fail("Author lookup", lookup)
+        found = lookup.json()
+        if not found:
+            return 404, {"ok": False, "error": f"Author {handle} not found"}
+        author = found[0]
+        today = datetime.now(timezone.utc).date().isoformat()
+        digest = hashlib.sha256(f"{headline}|{time.time()}".encode()).hexdigest()[:8]
+        row = {
+            "id": f"admin-{today}-{digest}",
+            "category": category,
+            "headline": headline,
+            "summary": summary,
+            "source_tag": "Instanews Admin",
+            "author_handle": author.get("handle"),
+            "author_name": author.get("name"),
+            "time_label": "now",
+            "v_score": 80,
+            "tags": tags,
+            "location": str(payload.get("location") or "").strip() or None,
+            "shared_by_handle": None,
+            "like_count": 0,
+            "comment_count": 0,
+            "share_count": 0,
+            "cover_index": int(digest[:2], 16) % 4,
+            "image_url": str(payload.get("image_url") or "").strip() or None,
+            "image_credit": None,
+            "source_url": str(payload.get("source_url") or "").strip() or None,
+        }
+        resp = requests.post(
+            f"{url}/rest/v1/news_cards?on_conflict=id",
+            headers={**headers, "Content-Type": "application/json",
+                     "Prefer": "resolution=ignore-duplicates,return=representation"},
+            json=[row], timeout=30,
+        )
+        if resp.status_code >= 300:
+            return 500, _sb_fail("Publish news", resp)
+        return 200, {"ok": True, "id": row["id"], "headline": headline}
+    except Exception as exc:
+        return 500, {"ok": False, "error": f"Publish news failed ({type(exc).__name__})"}
+
+
+def _deleted_count(resp):
+    content_range = resp.headers.get("Content-Range", "")
+    if "/" in content_range:
+        try:
+            return int(content_range.split("/")[-1])
+        except ValueError:
+            return 0
+    return 0
+
+
+def admin_delete_user(payload):
+    url, headers, err = _sb_admin_env()
+    if err:
+        return 500, {"ok": False, "error": err}
+    handle = str(payload.get("handle") or "").strip()
+    if not handle.startswith("@") or len(handle) < 2:
+        return 400, {"ok": False, "error": "Valid @handle required"}
+    delete_posts = bool(payload.get("delete_posts"))
+    try:
+        lookup = requests.get(
+            f"{url}/rest/v1/profiles",
+            params={"select": "handle", "handle": f"eq.{handle}", "limit": "1"},
+            headers=headers, timeout=30,
+        )
+        if lookup.status_code != 200:
+            return 500, _sb_fail("User lookup", lookup)
+        if not lookup.json():
+            return 404, {"ok": False, "error": f"User {handle} not found"}
+        posts_deleted = 0
+        if delete_posts:
+            resp = requests.delete(
+                f"{url}/rest/v1/news_cards",
+                params={"author_handle": f"eq.{handle}"},
+                headers={**headers, "Prefer": "count=exact"}, timeout=30,
+            )
+            if resp.status_code >= 300:
+                return 500, _sb_fail("Delete posts", resp)
+            posts_deleted = _deleted_count(resp)
+        resp = requests.delete(
+            f"{url}/rest/v1/profiles",
+            params={"handle": f"eq.{handle}"},
+            headers={**headers, "Prefer": "count=exact"}, timeout=30,
+        )
+        if resp.status_code >= 300:
+            return 500, _sb_fail("Delete user", resp)
+        return 200, {"ok": True, "handle": handle,
+                     "deleted_profiles": _deleted_count(resp),
+                     "deleted_posts": posts_deleted}
+    except Exception as exc:
+        return 500, {"ok": False, "error": f"Delete user failed ({type(exc).__name__})"}
+
+
+def admin_delete_post(payload):
+    url, headers, err = _sb_admin_env()
+    if err:
+        return 500, {"ok": False, "error": err}
+    post_id = str(payload.get("id") or "").strip()
+    if not post_id:
+        return 400, {"ok": False, "error": "Post id required"}
+    try:
+        resp = requests.delete(
+            f"{url}/rest/v1/news_cards",
+            params={"id": f"eq.{post_id}"},
+            headers={**headers, "Prefer": "count=exact"}, timeout=30,
+        )
+        if resp.status_code >= 300:
+            return 500, _sb_fail("Delete post", resp)
+        return 200, {"ok": True, "id": post_id, "deleted": _deleted_count(resp)}
+    except Exception as exc:
+        return 500, {"ok": False, "error": f"Delete post failed ({type(exc).__name__})"}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):  # keep console clean
         pass
 
+    def _send_json(self, status, data):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _require_auth(self):
+        ip = self.client_address[0]
+        if _auth_blocked(ip):
+            self._send_json(429, {"ok": False, "error": "Too many failed login attempts. Try again in 15 minutes."})
+            return False
+        ok = False
+        header = self.headers.get("Authorization", "")
+        if header.startswith("Basic "):
+            try:
+                decoded = base64.b64decode(header[6:], validate=True).decode("utf-8")
+                user, password = decoded.split(":", 1)
+                ok = hmac.compare_digest(user, ADMIN_USERNAME) and hmac.compare_digest(password, ADMIN_PASSWORD)
+            except Exception:
+                ok = False
+        _auth_record(ip, ok)
+        if ok:
+            return True
+        body = b"Authentication required"
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="Instanews Admin", charset="UTF-8"')
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return False
+
     def do_GET(self):
+        if not self._require_auth():
+            return
         if self.path in ("/", "/index.html"):
             body = HTML_PATH.read_bytes()
             self.send_response(200)
@@ -308,9 +685,42 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif self.path.startswith("/api/admin/users"):
+            search = parse_qs(urlparse(self.path).query).get("search", [""])[0]
+            status, data = admin_users(search)
+            self._send_json(status, data)
+        elif self.path == "/api/admin/stats":
+            status, data = admin_stats()
+            self._send_json(status, data)
         else:
             self.send_response(404)
             self.end_headers()
+
+    def do_POST(self):
+        if not self._require_auth():
+            return
+        routes = {
+            "/api/admin/post-news": admin_post_news,
+            "/api/admin/delete-user": admin_delete_user,
+            "/api/admin/delete-post": admin_delete_post,
+        }
+        if self.path not in routes:
+            self._send_json(404, {"ok": False, "error": "Unknown endpoint"})
+            return
+        host = self.headers.get("Host", "")
+        if not (host.startswith("127.0.0.1") or host.startswith("localhost")):
+            self._send_json(403, {"ok": False, "error": "Admin actions are localhost-only"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            payload = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(payload, dict):
+                raise ValueError("JSON object expected")
+        except Exception:
+            self._send_json(400, {"ok": False, "error": "Invalid JSON body"})
+            return
+        status, data = routes[self.path](payload)
+        self._send_json(status, data)
 
 
 def main() -> int:

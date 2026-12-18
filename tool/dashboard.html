@@ -24,6 +24,31 @@
   .detail { color: #e8d5d5; font-size: 13.5px; line-height: 1.45; word-break: break-word; }
   .extra { color: #c9a3a3; font-size: 12.5px; margin-top: 6px; word-break: break-word; }
   #error { color: #fca5a5; padding: 0 24px; }
+  #adminPanel { padding: 0 24px 40px; }
+  #adminPanel > h2 { font-size: 20px; margin: 8px 0 4px; }
+  #adminPanel .sub2 { color: #c9a3a3; font-size: 13px; margin-bottom: 14px; max-width: 900px; }
+  .admin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; align-items: start; }
+  label.fld { display: block; font-size: 12px; color: #c9a3a3; margin: 10px 0 4px; }
+  input[type="text"], input[type="url"], select, textarea { width: 100%; box-sizing: border-box; background: #160707; color: #f5ecec; border: 1px solid #4a2323; border-radius: 10px; padding: 9px 10px; font-size: 14px; font-family: inherit; }
+  textarea { min-height: 84px; resize: vertical; }
+  .rowbtns { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  button.secondary { background: #450a0a; border: 1px solid #dc2626; }
+  button.del { background: #450a0a; border: 1px solid #dc2626; padding: 5px 10px; font-size: 12px; border-radius: 8px; flex: none; }
+  .msg { font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .msg.ok-txt { color: #86efac; }
+  .msg.err-txt { color: #fca5a5; }
+  table.mini { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  table.mini td, table.mini th { padding: 6px; border-bottom: 1px solid #4a2323; text-align: left; vertical-align: top; }
+  .stats-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .stat-chip { background: #160707; border: 1px solid #4a2323; border-radius: 10px; padding: 8px 12px; font-size: 12px; color: #c9a3a3; }
+  .stat-chip b { font-size: 16px; display: block; color: #f5ecec; }
+  .bar-row { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 5px 0; }
+  .bar-row .bar-label { width: 72px; flex: none; }
+  .bar-track { flex: 1; background: #160707; border-radius: 6px; height: 10px; overflow: hidden; }
+  .bar-fill { background: #dc2626; height: 100%; }
+  .user-row { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid #4a2323; font-size: 13.5px; }
+  .user-row .meta { color: #c9a3a3; font-size: 12px; display: block; }
+  .chk { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -35,6 +60,55 @@
 </header>
 <div id="error"></div>
 <main id="grid"></main>
+
+<section id="adminPanel">
+  <h2>Admin Panel</h2>
+  <div class="sub2">Local only — publish/delete actions run on this PC with the server secret key; it is never sent to your browser. Deleting a user removes their profile, and optionally also their posts.</div>
+  <div class="admin-grid">
+    <section class="card">
+      <h2><span>📊 Traffic</span><button id="trafficRefresh" class="secondary" type="button">Refresh</button></h2>
+      <div id="trafficBody"><div class="detail">Loading traffic…</div></div>
+      <div id="trafficMsg" class="msg"></div>
+    </section>
+    <section class="card">
+      <h2>✍️ Post news</h2>
+      <form id="postForm">
+        <label class="fld" for="postHeadline">Headline</label>
+        <input type="text" id="postHeadline" maxlength="200" required placeholder="Short clear headline">
+        <label class="fld" for="postSummary">Summary</label>
+        <textarea id="postSummary" minlength="30" maxlength="2000" required placeholder="What happened and why it matters (at least 30 characters)"></textarea>
+        <label class="fld" for="postCategory">Category</label>
+        <select id="postCategory">
+          <option value="local">Local</option>
+          <option value="stock">Stock</option>
+          <option value="sports">Sports</option>
+          <option value="movies">Movies</option>
+          <option value="tech">Tech</option>
+        </select>
+        <label class="fld" for="postAuthor">Author (user)</label>
+        <select id="postAuthor" required></select>
+        <label class="fld" for="postTags">Tags (comma separated, optional)</label>
+        <input type="text" id="postTags" placeholder="cricket, india">
+        <label class="fld" for="postLocation">Location (optional)</label>
+        <input type="text" id="postLocation" placeholder="Hyderabad">
+        <label class="fld" for="postImage">Image URL (optional)</label>
+        <input type="url" id="postImage" placeholder="https://…">
+        <label class="fld" for="postSource">Source URL (optional)</label>
+        <input type="url" id="postSource" placeholder="https://…">
+        <div class="rowbtns"><button type="submit" id="publishBtn">Publish news</button></div>
+        <div id="publishMsg" class="msg"></div>
+      </form>
+    </section>
+    <section class="card">
+      <h2>👥 Users</h2>
+      <label class="fld" for="userSearch">Search users</label>
+      <input type="text" id="userSearch" placeholder="Name, @handle or city">
+      <label class="chk"><input type="checkbox" id="deletePostsChk"> Also delete their posts when deleting a user</label>
+      <div id="usersList" style="margin-top:10px"><div class="detail">Loading users…</div></div>
+      <div id="usersMsg" class="msg"></div>
+    </section>
+  </div>
+</section>
 <script>
   const grid = document.getElementById('grid');
   const updated = document.getElementById('updated');
@@ -69,6 +143,163 @@
 
   btn.addEventListener('click', load);
   load();
+
+  // ---- Admin panel ----
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+  function setMsg(id, text, ok) {
+    const el = document.getElementById(id);
+    el.textContent = text || '';
+    el.className = 'msg ' + (text ? (ok ? 'ok-txt' : 'err-txt') : '');
+  }
+
+  async function adminLoadTraffic() {
+    const body = document.getElementById('trafficBody');
+    body.innerHTML = '<div class="detail">Loading traffic…</div>';
+    try {
+      const res = await fetch('/api/admin/stats', { cache: 'no-store' });
+      const d = await res.json();
+      if (!d.ok) throw new Error(d.error || 'failed');
+      const t = d.totals;
+      function chip(label, value) {
+        return '<div class="stat-chip"><b>' + esc(value) + '</b>' + esc(label) + '</div>';
+      }
+      let html = '<div class="stats-row">'
+        + chip('Users', t.users)
+        + chip(t.views_available ? 'Total views' : 'Views (column pending)', t.views_available ? t.views : 'n/a')
+        + chip('Likes', t.likes)
+        + chip('Comments', t.comments)
+        + chip('Shares', t.shares)
+        + chip('News cards', t.cards)
+        + chip('Auto news today', t.auto_today)
+        + chip('Latest auto date', t.latest_auto_date || '-')
+        + '</div>';
+      const cats = Object.entries(d.by_category || {}).sort(function (a, b) { return b[1] - a[1]; });
+      const maxCat = Math.max(1, ...cats.map(function (c) { return c[1]; }));
+      html += '<div class="detail"><b>Cards by category</b></div>';
+      for (const [name, count] of cats) {
+        html += '<div class="bar-row"><span class="bar-label">' + esc(name) + '</span>'
+          + '<span class="bar-track"><span class="bar-fill" style="display:block;width:' + Math.round(count / maxCat * 100) + '%"></span></span>'
+          + '<span>' + esc(count) + '</span></div>';
+      }
+      html += '<div class="detail" style="margin-top:12px"><b>Top posts</b></div><table class="mini"><tr><th>Headline</th><th>Views</th><th>Likes</th></tr>';
+      for (const p of d.top_posts || []) {
+        html += '<tr><td>' + esc(p.headline) + '<div style="color:#c9a3a3;font-size:12px">' + esc(p.author_handle) + ' · ' + esc(p.category) + '</div></td><td>' + esc(p.views) + '</td><td>' + esc(p.likes) + '</td></tr>';
+      }
+      html += '</table>';
+      html += '<div class="detail" style="margin-top:12px"><b>Latest posts</b></div><table class="mini"><tr><th>Headline</th><th>Likes</th><th>Comments</th></tr>';
+      for (const p of d.latest_posts || []) {
+        html += '<tr><td>' + esc(p.headline) + '<div style="color:#c9a3a3;font-size:12px">' + esc(p.author_handle) + ' · ' + esc(p.category) + ' · ' + esc(p.time_label) + '</div></td><td>' + esc(p.likes) + '</td><td>' + esc(p.comments) + '</td></tr>';
+      }
+      html += '</table>';
+      body.innerHTML = html;
+      setMsg('trafficMsg', '', true);
+    } catch (e) {
+      body.innerHTML = '';
+      setMsg('trafficMsg', 'Traffic load failed: ' + e.message, false);
+    }
+  }
+
+  let lastUsers = [];
+  async function adminLoadUsers(search) {
+    const list = document.getElementById('usersList');
+    list.innerHTML = '<div class="detail">Loading users…</div>';
+    try {
+      const res = await fetch('/api/admin/users?search=' + encodeURIComponent(search || ''), { cache: 'no-store' });
+      const d = await res.json();
+      if (!d.ok) throw new Error(d.error || 'failed');
+      lastUsers = d.users || [];
+      if (!search) {
+        const sel = document.getElementById('postAuthor');
+        sel.innerHTML = lastUsers.map(function (u) {
+          return '<option value="' + esc(u.handle) + '">' + esc(u.name) + ' (' + esc(u.handle) + ')</option>';
+        }).join('');
+      }
+      if (!lastUsers.length) {
+        list.innerHTML = '<div class="detail">No users found.</div>';
+      } else {
+        list.innerHTML = lastUsers.map(function (u) {
+          return '<div class="user-row"><div><b>' + esc(u.name) + '</b><span class="meta">'
+            + esc(u.handle) + ' · ' + esc(u.city || '-') + ' · ' + esc(u.post_count) + ' post(s)</span></div>'
+            + '<button type="button" class="del" data-handle="' + esc(u.handle) + '" data-posts="' + esc(u.post_count) + '">Delete</button></div>';
+        }).join('');
+        list.querySelectorAll('button.del').forEach(function (b) {
+          b.addEventListener('click', function () { adminDeleteUser(b.dataset.handle, Number(b.dataset.posts || 0), b); });
+        });
+      }
+      setMsg('usersMsg', d.total + ' user(s) shown', true);
+    } catch (e) {
+      list.innerHTML = '';
+      setMsg('usersMsg', 'Users load failed: ' + e.message, false);
+    }
+  }
+
+  async function adminDeleteUser(handle, postCount, btn) {
+    const withPosts = document.getElementById('deletePostsChk').checked;
+    const note = withPosts
+      ? ' Their ' + postCount + ' post(s) will ALSO be deleted.'
+      : ' Their posts will stay published under the same author name.';
+    if (!confirm('Delete user ' + handle + '?' + note + '\n\nThis cannot be undone.')) return;
+    btn.disabled = true;
+    setMsg('usersMsg', 'Deleting ' + handle + '…', true);
+    try {
+      const res = await fetch('/api/admin/delete-user', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ handle: handle, delete_posts: withPosts })
+      });
+      const d = await res.json();
+      if (!d.ok) throw new Error(d.error || 'failed');
+      setMsg('usersMsg', 'Deleted ' + d.handle + ' · profiles: ' + d.deleted_profiles + ' · posts deleted: ' + d.deleted_posts, true);
+      adminLoadUsers(document.getElementById('userSearch').value.trim());
+      adminLoadTraffic();
+    } catch (e) {
+      setMsg('usersMsg', 'Delete failed: ' + e.message, false);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById('trafficRefresh').addEventListener('click', adminLoadTraffic);
+  document.getElementById('userSearch').addEventListener('input', function () {
+    adminLoadUsers(this.value.trim());
+  });
+  document.getElementById('postForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    const btn = document.getElementById('publishBtn');
+    btn.disabled = true;
+    setMsg('publishMsg', 'Publishing…', true);
+    try {
+      const res = await fetch('/api/admin/post-news', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          headline: document.getElementById('postHeadline').value,
+          summary: document.getElementById('postSummary').value,
+          category: document.getElementById('postCategory').value,
+          author_handle: document.getElementById('postAuthor').value,
+          tags: document.getElementById('postTags').value,
+          location: document.getElementById('postLocation').value,
+          image_url: document.getElementById('postImage').value,
+          source_url: document.getElementById('postSource').value
+        })
+      });
+      const d = await res.json();
+      if (!d.ok) throw new Error(d.error || 'failed');
+      setMsg('publishMsg', 'Published ✓ ' + d.headline + ' (' + d.id + ')', true);
+      ev.target.reset();
+      adminLoadTraffic();
+      adminLoadUsers('');
+    } catch (e) {
+      setMsg('publishMsg', 'Publish failed: ' + e.message, false);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  adminLoadTraffic();
+  adminLoadUsers('');
 </script>
 </body>
 </html>
