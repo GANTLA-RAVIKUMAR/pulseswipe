@@ -18,7 +18,9 @@ Pipeline (PRD section B, prototype edition):
 
 Config comes from the environment or PulseSwipe/.env.local:
   GEMINI_API_KEY (required unless --dry-run), GEMINI_MODEL (default
-  gemini-4-hydrogen), SUPABASE_URL, SUPABASE_SECRET_KEY (sb_secret_...).
+  gemini-3.5-flash-lite; gemini-4-hydrogen's free quota exhausted on
+  2026-12-14 and its 429s carried a ~17h Retry-After that made the SDK
+  retry-sleep for hours), SUPABASE_URL, SUPABASE_SECRET_KEY (sb_secret_...).
 
 Instagram/X scraping is deliberately NOT implemented: those platforms
 require official API access / paid providers (Apify, Bright Data) and
@@ -35,6 +37,7 @@ import os
 import random
 import re
 import sys
+import time
 import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
@@ -46,6 +49,11 @@ OUTPUT_DIR = ROOT / "automation" / "output"
 GENERATED_DART = ROOT / "lib" / "demo_data_generated.dart"
 
 CATEGORIES = ["local", "stock", "sports", "movies", "tech"]
+
+# Hard per-call timeout for Gemini (seconds). Without this the SDK call
+# can hang indefinitely — Dec 15-17 scheduled CI runs hung for 6 hours
+# on the first edit and were cancelled by GitHub, publishing nothing.
+GEMINI_TIMEOUT_SECONDS = 120
 
 FEEDS = [
     {"name": "BBC India", "url": "https://feeds.bbci.co.uk/news/world/asia/india/rss.xml", "category": "local"},
@@ -204,18 +212,31 @@ def gemini_edit(client, model, story, correction=None):
     )
     if correction:
         prompt += f"\n\nYour previous attempt failed validation: {correction} Rewrite correctly."
-    interaction = client.interactions.create(
-        model=model,
-        input=prompt,
-        response_format={
-            "type": "text",
-            "mime_type": "application/json",
-            "schema": EDITOR_SCHEMA,
-        },
-    )
-    raw = interaction.output_text or ""
-    raw = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()
-    return json.loads(raw)
+    # Try the configured model first, then a fallback with a separate
+    # free-tier quota bucket. With SDK retries disabled (see client
+    # creation) a 429 fails fast here instead of sleeping for hours,
+    # so falling through to the next model costs seconds.
+    models = [model] + [m for m in ("gemini-3.1-flash-lite",) if m != model]
+    last_exc = None
+    for current_model in models:
+        try:
+            interaction = client.interactions.create(
+                model=current_model,
+                input=prompt,
+                response_format={
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": EDITOR_SCHEMA,
+                },
+                timeout=GEMINI_TIMEOUT_SECONDS,
+            )
+            raw = interaction.output_text or ""
+            raw = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()
+            return json.loads(raw)
+        except Exception as exc:
+            last_exc = exc
+            print(f"Gemini[{current_model}] failed ({type(exc).__name__}); trying next model")
+    raise last_exc
 
 
 def gemini_search_story(client, model, category):
@@ -233,6 +254,7 @@ def gemini_search_story(client, model, category):
             "mime_type": "application/json",
             "schema": EDITOR_SCHEMA,
         },
+        timeout=GEMINI_TIMEOUT_SECONDS,
     )
     raw = interaction.output_text or ""
     raw = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()
@@ -362,11 +384,19 @@ def main() -> int:
     parser.add_argument("--date", default=None, help="override rotation date (YYYY-MM-DD) for testing")
     args = parser.parse_args()
 
+    # Line-buffered stdout so CI logs show progress in real time (a hang
+    # previously produced zero log lines for 6 hours before cancellation).
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+    except Exception:
+        pass
+    started_at = time.monotonic()
+
     local_env = load_env_local()
     today = args.date or date.today().isoformat()
     limit = args.limit or int(config_value("DAILY_LIMIT", local_env) or "12")
     gemini_key = config_value("GEMINI_API_KEY", local_env)
-    model = config_value("GEMINI_MODEL", local_env) or "gemini-4-hydrogen"
+    model = config_value("GEMINI_MODEL", local_env) or "gemini-3.5-flash-lite"
     supabase_url = config_value("SUPABASE_URL", local_env)
     supabase_secret = config_value("SUPABASE_SECRET_KEY", local_env)
 
@@ -389,8 +419,18 @@ def main() -> int:
             )
             return 2
         from google import genai  # lazy: --dry-run works without the SDK
+        from google.genai import types
 
-        client = genai.Client(api_key=gemini_key)
+        # attempts=1 disables SDK-internal retries: on a 429 the SDK
+        # otherwise honors Retry-After (observed: 61749s ≈ 17h), hanging
+        # the whole run silently until GitHub's 6h job timeout kills it.
+        # Our own per-story handling + model fallback cover resilience.
+        client = genai.Client(
+            api_key=gemini_key,
+            http_options=types.HttpOptions(
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
+        )
 
     stories = []
     if args.instagram or config_value("ENABLE_INSTAGRAM", local_env) == "1":
@@ -437,8 +477,18 @@ def main() -> int:
     cards = []
     used_authors = set()
     skipped = 0
+    # Soft overall deadline: if upstream services are slow/hanging, stop
+    # collecting and still publish whatever we have instead of losing
+    # the whole day (the insert happens after this loop).
+    deadline_seconds = int(config_value("NEWSROOM_DEADLINE_SECONDS", local_env) or "1200")
     for story in stories:
         if len(cards) >= limit:
+            break
+        if time.monotonic() - started_at > deadline_seconds:
+            print(
+                f"Deadline ({deadline_seconds}s) reached — publishing "
+                f"the {len(cards)} cards collected so far."
+            )
             break
         # Enrich short RSS teasers with the linked article text when
         # openly fetchable; skip sources with too little material for

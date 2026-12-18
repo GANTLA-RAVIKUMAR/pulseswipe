@@ -23,6 +23,9 @@ jobs:
   publish:
     name: Fetch, edit with Gemini, publish to Supabase
     runs-on: ubuntu-latest
+    # Fail fast and visibly instead of burning the default 6h job
+    # timeout when an upstream call hangs (happened Dec 15-17, 2026).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -35,7 +38,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
-          python automation/run_newsroom.py --limit "${{ inputs.limit || '12' }}" ${{ inputs.dry_run && '--dry-run' || '' }}
+          python -u automation/run_newsroom.py --limit "${{ inputs.limit || '12' }}" ${{ inputs.dry_run && '--dry-run' || '' }}
       - name: Upload today's output JSON
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
