@@ -449,6 +449,93 @@ void main() {
     expect(themeModeNotifier.value, ThemeMode.light);
   });
 
+  testWidgets('profile language and location selectors', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Me'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byTooltip('Language'), findsWidgets);
+    expect(find.byTooltip('Location'), findsWidgets);
+    expect(find.text('All India'), findsWidgets);
+
+    await tester.tap(find.byTooltip('Language').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('తెలుగు'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('తెలుగు'), findsWidgets);
+
+    await tester.tap(find.byTooltip('Location').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Hyderabad'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Hyderabad'), findsWidgets);
+  });
+
+  testWidgets('my posts render as reels grid with views', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final s = AppState();
+    s.setCards([
+      ...s.cards,
+      const NewsCard(
+        id: 'own-grid-1',
+        category: NewsCategory.tech,
+        headline: 'My own test headline here',
+        summary: 'A short summary for the grid cell test post.',
+        sourceTag: 'User Submitted',
+        authorHandle: '@you',
+        authorName: 'You',
+        timeLabel: 'now',
+        vScore: 80,
+        tags: ['tech'],
+        viewCount: 1234,
+        likeCount: 56,
+        commentCount: 7,
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PulseTheme.data(),
+        home: ProfilePage(state: s),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.scrollUntilVisible(
+      find.text('My posts'),
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(GridView), findsOneWidget);
+    expect(find.text('My own test headline here'), findsWidgets);
+    expect(find.text(formatCount(1234)), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('landscape renders feed without overflow', (tester) async {
     tester.view.physicalSize = const Size(2532, 1170); // 844x390 logical
     tester.view.devicePixelRatio = 3.0;

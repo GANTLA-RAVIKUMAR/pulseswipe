@@ -14,6 +14,54 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 import 'theme.dart';
 
+/// The multicolour Google "G" logo, drawn with canvas arcs.
+class GoogleLogo extends StatelessWidget {
+  const GoogleLogo({super.key, this.size = 24});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(size: Size.square(size), painter: _GoogleLogoPainter());
+  }
+}
+
+class _GoogleLogoPainter extends CustomPainter {
+  double _rad(double degrees) => degrees * 3.141592653589793 / 180;
+
+  Paint _stroke(Color color, double width) => Paint()
+    ..color = color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..strokeCap = StrokeCap.butt;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.shortestSide / 2 * 0.86;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final stroke = radius * 0.36;
+    const blue = Color(0xFF4285F4);
+    const green = Color(0xFF34A853);
+    const yellow = Color(0xFFFBBC05);
+    const red = Color(0xFFEA4335);
+    // Clockwise colour segments (blue right, green bottom, yellow left,
+    // red top) with small gaps, plus the blue horizontal bar.
+    canvas.drawArc(rect, _rad(-50), _rad(82), false, _stroke(blue, stroke));
+    canvas.drawArc(rect, _rad(38), _rad(104), false, _stroke(green, stroke));
+    canvas.drawArc(rect, _rad(148), _rad(74), false, _stroke(yellow, stroke));
+    canvas.drawArc(rect, _rad(228), _rad(76), false, _stroke(red, stroke));
+    canvas.drawLine(
+      center,
+      Offset(center.dx + radius * 0.95, center.dy),
+      _stroke(blue, stroke * 0.92)..strokeCap = StrokeCap.square,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 class LoginPage extends StatelessWidget {
   const LoginPage({super.key});
 
@@ -62,7 +110,7 @@ class LoginPage extends StatelessWidget {
                   width: double.infinity,
                   child: FilledButton.icon(
                     onPressed: () => _signInWithGoogle(context),
-                    icon: const Icon(Icons.g_mobiledata_rounded),
+                    icon: const GoogleLogo(size: 20),
                     label: const Text('Continue with Google'),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
@@ -247,6 +295,190 @@ class InviteCard extends StatelessWidget {
   }
 }
 
+/// Compact horizontal icon row (Me page): Google account, Install and
+/// Invite as bare icons with tooltips — replaces the three stacked
+/// cards. Tapping Google opens the login page (or the account sheet
+/// when signed in); Invite opens a small sheet with copy/WhatsApp.
+class ProfileQuickActions extends StatefulWidget {
+  const ProfileQuickActions({super.key});
+
+  @override
+  State<ProfileQuickActions> createState() => _ProfileQuickActionsState();
+}
+
+class _ProfileQuickActionsState extends State<ProfileQuickActions> {
+  static const String _inviteLink = 'https://instanews.live';
+
+  Future<void> _openLogin() async {
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute<void>(builder: (_) => const LoginPage()));
+    if (mounted) setState(() {});
+  }
+
+  void _showAccountSheet(String email) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: PulseColors.primary,
+                  child: Text(
+                    email.isNotEmpty ? email[0].toUpperCase() : '?',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                title: const Text('Signed in with Google'),
+                subtitle: Text(
+                  email,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.logout_rounded),
+                title: const Text('Sign out'),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  await PulseAuth.signOut();
+                  if (mounted) setState(() {});
+                },
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showInviteSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text(
+                  'Invite friends',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.link_rounded),
+                title: const Text('Copy invite link'),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  await Clipboard.setData(
+                    const ClipboardData(text: _inviteLink),
+                  );
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Invite link copied')),
+                    );
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.chat_rounded, color: Colors.green),
+                title: const Text('WhatsApp'),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  final text = Uri.encodeComponent(
+                    'Join me on Instanews — short AI news, swiped in seconds: $_inviteLink',
+                  );
+                  await launchUrlString(
+                    'https://wa.me/?text=$text',
+                    mode: LaunchMode.externalApplication,
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final email = PulseAuth.email;
+    final ink = Theme.of(context).textTheme.bodyLarge!.color!;
+    final sub = Theme.of(context).textTheme.bodySmall!.color!;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            if (email == null)
+              IconButton(
+                tooltip: 'Continue with Google',
+                icon: const GoogleLogo(size: 26),
+                onPressed: _openLogin,
+              )
+            else
+              IconButton(
+                tooltip: 'Account',
+                icon: CircleAvatar(
+                  radius: 14,
+                  backgroundColor: PulseColors.primary,
+                  child: Text(
+                    email.isNotEmpty ? email[0].toUpperCase() : '?',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                onPressed: () => _showAccountSheet(email),
+              ),
+            AnimatedBuilder(
+              animation: InstallService.instance,
+              builder: (context, _) {
+                final service = InstallService.instance;
+                final enabled = !service.isInstalled && service.canInstall;
+                return IconButton(
+                  tooltip: service.isInstalled ? 'Installed' : 'Install app',
+                  icon: Icon(
+                    service.isInstalled
+                        ? Icons.check_circle_rounded
+                        : Icons.install_mobile_rounded,
+                    color: service.isInstalled
+                        ? Colors.green
+                        : (enabled ? ink : sub),
+                    size: 26,
+                  ),
+                  onPressed: enabled
+                      ? () async {
+                          await service.promptInstall();
+                        }
+                      : null,
+                );
+              },
+            ),
+            IconButton(
+              tooltip: 'Invite friends',
+              icon: Icon(Icons.person_add_alt_1_rounded, color: ink, size: 26),
+              onPressed: _showInviteSheet,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Profile-page auth block: signed-in state with sign-out, or the
 /// Continue-with-Google entry point.
 class AuthSection extends StatefulWidget {
@@ -337,7 +569,7 @@ class _AuthSectionState extends State<AuthSection> {
                 );
                 if (mounted) setState(() {});
               },
-              icon: const Icon(Icons.g_mobiledata_rounded),
+              icon: const GoogleLogo(size: 20),
               label: const Text('Continue with Google'),
             ),
           ],

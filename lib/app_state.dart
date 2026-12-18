@@ -55,6 +55,23 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Profile preferences shown beside the user's name (session state).
+  String _language = 'English';
+  String _location = 'All India';
+
+  String get language => _language;
+  String get location => _location;
+
+  void setLanguage(String value) {
+    _language = value;
+    notifyListeners();
+  }
+
+  void setLocation(String value) {
+    _location = value;
+    notifyListeners();
+  }
+
   /// Clears only the goal (learned profile/likes/saves are kept) — the
   /// escape hatch from an empty goal-filtered feed.
   void clearGoal() {

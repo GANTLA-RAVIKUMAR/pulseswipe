@@ -225,6 +225,31 @@ class ProfilePage extends StatelessWidget {
 
   final AppState state;
 
+  static const List<String> _languages = [
+    'English',
+    'తెలుగు',
+    'हिन्दी',
+    'தமிழ்',
+    'ಕನ್ನಡ',
+    'മലയാളം',
+    'मराठी',
+    'বাংলা',
+  ];
+
+  static const List<String> _locations = [
+    'All India',
+    'Hyderabad',
+    'Vijayawada',
+    'Visakhapatnam',
+    'Chennai',
+    'Bengaluru',
+    'Mumbai',
+    'Delhi',
+    'Pune',
+    'Kochi',
+    'Kolkata',
+  ];
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -266,34 +291,72 @@ class ProfilePage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 16),
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'You',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          '@you',
+                          style: TextStyle(color: PulseColors.mutedForeground),
+                        ),
+                        Text(
+                          'Citizen reporter',
+                          style: TextStyle(color: PulseColors.mutedForeground),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  // Language + Location beside the profile, stacked
+                  // vertically (one below the other). Tap to change.
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        'You',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
+                      _prefRow(
+                        context,
+                        Icons.language_rounded,
+                        state.language,
+                        'Language',
+                        () => _pickOne(
+                          context,
+                          title: 'Language',
+                          icon: Icons.language_rounded,
+                          options: _languages,
+                          current: state.language,
+                          onSelected: state.setLanguage,
                         ),
                       ),
-                      Text(
-                        '@you',
-                        style: TextStyle(color: PulseColors.mutedForeground),
-                      ),
-                      Text(
-                        'Citizen reporter',
-                        style: TextStyle(color: PulseColors.mutedForeground),
+                      const SizedBox(height: 4),
+                      _prefRow(
+                        context,
+                        Icons.location_on_rounded,
+                        state.location,
+                        'Location',
+                        () => _pickOne(
+                          context,
+                          title: 'Location',
+                          icon: Icons.location_on_rounded,
+                          options: _locations,
+                          current: state.location,
+                          onSelected: state.setLocation,
+                        ),
                       ),
                     ],
                   ),
                 ],
               ),
               const SizedBox(height: 16),
-              const AuthSection(),
-              const SizedBox(height: 12),
-              const InstallCard(),
-              const SizedBox(height: 12),
-              const InviteCard(),
+              const ProfileQuickActions(),
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -379,47 +442,27 @@ class ProfilePage extends StatelessWidget {
                 )
               else ...[
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    _stat('Views', myViews),
-                    _stat('Likes', myLikes),
-                    _stat('Comments', myComments),
-                    _stat('Shares', myShares),
+                    Expanded(child: _stat('Views', myViews)),
+                    Expanded(child: _stat('Likes', myLikes)),
+                    Expanded(child: _stat('Comments', myComments)),
+                    Expanded(child: _stat('Shares', myShares)),
                   ],
                 ),
                 const SizedBox(height: 12),
-                for (final post in myPosts) ...[
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(
-                      backgroundColor: categoryColor(post.category),
-                      child: Icon(
-                        categoryIcon(post.category),
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                    ),
-                    title: Text(
-                      post.headline,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      'Views ${state.viewsFor(post)} • Likes ${post.likeCount} • '
-                      'Comments ${post.commentCount} • Shares ${post.shareCount}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            NewsDetailPage(state: state, card: post),
-                      ),
-                    ),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    mainAxisSpacing: 4,
+                    crossAxisSpacing: 4,
+                    childAspectRatio: 0.85,
                   ),
-                  const Divider(height: 1),
-                ],
+                  itemCount: myPosts.length,
+                  itemBuilder: (context, index) =>
+                      _postGridCell(context, state, myPosts[index]),
+                ),
               ],
               const SizedBox(height: 28),
               const Text(
@@ -480,7 +523,7 @@ class ProfilePage extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Badges unlock as you read, like, save, share and post.',
+                'Your views and shares this session.',
                 style: TextStyle(color: PulseColors.mutedForeground),
               ),
               const SizedBox(height: 12),
@@ -491,28 +534,229 @@ class ProfilePage extends StatelessWidget {
                   _stat('Shared', state.sharesSent),
                 ],
               ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _badge('First like', state.likedCount > 0),
-                  _badge('First save', state.savedCount > 0),
-                  _badge('First share', state.sharesSent > 0),
-                  _badge('First post', myPosts.isNotEmpty),
-                  _badge('Goal setter', state.hasGoal),
-                  _badge('10 views', state.viewedCount >= 10),
-                  _badge('50 views', state.viewedCount >= 50),
-                  _badge(
-                    'Social',
-                    followingOf('@you', state, state.cards).isNotEmpty,
-                  ),
-                ],
-              ),
+              // TODO(badges): Badge feature parked in this comment for
+              // now — uncomment the Wrap below (and the _badge helper,
+              // minus its ignore comment) to bring badges back:
+              // const SizedBox(height: 12),
+              // Wrap(
+              //   spacing: 8,
+              //   runSpacing: 8,
+              //   children: [
+              //     _badge('First like', state.likedCount > 0),
+              //     _badge('First save', state.savedCount > 0),
+              //     _badge('First share', state.sharesSent > 0),
+              //     _badge('First post', myPosts.isNotEmpty),
+              //     _badge('Goal setter', state.hasGoal),
+              //     _badge('10 views', state.viewedCount >= 10),
+              //     _badge('50 views', state.viewedCount >= 50),
+              //     _badge(
+              //       'Social',
+              //       followingOf('@you', state, state.cards).isNotEmpty,
+              //     ),
+              //   ],
+              // ),
             ],
           ),
         );
       },
+    );
+  }
+
+  /// Small icon + selected-value row shown beside the profile header
+  /// (Language / Location). Tap opens the picker sheet.
+  Widget _prefRow(
+    BuildContext context,
+    IconData icon,
+    String value,
+    String tooltip,
+    VoidCallback onTap,
+  ) {
+    final theme = Theme.of(context);
+    final ink = theme.textTheme.bodyLarge!.color!;
+    final sub = theme.textTheme.bodySmall!.color!;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: sub),
+              const SizedBox(width: 5),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: ink,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Bottom-sheet picker for profile preferences (Language/Location).
+  Future<void> _pickOne(
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required List<String> options,
+    required String current,
+    required ValueChanged<String> onSelected,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        final ink = theme.textTheme.bodyLarge!.color!;
+        final sub = theme.textTheme.bodySmall!.color!;
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.7,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 20, color: sub),
+                      const SizedBox(width: 10),
+                      Text(title, style: theme.textTheme.titleMedium),
+                    ],
+                  ),
+                ),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final option in options)
+                        ListTile(
+                          title: Text(option, style: TextStyle(color: ink)),
+                          trailing: option == current
+                              ? Icon(Icons.check_rounded, color: ink)
+                              : null,
+                          onTap: () {
+                            onSelected(option);
+                            Navigator.of(sheetContext).pop();
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Reels-style profile grid cell: cover art with the headline and
+  /// view count overlaid. Likes/comments live inside the detail page.
+  Widget _postGridCell(BuildContext context, AppState state, NewsCard post) {
+    final cover = (post.imageUrl ?? '').isNotEmpty
+        ? Image.network(
+            post.imageUrl!,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) => _coverFallback(post),
+          )
+        : _coverFallback(post);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => NewsDetailPage(state: state, card: post),
+          ),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            cover,
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Color(0x99000000)],
+                  stops: [0.55, 1],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: 8,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    post.headline,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
+                      shadows: [
+                        Shadow(color: Color(0x80000000), blurRadius: 4),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.visibility_rounded,
+                        size: 13,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        formatCount(state.viewsFor(post)),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          shadows: [
+                            Shadow(color: Color(0x80000000), blurRadius: 4),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _coverFallback(NewsCard post) {
+    return Container(
+      color: categoryColor(post.category),
+      child: Center(
+        child: Icon(
+          categoryIcon(post.category),
+          color: Colors.white.withValues(alpha: 0.85),
+          size: 34,
+        ),
+      ),
     );
   }
 
@@ -556,6 +800,9 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
+  // Parked together with the badges Wrap in ProfilePage build — see the
+  // TODO(badges) comment there. Remove this ignore when restoring.
+  // ignore: unused_element
   Widget _badge(String label, bool unlocked) {
     return Chip(
       avatar: Icon(
