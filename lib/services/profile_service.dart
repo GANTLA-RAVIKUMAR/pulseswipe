@@ -155,7 +155,9 @@ class ProfileService {
       final rows = await client
           .from('profiles')
           .select('id')
-          .eq('handle_normalized', normalizedLower)
+          // handle_normalized = lower(handle) and handles are stored
+          // WITH the leading '@' (e.g. '@ravi').
+          .eq('handle_normalized', '@$normalizedLower')
           .limit(1);
       return rows.isNotEmpty;
     } catch (_) {
