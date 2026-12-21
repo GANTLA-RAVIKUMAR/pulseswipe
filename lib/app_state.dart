@@ -12,6 +12,8 @@ import 'demo_data.dart';
 import 'demo_data_generated.dart';
 import 'models.dart';
 import 'recommendation.dart';
+import 'services/profile_service.dart';
+import 'services/username_rules.dart';
 
 class AppState extends ChangeNotifier {
   AppState({List<NewsCard>? initialCards}) {
@@ -42,6 +44,92 @@ class AppState extends ChangeNotifier {
 
   String? _goalPrompt;
   List<GoalInterest> _goalInterests = const [];
+
+  // Signed-in Google identity: the real username lives in
+  // public.profiles. Guests keep the legacy '@you' handle so every
+  // demo flow (posts, follows, comments) works exactly as before.
+  String _currentHandle = guestHandle;
+  String _currentName = 'You';
+  DateTime? _handleChangedAt;
+
+  // ...
+
+  // (fields above)
+
+  String get currentHandle => _currentHandle;
+  String get currentName => _currentName;
+  bool get hasRealHandle => _currentHandle != guestHandle;
+  DateTime? get handleChangedAt => _handleChangedAt;
+
+  /// 24h cooldown remaining after the last username change.
+  Duration? get handleCooldownRemaining {
+    final changed = _handleChangedAt;
+    if (changed == null) return null;
+    final remaining = changed
+        .add(const Duration(hours: 24))
+        .difference(DateTime.now().toUtc());
+    return remaining.isNegative ? null : remaining;
+  }
+
+  bool get canChangeUsername => handleCooldownRemaining == null;
+
+  /// Debug/test hook: simulate a loaded profile without Supabase.
+  void setCurrentProfileForTest({
+    required String handle,
+    String name = 'You',
+    DateTime? changedAt,
+  }) {
+    _currentHandle = handle;
+    _currentName = name;
+    _handleChangedAt = changedAt;
+    notifyListeners();
+  }
+
+  /// Applies a loaded/created own-profile (from ProfileService).
+  /// Also retags already-loaded own cards to the real handle.
+  void applyOwnProfile(OwnProfile profile) {
+    final previous = _currentHandle;
+    _currentHandle = profile.handle;
+    _currentName = profile.name;
+    _handleChangedAt = profile.handleChangedAt;
+    if (previous != profile.handle) {
+      _cards = [
+        for (final card in _cards)
+          if (card.authorHandle == previous)
+            card.copyWith(
+              authorHandle: profile.handle,
+              authorName: profile.name,
+            )
+          else
+            card,
+      ];
+    }
+    notifyListeners();
+  }
+
+  /// Clears the signed-in identity back to the guest handle.
+  void clearOwnProfile() {
+    _currentHandle = guestHandle;
+    _currentName = 'You';
+    _handleChangedAt = null;
+    notifyListeners();
+  }
+
+  /// Retags every own card/comment with a new username (after a
+  /// successful server-side change) so the whole app stays consistent.
+  void retagOwnCards(String newHandle, String name) {
+    final previous = _currentHandle;
+    _cards = [
+      for (final card in _cards)
+        if (card.authorHandle == previous)
+          card.copyWith(authorHandle: newHandle, authorName: name)
+        else
+          card,
+    ];
+    _currentHandle = newHandle;
+    _currentName = name;
+    notifyListeners();
+  }
 
   String? get goalPrompt => _goalPrompt;
   List<GoalInterest> get goalInterests => List.unmodifiable(_goalInterests);
@@ -201,7 +289,7 @@ class AppState extends ChangeNotifier {
     commentsFor(card).add(
       CardComment(
         id: 'user-comment-${DateTime.now().microsecondsSinceEpoch}',
-        authorHandle: '@you',
+        authorHandle: _currentHandle,
         text: trimmed,
         timeLabel: 'now',
       ),

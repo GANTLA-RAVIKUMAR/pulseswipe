@@ -20,6 +20,16 @@ class PulseAuth {
   static bool get isAvailable => _client != null;
   static bool get isSignedIn => _client?.auth.currentUser != null;
   static String? get email => _client?.auth.currentUser?.email;
+  static String? get userId => _client?.auth.currentUser?.id;
+
+  /// Google display name when available (used for the profile name).
+  static String? get displayName {
+    final meta = _client?.auth.currentUser?.userMetadata;
+    if (meta == null) return null;
+    final value = meta['full_name'] ?? meta['name'];
+    final text = value?.toString().trim();
+    return (text == null || text.isEmpty) ? null : text;
+  }
 
   static Stream<AuthState> get authStateChanges =>
       _client?.auth.onAuthStateChange ?? const Stream<AuthState>.empty();

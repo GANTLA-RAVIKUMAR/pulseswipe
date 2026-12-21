@@ -116,6 +116,20 @@ const Map<String, String> _en = {
       'Login with Google to post news and follow your favourite categories.',
   'login_note': 'Google sign-in is the only login. You can share any post to anyone without an account — no restrictions.',
   'post_news_title': 'Post news',
+  'edit_username': 'Edit username',
+  'username_label': 'Username',
+  'username_rules_hint':
+      '3–20 chars · letters, numbers, . _ & · starts with a letter',
+  'username_taken': 'This username is already taken',
+  'username_vulgar':
+      'This username contains a vulgar word. Please choose another.',
+  'username_invalid': 'Invalid username',
+  'username_cooldown':
+      'Only one username update per day. You can change it again in {time}.',
+  'username_updated': 'Username updated to {handle}',
+  'sign_in_to_edit': 'Sign in with Google to choose a username.',
+  'username_save': 'Save',
+  'username_cancel': 'Cancel',
 };
 
 const Map<String, Map<String, String>> _localized = {
@@ -784,6 +798,24 @@ class AppStrings {
   String get loginSubtitle => t('login_subtitle');
   String get loginNote => t('login_note');
   String get postNewsTitle => t('post_news_title');
+  String get editUsername => t('edit_username');
+  String get usernameLabel => t('username_label');
+  String get usernameRulesHint => t('username_rules_hint');
+  String get usernameTaken => t('username_taken');
+  String get usernameVulgar => t('username_vulgar');
+  String get usernameInvalid => t('username_invalid');
+  String usernameCooldown(Duration remaining) {
+    final text = remaining.inHours >= 1
+        ? '${remaining.inHours}h'
+        : '${remaining.inMinutes}m';
+    return t('username_cooldown').replaceAll('{time}', text);
+  }
+
+  String usernameUpdated(String handle) =>
+      t('username_updated').replaceAll('{handle}', handle);
+  String get signInToEditUsername => t('sign_in_to_edit');
+  String get usernameSave => t('username_save');
+  String get usernameCancel => t('username_cancel');
 
   String categoryLabel(NewsCategory category) => t('cat_${category.name}');
 }

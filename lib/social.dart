@@ -88,14 +88,14 @@ List<UserProfileData> followersOf(String handle, List<NewsCard> cards) {
   ].take(24).toList();
 }
 
-/// People [handle] follows: for '@you' this is your real Follow taps;
-/// for dummy users, a deterministic subset of the other dummy users.
+/// People [handle] follows: for the signed-in user's own handle this
+/// is the real Follow taps; for dummy users, a deterministic subset.
 List<UserProfileData> followingOf(
   String handle,
   AppState state,
   List<NewsCard> cards,
 ) {
-  if (handle == '@you') {
+  if (handle == state.currentHandle) {
     return [
       for (final followed in state.followedHandles)
         profileForHandle(followed, cards),

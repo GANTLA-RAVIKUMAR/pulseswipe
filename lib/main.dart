@@ -7,7 +7,10 @@
 // All data is demo/seed data for now; services/news_repository.dart is
 // where Firebase/Gemini data plugs in later.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent;
 
 import 'app_state.dart';
 import 'chat_pages.dart';
@@ -18,6 +21,9 @@ import 'services/news_repository.dart';
 import 'services/install_service.dart';
 import 'services/supabase_client.dart';
 import 'login_page.dart';
+import 'services/auth_service.dart';
+import 'services/profile_service.dart';
+import 'services/username_rules.dart';
 import 'social.dart';
 import 'localization.dart';
 import 'theme.dart';
@@ -84,6 +90,26 @@ class _ShellPage extends StatefulWidget {
 class _ShellPageState extends State<_ShellPage> {
   late final AppState _state = AppState(initialCards: widget.initialCards);
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadOwnProfile());
+    PulseAuth.authStateChanges.listen((event) {
+      if (event.event == AuthChangeEvent.signedIn ||
+          event.event == AuthChangeEvent.initialSession) {
+        _loadOwnProfile();
+      } else if (event.event == AuthChangeEvent.signedOut) {
+        ProfileService.forget();
+        _state.clearOwnProfile();
+      }
+    });
+  }
+
+  Future<void> _loadOwnProfile() async {
+    final profile = await ProfileService.ensureProfile();
+    if (profile != null) _state.applyOwnProfile(profile);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -259,7 +285,7 @@ class ProfilePage extends StatelessWidget {
       animation: state,
       builder: (context, _) {
         final myPosts = state.cards
-            .where((c) => c.authorHandle == '@you')
+            .where((c) => c.authorHandle == state.currentHandle)
             .toList();
         final myViews = myPosts.fold<int>(
           0,
@@ -282,12 +308,12 @@ class ProfilePage extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const CircleAvatar(
+                  CircleAvatar(
                     radius: 32,
                     backgroundColor: PulseColors.primary,
                     child: Text(
-                      'Y',
-                      style: TextStyle(
+                      avatarInitial(state.currentHandle),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
@@ -300,15 +326,45 @@ class ProfilePage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'You',
-                          style: TextStyle(
+                          state.currentName,
+                          style: const TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        Text(
-                          '@you',
-                          style: TextStyle(color: PulseColors.mutedForeground),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                state.currentHandle,
+                                style: const TextStyle(
+                                  color: PulseColors.mutedForeground,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (PulseAuth.isSignedIn &&
+                                state.hasRealHandle) ...[
+                              const SizedBox(width: 4),
+                              Tooltip(
+                                message: strings.editUsername,
+                                child: InkWell(
+                                  onTap: () =>
+                                      _showEditUsernameDialog(context, strings),
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(4),
+                                    child: Icon(
+                                      Icons.edit_rounded,
+                                      size: 14,
+                                      color: PulseColors.mutedForeground,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                         Text(
                           strings.citizenReporter,
@@ -407,12 +463,12 @@ class ProfilePage extends StatelessWidget {
                       onTap: () => _openSocial(
                         context,
                         'Followers',
-                        followersOf('@you', state.cards),
+                        followersOf(state.currentHandle, state.cards),
                         'No followers found',
                       ),
                       child: _stat(
                         strings.followers,
-                        followersOf('@you', state.cards).length,
+                        followersOf(state.currentHandle, state.cards).length,
                       ),
                     ),
                   ),
@@ -421,12 +477,16 @@ class ProfilePage extends StatelessWidget {
                       onTap: () => _openSocial(
                         context,
                         'Following',
-                        followingOf('@you', state, state.cards),
+                        followingOf(state.currentHandle, state, state.cards),
                         'No one is following',
                       ),
                       child: _stat(
                         strings.categoryLabel(NewsCategory.following),
-                        followingOf('@you', state, state.cards).length,
+                        followingOf(
+                          state.currentHandle,
+                          state,
+                          state.cards,
+                        ).length,
                       ),
                     ),
                   ),
@@ -566,7 +626,7 @@ class ProfilePage extends StatelessWidget {
               //     _badge('50 views', state.viewedCount >= 50),
               //     _badge(
               //       'Social',
-              //       followingOf('@you', state, state.cards).isNotEmpty,
+              //       followingOf(state.currentHandle, state, state.cards).isNotEmpty,
               //     ),
               //   ],
               // ),
@@ -575,6 +635,137 @@ class ProfilePage extends StatelessWidget {
         );
       },
     );
+  }
+
+  /// Username editor (signed-in users only). Client rules give instant
+  /// feedback; ProfileService re-checks and the DB trigger is final.
+  /// Rule failures keep the dialog open with the reason inline.
+  Future<void> _showEditUsernameDialog(
+    BuildContext context,
+    AppStrings strings,
+  ) async {
+    final remaining = state.handleCooldownRemaining;
+    if (remaining != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.usernameCooldown(remaining))),
+      );
+      return;
+    }
+
+    final controller = TextEditingController(
+      text: state.currentHandle.replaceFirst('@', ''),
+    );
+    String? errorText;
+    var checking = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final raw = controller.text;
+            final normalized = normalizeHandle(raw);
+            final cooldown = state.handleCooldownRemaining;
+
+            Future<void> save() async {
+              if (checking) return;
+              final current = normalizeHandle(
+                state.currentHandle.replaceFirst('@', ''),
+              );
+              if (normalized == current) {
+                Navigator.of(dialogContext).pop();
+                return;
+              }
+              if (cooldown != null) {
+                setDialogState(
+                  () => errorText = strings.usernameCooldown(cooldown),
+                );
+                return;
+              }
+              final taken = await ProfileService.isHandleTaken(normalized);
+              final problem = validateUsername(raw, isTaken: (_) => taken);
+              if (!dialogContext.mounted) return;
+              if (problem != null) {
+                setDialogState(() => errorText = problem);
+                return;
+              }
+              setDialogState(() {
+                checking = true;
+                errorText = null;
+              });
+              final result = await ProfileService.changeUsername(raw);
+              if (!dialogContext.mounted) return;
+              setDialogState(() => checking = false);
+              if (!result.ok) {
+                setDialogState(() => errorText = result.error);
+                return;
+              }
+              final profile = result.profile!;
+              state.applyOwnProfile(profile);
+              Navigator.of(dialogContext).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(strings.usernameUpdated(profile.handle)),
+                ),
+              );
+            }
+
+            return AlertDialog(
+              title: Text(strings.editUsername),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    maxLength: 20,
+                    decoration: InputDecoration(
+                      labelText: strings.usernameLabel,
+                      prefixText: '@',
+                      hintText: strings.usernameRulesHint,
+                      errorText: errorText,
+                      helperText: strings.usernameRulesHint,
+                      counterText: '',
+                    ),
+                    onChanged: (_) => setDialogState(() => errorText = null),
+                  ),
+                  if (cooldown != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      strings.usernameCooldown(cooldown),
+                      style: const TextStyle(
+                        color: PulseColors.mutedForeground,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: checking
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: Text(strings.usernameCancel),
+                ),
+                FilledButton(
+                  onPressed: checking ? null : save,
+                  child: checking
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(strings.usernameSave),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    controller.dispose();
   }
 
   /// Small icon + selected-value row shown beside the profile header

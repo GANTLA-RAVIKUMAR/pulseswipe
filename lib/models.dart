@@ -105,6 +105,8 @@ class NewsCard {
     int? viewCount,
     int? commentCount,
     int? shareCount,
+    String? authorHandle,
+    String? authorName,
   }) {
     return NewsCard(
       id: id,
@@ -112,8 +114,8 @@ class NewsCard {
       headline: headline,
       summary: summary,
       sourceTag: sourceTag,
-      authorHandle: authorHandle,
-      authorName: authorName,
+      authorHandle: authorHandle ?? this.authorHandle,
+      authorName: authorName ?? this.authorName,
       timeLabel: timeLabel,
       vScore: vScore,
       tags: tags,
