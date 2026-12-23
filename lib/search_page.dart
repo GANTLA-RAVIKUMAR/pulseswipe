@@ -158,7 +158,7 @@ class _SearchPageState extends State<SearchPage> {
                         ),
                         subtitle: Text(
                           '${card.authorHandle} • ${strings.categoryLabel(card.category)} • '
-                          '${card.timeLabel} • ${state.viewsFor(card)} ${strings.views}',
+                          '${card.displayTime} • ${state.viewsFor(card)} ${strings.views}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

@@ -12,6 +12,7 @@ import 'dart:typed_data';
 import 'package:image_picker/image_picker.dart';
 
 import 'app_state.dart';
+import 'services/news_repository.dart';
 import 'services/supabase_client.dart';
 import 'feed_page.dart' show categoryColor, categoryIcon;
 import 'localization.dart';
@@ -167,8 +168,9 @@ class _PostNewsPageState extends State<PostNewsPage> {
       }
     }
 
-    final card = NewsCard(
-      id: 'user-${DateTime.now().microsecondsSinceEpoch}',
+    final now = DateTime.now().toUtc();
+    final draft = NewsCard(
+      id: 'user-${now.microsecondsSinceEpoch}',
       category: _category,
       headline: headline,
       summary: summary,
@@ -176,6 +178,7 @@ class _PostNewsPageState extends State<PostNewsPage> {
       authorHandle: widget.state.currentHandle,
       authorName: widget.state.currentName,
       timeLabel: 'now',
+      createdAt: now,
       vScore: 72,
       tags: tags,
       location: _locationController.text.trim().isEmpty
@@ -186,13 +189,31 @@ class _PostNewsPageState extends State<PostNewsPage> {
       localImageBytes: _photoBytes,
     );
 
+    var savedRemote = false;
+    var card = draft;
+    final client = PulseSupabase.client;
+    if (client != null) {
+      try {
+        final persisted = await SupabaseNewsRepository(
+          client,
+        ).insertCitizenCard(draft);
+        card = persisted.copyWith(createdAt: persisted.createdAt ?? now);
+        savedRemote = true;
+      } catch (e) {
+        debugPrint('Citizen post insert failed, keeping locally: $e');
+      }
+    }
+
     widget.state.addUserCard(card);
     _headlineController.clear();
     _summaryController.clear();
     _tagsController.clear();
     _photoBytes = null;
+    if (!mounted) return;
     setState(
-      () => _result = 'Published! Your card is in the feed with a “User Submitted” badge (demo AI check passed).',
+      () => _result = savedRemote
+          ? 'Published live! Your card is saved to the feed with a “User Submitted” badge.'
+          : 'Published locally (offline/demo mode) with a “User Submitted” badge.',
     );
     widget.onPublished();
   }

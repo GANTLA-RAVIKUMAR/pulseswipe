@@ -145,6 +145,89 @@ void main() {
     });
   });
 
+  group('real timestamps and notifications', () {
+    test('formatRelativeTime formats live durations accurately', () {
+      final now = DateTime.utc(2026, 12, 23, 15, 0);
+      expect(
+        formatRelativeTime(now.subtract(const Duration(seconds: 20)), now: now),
+        'Just now',
+      );
+      expect(
+        formatRelativeTime(now.subtract(const Duration(minutes: 5)), now: now),
+        '5m ago',
+      );
+      expect(
+        formatRelativeTime(now.subtract(const Duration(hours: 3)), now: now),
+        '3h ago',
+      );
+      expect(
+        formatRelativeTime(now.subtract(const Duration(days: 2)), now: now),
+        '2d ago',
+      );
+      final older = DateTime.utc(2026, 12, 10, 12, 0);
+      expect(formatRelativeTime(older, now: now), contains('Dec'));
+    });
+
+    test('NewsCard.displayTime prefers real createdAt over static label', () {
+      final now = DateTime.now().toUtc();
+      final card = NewsCard(
+        id: 't-1',
+        category: NewsCategory.tech,
+        headline: 'Real timestamp test headline',
+        summary: 'Summary text for testing live relative display time.',
+        sourceTag: 'AI Digest',
+        authorHandle: '@ai',
+        authorName: 'AI',
+        timeLabel: 'now',
+        createdAt: now.subtract(const Duration(minutes: 7)),
+        vScore: 80,
+        tags: const ['tech'],
+      );
+      expect(card.displayTime, '7m ago');
+    });
+
+    test('unread count starts at 0 and tracks real incoming messages', () {
+      final s = AppState();
+      final priya = seedContacts.firstWhere((c) => c.id == 'u-priya');
+      expect(s.totalUnread, 0);
+      expect(s.unreadFor(priya), 0);
+
+      // Incoming message with a real timestamp increments unread count.
+      s.ingestRemoteDm(
+        priya.id,
+        DmMessage(
+          id: 'dm-real-1',
+          fromMe: false,
+          text: 'Did you see today’s match?',
+          createdAt: DateTime.now().toUtc(),
+        ),
+      );
+      expect(s.unreadFor(priya), 1);
+      expect(s.totalUnread, 1);
+
+      // Muting silences the navigation badge without clearing thread unread.
+      s.toggleMute(priya.id);
+      expect(s.unreadFor(priya), 1);
+      expect(s.totalUnread, 0);
+      s.toggleMute(priya.id);
+      expect(s.totalUnread, 1);
+
+      // Opening the thread clears unread count.
+      s.markContactRead(priya.id);
+      expect(s.unreadFor(priya), 0);
+      expect(s.totalUnread, 0);
+    });
+
+    test('new-news badge tracks arrivals and clears on open', () {
+      final s = AppState();
+      expect(s.newNewsCount, 0);
+      s.noteNewNewsArrived(3);
+      expect(s.newNewsCount, 3);
+      s.clearNewNewsBadge();
+      expect(s.newNewsCount, 0);
+    });
+  });
+
   group('goal mode (What do you want to become?)', () {
     test('Cricketer prompt derives cricket interests', () {
       final interests = parseGoalInterests('I want to become a Cricketer');

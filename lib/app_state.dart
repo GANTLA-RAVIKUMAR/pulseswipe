@@ -6,13 +6,18 @@
 // repository layer (services/news_repository.dart) is where Firebase /
 // Gemini data will plug in later without changing the UI.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'demo_data.dart';
 import 'demo_data_generated.dart';
 import 'models.dart';
 import 'recommendation.dart';
+import 'services/news_repository.dart';
 import 'services/profile_service.dart';
+import 'services/supabase_client.dart';
 import 'services/username_rules.dart';
 
 class AppState extends ChangeNotifier {
@@ -22,6 +27,8 @@ class AppState extends ChangeNotifier {
         : [...seedCards, ...seedUploadCards];
     _threads = seedDmThreads();
   }
+
+  static const String _readPrefsPrefix = 'pulseswipe_dm_read_';
 
   late List<NewsCard> _cards;
   late Map<String, List<DmMessage>> _threads;
@@ -35,12 +42,13 @@ class AppState extends ChangeNotifier {
   final Set<String> _dislikedIds = {};
   final Set<String> _commentedIds = {};
   final Set<String> _seenIds = {};
-  final Set<String> _readContactIds = {};
+  final Map<String, DateTime> _lastReadAtByContact = {};
   final Set<String> _mutedContactIds = {};
   final Set<String> _followedHandles = {};
   final Map<String, int> _viewCounts = {};
   final List<String> _viewHistory = [];
   int _sharesSent = 0;
+  int _newNewsCount = 0;
 
   String? _goalPrompt;
   List<GoalInterest> _goalInterests = const [];
@@ -52,14 +60,60 @@ class AppState extends ChangeNotifier {
   String _currentName = 'You';
   DateTime? _handleChangedAt;
 
-  // ...
-
-  // (fields above)
-
   String get currentHandle => _currentHandle;
   String get currentName => _currentName;
   bool get hasRealHandle => _currentHandle != guestHandle;
   DateTime? get handleChangedAt => _handleChangedAt;
+
+  /// Number of newly arrived stories (from Supabase realtime / refresh)
+  /// since the user last viewed the News tab.
+  int get newNewsCount => _newNewsCount;
+
+  void noteNewNewsArrived(int count) {
+    if (count <= 0) return;
+    _newNewsCount += count;
+    notifyListeners();
+  }
+
+  void clearNewNewsBadge() {
+    if (_newNewsCount == 0) return;
+    _newNewsCount = 0;
+    notifyListeners();
+  }
+
+  /// Triggers a rebuild so live relative timestamps ("5m ago") advance
+  /// without requiring a manual page reload.
+  void tickClock() => notifyListeners();
+
+  /// Loads per-contact last-read timestamps from device storage so read
+  /// status survives app restarts. Safe no-op when storage is unavailable.
+  Future<void> loadReadState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var changed = false;
+      for (final key in prefs.getKeys()) {
+        if (!key.startsWith(_readPrefsPrefix)) continue;
+        final contactId = key.substring(_readPrefsPrefix.length);
+        final raw = prefs.getString(key);
+        final parsed = raw != null ? DateTime.tryParse(raw)?.toUtc() : null;
+        if (parsed != null) {
+          _lastReadAtByContact[contactId] = parsed;
+          changed = true;
+        }
+      }
+      if (changed) notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _persistReadTime(String contactId, DateTime readAt) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        '$_readPrefsPrefix$contactId',
+        readAt.toUtc().toIso8601String(),
+      );
+    } catch (_) {}
+  }
 
   /// 24h cooldown remaining after the last username change.
   Duration? get handleCooldownRemaining {
@@ -143,7 +197,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Profile preferences shown beside the user's name (session state).
+  // Profile preferences shown on the profile header (session state).
   String _language = 'English';
   String _location = 'All India';
 
@@ -286,12 +340,14 @@ class AppState extends ChangeNotifier {
   void addComment(NewsCard card, String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
+    final now = DateTime.now().toUtc();
     commentsFor(card).add(
       CardComment(
-        id: 'user-comment-${DateTime.now().microsecondsSinceEpoch}',
+        id: 'user-comment-${now.microsecondsSinceEpoch}',
         authorHandle: _currentHandle,
         text: trimmed,
         timeLabel: 'now',
+        createdAt: now,
       ),
     );
     _replaceCard(card.copyWith(commentCount: card.commentCount + 1));
@@ -309,14 +365,16 @@ class AppState extends ChangeNotifier {
     profile.apply(card, FeedWeights.share);
     _sharesSent++;
     _replaceCard(card.copyWith(shareCount: card.shareCount + 1));
-    threadFor(contact.id).add(
-      DmMessage(
-        id: 'dm-${DateTime.now().microsecondsSinceEpoch}',
-        fromMe: true,
-        newsId: card.id,
-        text: (note == null || note.trim().isEmpty) ? null : note.trim(),
-      ),
+    final now = DateTime.now().toUtc();
+    final message = DmMessage(
+      id: 'dm-${now.microsecondsSinceEpoch}',
+      fromMe: true,
+      newsId: card.id,
+      text: (note == null || note.trim().isEmpty) ? null : note.trim(),
+      createdAt: now,
     );
+    threadFor(contact.id).add(message);
+    _persistDmToRemote(contact.id, message);
     notifyListeners();
   }
 
@@ -327,19 +385,64 @@ class AppState extends ChangeNotifier {
   void sendDmText(String contactId, String text, {String? replyToNewsId}) {
     final trimmed = text.trim();
     if (trimmed.isEmpty && replyToNewsId == null) return;
-    threadFor(contactId).add(
-      DmMessage(
-        id: 'dm-${DateTime.now().microsecondsSinceEpoch}',
-        fromMe: true,
-        text: trimmed.isEmpty ? null : trimmed,
-        newsId: replyToNewsId,
-      ),
+    final now = DateTime.now().toUtc();
+    final message = DmMessage(
+      id: 'dm-${now.microsecondsSinceEpoch}',
+      fromMe: true,
+      text: trimmed.isEmpty ? null : trimmed,
+      newsId: replyToNewsId,
+      createdAt: now,
     );
+    threadFor(contactId).add(message);
+    _persistDmToRemote(contactId, message);
+    notifyListeners();
+  }
+
+  void _persistDmToRemote(String contactId, DmMessage message) {
+    final client = PulseSupabase.client;
+    if (client == null) return;
+    unawaited(
+      SupabaseNewsRepository(client)
+          .insertDmMessage(contactId, message)
+          .catchError((Object _) {}),
+    );
+  }
+
+  /// Replaces/merges DM history loaded from Supabase (`public.dm_messages`).
+  /// Messages are deduped by [DmMessage.id].
+  void loadRemoteDms(Map<String, List<DmMessage>> remote) {
+    var changed = false;
+    for (final entry in remote.entries) {
+      final list = threadFor(entry.key);
+      final existingIds = list.map((m) => m.id).toSet();
+      for (final msg in entry.value) {
+        if (existingIds.add(msg.id)) {
+          list.add(msg);
+          changed = true;
+        }
+      }
+      list.sort((a, b) {
+        final at = a.createdAt?.millisecondsSinceEpoch ?? 0;
+        final bt = b.createdAt?.millisecondsSinceEpoch ?? 0;
+        return at.compareTo(bt);
+      });
+    }
+    if (changed) notifyListeners();
+  }
+
+  /// Appends a single realtime DM message arriving from Supabase.
+  void ingestRemoteDm(String contactId, DmMessage message) {
+    final list = threadFor(contactId);
+    if (list.any((m) => m.id == message.id)) return;
+    list.add(message);
     notifyListeners();
   }
 
   void markContactRead(String contactId) {
-    if (_readContactIds.add(contactId)) notifyListeners();
+    final now = DateTime.now().toUtc();
+    _lastReadAtByContact[contactId] = now;
+    unawaited(_persistReadTime(contactId, now));
+    notifyListeners();
   }
 
   // -- Chat notifications + following ----------------------------------------
@@ -364,10 +467,31 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  int unreadFor(DemoContact contact) =>
-      _readContactIds.contains(contact.id) ? 0 : contact.unread;
+  /// Real unread count for [contact]: counts incoming messages
+  /// (`fromMe == false`) with a real timestamp newer than the user's
+  /// last-read time for that conversation.
+  int unreadFor(DemoContact contact) {
+    final thread = _threads[contact.id];
+    final lastRead = _lastReadAtByContact[contact.id];
+    if (thread == null || thread.isEmpty) return 0;
+    var count = 0;
+    for (final msg in thread) {
+      if (msg.fromMe) continue;
+      final created = msg.createdAt?.toUtc();
+      if (created == null) continue;
+      if (lastRead == null || created.isAfter(lastRead)) {
+        count++;
+      }
+    }
+    return count;
+  }
 
-  int get totalUnread => seedContacts.fold(0, (sum, c) => sum + unreadFor(c));
+  /// Total unread count shown on the Chats navigation badge.
+  /// Excludes muted conversations so muting genuinely silences notifications.
+  int get totalUnread => seedContacts.fold(
+    0,
+    (sum, c) => sum + (isMuted(c.id) ? 0 : unreadFor(c)),
+  );
 
   String lastPreviewFor(DemoContact contact) {
     final thread = _threads[contact.id];
@@ -376,6 +500,15 @@ class AppState extends ChangeNotifier {
     if (last.text != null && last.text!.isNotEmpty) return last.text!;
     if (last.newsId != null) return 'Shared a news card';
     return contact.lastPreview;
+  }
+
+  /// Live relative timestamp of the newest real message in [contact]'s thread.
+  String? lastTimeFor(DemoContact contact) {
+    final thread = _threads[contact.id];
+    if (thread == null || thread.isEmpty) return null;
+    final created = thread.last.createdAt;
+    if (created == null) return null;
+    return formatRelativeTime(created);
   }
 
   // -- User-generated news -----------------------------------------------------

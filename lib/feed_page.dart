@@ -595,7 +595,7 @@ class NewsCardView extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            current.timeLabel,
+                            current.displayTime,
                             style: TextStyle(
                               color: Theme.of(context)
                                   .textTheme
@@ -680,11 +680,13 @@ class _FeedPageState extends State<FeedPage> {
   int _heartBurstKey = 0;
   int _heartBurstIndex = -1;
   RealtimeChannel? _realtimeChannel;
+  Timer? _pollTimer;
 
   AppState get state => widget.state;
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
     final client = PulseSupabase.client;
     final channel = _realtimeChannel;
     if (client != null && channel != null) {
@@ -700,10 +702,16 @@ class _FeedPageState extends State<FeedPage> {
     super.initState();
     _refresh();
     _subscribeRealtime();
+    if (PulseSupabase.client != null) {
+      _pollTimer = Timer.periodic(
+        const Duration(minutes: 5),
+        (_) => unawaited(_onRemoteChange(silent: true)),
+      );
+    }
   }
 
-  /// Refresh tap: fetch real new cards from Supabase. If there is
-  /// nothing new, re-rank in place (dummy refresh) with a simple toast.
+  /// Refresh tap: fetch real new cards and live counts from Supabase.
+  /// If nothing new arrived, still re-rank in place with honest feedback.
   Future<void> _attemptRefresh() async {
     final messenger = ScaffoldMessenger.of(context);
     var hasFresh = false;
@@ -713,7 +721,7 @@ class _FeedPageState extends State<FeedPage> {
         final fetched = await SupabaseNewsRepository(client).fetchCards();
         final existingIds = state.cards.map((c) => c.id).toSet();
         hasFresh = fetched.any((c) => !existingIds.contains(c.id));
-        if (hasFresh) state.setCards(fetched);
+        if (fetched.isNotEmpty) state.setCards(fetched);
       } catch (_) {
         hasFresh = false;
       }
@@ -723,7 +731,7 @@ class _FeedPageState extends State<FeedPage> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          hasFresh ? 'Latest news updated' : 'No latest news to update',
+          hasFresh ? 'Latest news updated' : 'Feed is up to date',
         ),
       ),
     );
@@ -736,10 +744,12 @@ class _FeedPageState extends State<FeedPage> {
       _realtimeChannel = client
           .channel('news_cards_feed')
           .onPostgresChanges(
-            event: PostgresChangeEvent.insert,
+            event: PostgresChangeEvent.all,
             schema: 'public',
             table: 'news_cards',
-            callback: (_) => unawaited(_onRemoteInsert()),
+            callback: (payload) => unawaited(
+              _onRemoteChange(silent: payload.eventType != PostgresChangeEvent.insert),
+            ),
           )
           .subscribe();
     } catch (_) {
@@ -747,18 +757,30 @@ class _FeedPageState extends State<FeedPage> {
     }
   }
 
-  Future<void> _onRemoteInsert() async {
+  Future<void> _onRemoteChange({bool silent = false}) async {
     final client = PulseSupabase.client;
     if (client == null || !mounted) return;
     try {
       final fetched = await SupabaseNewsRepository(client).fetchCards();
+      if (fetched.isEmpty) return;
       final existingIds = state.cards.map((c) => c.id).toSet();
-      if (!fetched.any((c) => !existingIds.contains(c.id))) return;
+      final newCount = fetched.where((c) => !existingIds.contains(c.id)).length;
       state.setCards(fetched);
       _refresh();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('New news just arrived')));
+      if (newCount > 0) {
+        state.noteNewNewsArrived(newCount);
+        if (!silent && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                newCount == 1
+                    ? '1 new story just arrived'
+                    : '$newCount new stories just arrived',
+              ),
+            ),
+          );
+        }
+      }
     } catch (_) {}
   }
 
@@ -1608,7 +1630,7 @@ class SourcePage extends StatelessWidget {
                       Text(formatCount(card.shareCount)),
                       const Spacer(),
                       Text(
-                        card.timeLabel,
+                        card.displayTime,
                         style: const TextStyle(
                           color: PulseColors.mutedForeground,
                         ),
@@ -1926,7 +1948,7 @@ void showCommentsSheet(BuildContext context, AppState state, NewsCard card) {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        '${comment.authorHandle} • ${comment.timeLabel}',
+                                        '${comment.authorHandle} • ${comment.displayTime}',
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w600,
                                           fontSize: 13,

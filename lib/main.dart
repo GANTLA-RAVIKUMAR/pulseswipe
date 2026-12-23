@@ -10,7 +10,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthChangeEvent, PostgresChangeEvent, RealtimeChannel;
 
 import 'app_state.dart';
 import 'chat_pages.dart';
@@ -90,15 +91,26 @@ class _ShellPage extends StatefulWidget {
 class _ShellPageState extends State<_ShellPage> {
   late final AppState _state = AppState(initialCards: widget.initialCards);
   int _index = 0;
+  Timer? _clockTimer;
+  RealtimeChannel? _dmChannel;
+  StreamSubscription<dynamic>? _authSub;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadOwnProfile());
-    PulseAuth.authStateChanges.listen((event) {
+    _clockTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _state.tickClock(),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_loadOwnProfile());
+      unawaited(_state.loadReadState());
+      unawaited(_loadAndSubscribeDms());
+    });
+    _authSub = PulseAuth.authStateChanges.listen((event) {
       if (event.event == AuthChangeEvent.signedIn ||
           event.event == AuthChangeEvent.initialSession) {
-        _loadOwnProfile();
+        unawaited(_loadOwnProfile());
       } else if (event.event == AuthChangeEvent.signedOut) {
         ProfileService.forget();
         _state.clearOwnProfile();
@@ -106,9 +118,51 @@ class _ShellPageState extends State<_ShellPage> {
     });
   }
 
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    unawaited(_authSub?.cancel());
+    final client = PulseSupabase.client;
+    final channel = _dmChannel;
+    if (client != null && channel != null) {
+      unawaited(client.removeChannel(channel));
+    }
+    super.dispose();
+  }
+
   Future<void> _loadOwnProfile() async {
     final profile = await ProfileService.ensureProfile();
     if (profile != null) _state.applyOwnProfile(profile);
+  }
+
+  Future<void> _loadAndSubscribeDms() async {
+    final client = PulseSupabase.client;
+    if (client == null) return;
+    try {
+      final remote = await SupabaseNewsRepository(client).fetchDmMessages();
+      _state.loadRemoteDms(remote);
+    } catch (_) {}
+    try {
+      _dmChannel = client
+          .channel('dm_messages_live')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'dm_messages',
+            callback: (payload) {
+              final row = payload.newRecord;
+              final contactId = row['contact_id'] as String?;
+              if (contactId == null || contactId.isEmpty) return;
+              _state.ingestRemoteDm(
+                contactId,
+                SupabaseNewsRepository.dmFromRow(row),
+              );
+            },
+          )
+          .subscribe();
+    } catch (_) {
+      _dmChannel = null;
+    }
   }
 
   @override
@@ -117,6 +171,7 @@ class _ShellPageState extends State<_ShellPage> {
       animation: _state,
       builder: (context, _) {
         final unread = _state.totalUnread;
+        final newNews = _state.newNewsCount;
         final strings = AppStrings(_state.language);
         return Scaffold(
           body: IndexedStack(
@@ -126,7 +181,10 @@ class _ShellPageState extends State<_ShellPage> {
               DmListPage(state: _state),
               PostNewsPage(
                 state: _state,
-                onPublished: () => setState(() => _index = 0),
+                onPublished: () {
+                  _state.clearNewNewsBadge();
+                  setState(() => _index = 0);
+                },
               ),
               SavedPage(state: _state),
               ProfilePage(
@@ -137,10 +195,17 @@ class _ShellPageState extends State<_ShellPage> {
           ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _index,
-            onDestinationSelected: (index) => setState(() => _index = index),
+            onDestinationSelected: (index) {
+              if (index == 0) _state.clearNewNewsBadge();
+              setState(() => _index = index);
+            },
             destinations: [
               NavigationDestination(
-                icon: const Icon(Icons.newspaper_outlined),
+                icon: Badge(
+                  isLabelVisible: newNews > 0 && _index != 0,
+                  label: Text('$newNews'),
+                  child: const Icon(Icons.newspaper_outlined),
+                ),
                 selectedIcon: const Icon(Icons.newspaper_rounded),
                 label: strings.navNews,
               ),
@@ -228,7 +293,7 @@ class SavedPage extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(
-                        '${AppStrings(state.language).categoryLabel(card.category)} • ${card.sourceTag} • ${card.timeLabel}',
+                        '${AppStrings(state.language).categoryLabel(card.category)} • ${card.sourceTag} • ${card.displayTime}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -890,7 +955,7 @@ class ProfilePage extends StatelessWidget {
                             subtitle: Text(
                               '${strings.views} ${formatCount(state.viewsFor(entry.value))} • '
                               '${strings.likes} ${formatCount(entry.value.likeCount)} • '
-                              '${strings.categoryLabel(entry.value.category)}',
+                              '${entry.value.displayTime}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: sub, fontSize: 12),

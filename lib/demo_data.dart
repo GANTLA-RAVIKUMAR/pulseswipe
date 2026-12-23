@@ -273,7 +273,6 @@ const List<DemoContact> seedContacts = [
     handle: '@priya_moves',
     colorSeed: 0,
     lastPreview: 'This metro update is actually useful!',
-    unread: 2,
   ),
   DemoContact(
     id: 'u-rahul',
@@ -281,7 +280,6 @@ const List<DemoContact> seedContacts = [
     handle: '@cinephile_rahul',
     colorSeed: 1,
     lastPreview: 'That trailer... I watched it 5 times',
-    unread: 1,
   ),
   DemoContact(
     id: 'u-sneha',
@@ -296,7 +294,6 @@ const List<DemoContact> seedContacts = [
     handle: '@moneywith_me',
     colorSeed: 3,
     lastPreview: 'Sensex up 600! Did you see?',
-    unread: 3,
   ),
   DemoContact(
     id: 'u-kabir',

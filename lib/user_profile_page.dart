@@ -245,7 +245,7 @@ class UserProfilePage extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
           subtitle: Text(
-            '${AppStrings(state.language).categoryLabel(card.category)} • ${card.timeLabel} • ${card.likeCount} ${AppStrings(state.language).likes}',
+            '${AppStrings(state.language).categoryLabel(card.category)} • ${card.displayTime} • ${card.likeCount} ${AppStrings(state.language).likes}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -367,7 +367,7 @@ class NewsCardListPage extends StatelessWidget {
                 ),
                 subtitle: Text(
                   '${AppStrings(state.language).views} ${state.viewsFor(card)} • ${AppStrings(state.language).likes} ${card.likeCount} • '
-                  '${AppStrings(state.language).categoryLabel(card.category)} • ${card.timeLabel}',
+                  '${AppStrings(state.language).categoryLabel(card.category)} • ${card.displayTime}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

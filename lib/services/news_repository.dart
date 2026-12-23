@@ -34,8 +34,88 @@ class SupabaseNewsRepository implements NewsRepository {
     final rows = await _client
         .from('news_cards')
         .select()
+        .order('created_at', ascending: false)
         .order('v_score', ascending: false);
     return rows.map(_fromRow).toList();
+  }
+
+  /// Inserts a citizen-submitted card into `public.news_cards`
+  /// (allowed for anon/authenticated when `source_tag = 'User Submitted'`).
+  Future<NewsCard> insertCitizenCard(NewsCard card) async {
+    final payload = {
+      'id': card.id,
+      'category': card.category.name,
+      'headline': card.headline,
+      'summary': card.summary,
+      'source_tag': 'User Submitted',
+      'author_handle': card.authorHandle,
+      'author_name': card.authorName,
+      'time_label': 'now',
+      'v_score': card.vScore,
+      'tags': card.tags,
+      'location': card.location,
+      'cover_index': card.coverIndex,
+      'image_url': card.imageUrl,
+      'image_credit': card.imageCredit,
+      'source_url': card.sourceUrl,
+    };
+    final row = await _client
+        .from('news_cards')
+        .insert(payload)
+        .select()
+        .single();
+    return _fromRow(row);
+  }
+
+  /// Loads DM history grouped by `contact_id` ordered oldest → newest.
+  Future<Map<String, List<DmMessage>>> fetchDmMessages() async {
+    final rows = await _client
+        .from('dm_messages')
+        .select()
+        .order('created_at', ascending: true);
+    final grouped = <String, List<DmMessage>>{};
+    for (final row in rows) {
+      final contactId = row['contact_id'] as String?;
+      if (contactId == null || contactId.isEmpty) continue;
+      grouped.putIfAbsent(contactId, () => []).add(dmFromRow(row));
+    }
+    return grouped;
+  }
+
+  /// Inserts a DM message (or shared news card) into `public.dm_messages`.
+  Future<void> insertDmMessage(String contactId, DmMessage message) async {
+    await _client.from('dm_messages').insert({
+      'id': message.id,
+      'contact_id': contactId,
+      'from_me': message.fromMe,
+      'text': message.text,
+      'news_id': message.newsId,
+      'reactions': message.reactions,
+    });
+  }
+
+  static DmMessage dmFromRow(Map<String, dynamic> row) {
+    final rawReactions = row['reactions'];
+    final reactions = <String, int>{};
+    if (rawReactions is Map) {
+      for (final entry in rawReactions.entries) {
+        reactions[entry.key.toString()] = _int(entry.value);
+      }
+    }
+    return DmMessage(
+      id: row['id'] as String? ?? '',
+      fromMe: row['from_me'] as bool? ?? false,
+      text: row['text'] as String?,
+      newsId: row['news_id'] as String?,
+      createdAt: _parseDate(row['created_at']),
+      reactions: reactions,
+    );
+  }
+
+  static DateTime? _parseDate(Object? value) {
+    if (value == null) return null;
+    final parsed = DateTime.tryParse(value.toString());
+    return parsed?.toLocal();
   }
 
   static int _int(Object? value) =>
@@ -59,6 +139,7 @@ class SupabaseNewsRepository implements NewsRepository {
       authorHandle: row['author_handle'] as String? ?? '@unknown',
       authorName: row['author_name'] as String? ?? 'Unknown',
       timeLabel: row['time_label'] as String? ?? 'now',
+      createdAt: _parseDate(row['created_at']),
       vScore: (row['v_score'] as num? ?? 50).toDouble(),
       tags: ((row['tags'] as List?) ?? const [])
           .map((tag) => tag.toString())

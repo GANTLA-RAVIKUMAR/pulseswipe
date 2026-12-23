@@ -5,6 +5,36 @@ import 'dart:typed_data';
 // Later, these same models can be filled from Firebase/Firestore or a
 // Gemini-powered pipeline — see services/news_repository.dart.
 
+const List<String> _shortMonths = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// Formats a real timestamp into a concise live relative label
+/// (e.g. "Just now", "5m ago", "3h ago", "2d ago", or "18 Dec").
+String formatRelativeTime(DateTime timestamp, {DateTime? now}) {
+  final reference = (now ?? DateTime.now()).toUtc();
+  final target = timestamp.toUtc();
+  final diff = reference.difference(target);
+  if (diff.isNegative || diff.inSeconds < 60) return 'Just now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+  if (diff.inHours < 24) return '${diff.inHours}h ago';
+  if (diff.inDays < 7) return '${diff.inDays}d ago';
+  final local = target.toLocal();
+  final month = _shortMonths[local.month - 1];
+  return '${local.day} $month';
+}
+
 enum NewsCategory { all, local, stock, sports, movies, tech, following }
 
 extension NewsCategoryLabel on NewsCategory {
@@ -40,6 +70,7 @@ class NewsCard {
     required this.timeLabel,
     required this.vScore,
     required this.tags,
+    this.createdAt,
     this.location,
     this.sharedByHandle,
     this.likeCount = 0,
@@ -68,6 +99,15 @@ class NewsCard {
   final String authorHandle;
   final String authorName;
   final String timeLabel;
+
+  /// Real publish timestamp from Supabase (`created_at`) or local post time.
+  /// When set, [displayTime] formats it live relative to now.
+  final DateTime? createdAt;
+
+  /// Live relative time when [createdAt] is known; falls back to [timeLabel]
+  /// for offline seed/legacy cards.
+  String get displayTime =>
+      createdAt != null ? formatRelativeTime(createdAt!) : timeLabel;
 
   /// Virality score 1–100 (see PRD ranking formula).
   final double vScore;
@@ -107,6 +147,7 @@ class NewsCard {
     int? shareCount,
     String? authorHandle,
     String? authorName,
+    DateTime? createdAt,
   }) {
     return NewsCard(
       id: id,
@@ -117,6 +158,7 @@ class NewsCard {
       authorHandle: authorHandle ?? this.authorHandle,
       authorName: authorName ?? this.authorName,
       timeLabel: timeLabel,
+      createdAt: createdAt ?? this.createdAt,
       vScore: vScore,
       tags: tags,
       location: location,
@@ -140,12 +182,17 @@ class CardComment {
     required this.authorHandle,
     required this.text,
     required this.timeLabel,
+    this.createdAt,
   });
 
   final String id;
   final String authorHandle;
   final String text;
   final String timeLabel;
+  final DateTime? createdAt;
+
+  String get displayTime =>
+      createdAt != null ? formatRelativeTime(createdAt!) : timeLabel;
 }
 
 class DemoContact {
@@ -203,6 +250,7 @@ class DmMessage {
     required this.fromMe,
     this.text,
     this.newsId,
+    this.createdAt,
     Map<String, int>? reactions,
   }) : reactions = reactions ?? {};
 
@@ -212,6 +260,9 @@ class DmMessage {
 
   /// When set, this message is a shared news card (rich mini-card in chat).
   final String? newsId;
+
+  /// Real timestamp (from Supabase `created_at` or local send time).
+  final DateTime? createdAt;
 
   /// Emoji -> count, e.g. {'🔥': 3}.
   final Map<String, int> reactions;

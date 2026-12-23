@@ -46,7 +46,12 @@ class DmListPage extends StatelessWidget {
                     ),
                   ),
                   subtitle: Text(
-                    '${contact.handle} • ${state.lastPreviewFor(contact)}',
+                    [
+                      contact.handle,
+                      state.lastPreviewFor(contact),
+                      if (state.lastTimeFor(contact) != null)
+                        state.lastTimeFor(contact)!,
+                    ].join(' • '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
