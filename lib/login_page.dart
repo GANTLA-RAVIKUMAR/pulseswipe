@@ -457,69 +457,126 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
   Widget build(BuildContext context) {
     final email = PulseAuth.email;
     final strings = AppStrings(widget.language);
-    final ink = Theme.of(context).textTheme.bodyLarge!.color!;
-    final sub = Theme.of(context).textTheme.bodySmall!.color!;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+    final theme = Theme.of(context);
+    final ink = theme.textTheme.bodyLarge!.color!;
+    final sub = theme.textTheme.bodySmall!.color!;
+    final border = theme.dividerColor;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border),
+      ),
+      child: IntrinsicHeight(
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            if (email == null)
-              IconButton(
-                tooltip: strings.continueGoogle,
-                icon: const GoogleLogo(size: 26),
-                onPressed: _openLogin,
-              )
-            else
-              IconButton(
-                tooltip: strings.account,
-                icon: CircleAvatar(
-                  radius: 14,
-                  backgroundColor: PulseColors.primary,
-                  child: Text(
-                    email.isNotEmpty ? email[0].toUpperCase() : '?',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                onPressed: () => _showAccountSheet(email),
+            Expanded(
+              child: _actionItem(
+                tooltip: email == null ? strings.continueGoogle : strings.account,
+                icon: email == null
+                    ? const GoogleLogo(size: 20)
+                    : CircleAvatar(
+                        radius: 10,
+                        backgroundColor: PulseColors.primary,
+                        child: Text(
+                          email.isNotEmpty ? email[0].toUpperCase() : '?',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                label: email == null ? 'Google' : strings.account,
+                labelColor: ink,
+                onTap: email == null ? _openLogin : () => _showAccountSheet(email),
               ),
-            AnimatedBuilder(
-              animation: InstallService.instance,
-              builder: (context, _) {
-                final service = InstallService.instance;
-                final enabled = !service.isInstalled && service.canInstall;
-                return IconButton(
-                  tooltip: service.isInstalled
-                      ? strings.installed
-                      : strings.installApp,
-                  icon: Icon(
-                    service.isInstalled
-                        ? Icons.check_circle_rounded
-                        : Icons.install_mobile_rounded,
-                    color: service.isInstalled
+            ),
+            VerticalDivider(width: 1, thickness: 1, indent: 10, endIndent: 10, color: border),
+            Expanded(
+              child: AnimatedBuilder(
+                animation: InstallService.instance,
+                builder: (context, _) {
+                  final service = InstallService.instance;
+                  final enabled = !service.isInstalled && service.canInstall;
+                  return _actionItem(
+                    tooltip: service.isInstalled
+                        ? strings.installed
+                        : strings.installApp,
+                    icon: Icon(
+                      service.isInstalled
+                          ? Icons.check_circle_rounded
+                          : Icons.install_mobile_rounded,
+                      color: service.isInstalled
+                          ? Colors.green
+                          : (enabled ? ink : sub),
+                      size: 20,
+                    ),
+                    label: service.isInstalled
+                        ? strings.installed
+                        : strings.installApp,
+                    labelColor: service.isInstalled
                         ? Colors.green
                         : (enabled ? ink : sub),
-                    size: 26,
-                  ),
-                  onPressed: enabled
-                      ? () async {
-                          await service.promptInstall();
-                        }
-                      : null,
-                );
-              },
+                    onTap: enabled
+                        ? () async {
+                            await service.promptInstall();
+                          }
+                        : null,
+                  );
+                },
+              ),
             ),
-            IconButton(
-              tooltip: strings.inviteFriends,
-              icon: Icon(Icons.person_add_alt_1_rounded, color: ink, size: 26),
-              onPressed: _showInviteSheet,
+            VerticalDivider(width: 1, thickness: 1, indent: 10, endIndent: 10, color: border),
+            Expanded(
+              child: _actionItem(
+                tooltip: strings.inviteFriends,
+                icon: Icon(Icons.person_add_alt_1_rounded, color: ink, size: 20),
+                label: strings.inviteFriends,
+                labelColor: ink,
+                onTap: _showInviteSheet,
+              ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _actionItem({
+    required String tooltip,
+    required Widget icon,
+    required String label,
+    required Color labelColor,
+    required VoidCallback? onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(13),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              icon,
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: labelColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

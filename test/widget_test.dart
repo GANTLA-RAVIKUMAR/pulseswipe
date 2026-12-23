@@ -541,6 +541,49 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('profile page renders cleanly at 320x568 in dark mode', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(960, 1704); // 320x568 logical
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final s = AppState();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PulseTheme.data(brightness: Brightness.dark),
+        home: ProfilePage(state: s),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Posts'), findsOneWidget);
+    expect(find.text('Your activity'), findsOneWidget);
+
+    final scrollable = find
+        .descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('My posts'),
+      150,
+      scrollable: scrollable,
+    );
+    await tester.scrollUntilVisible(
+      find.text('Recently viewed'),
+      150,
+      scrollable: scrollable,
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('My posts'), findsOneWidget);
+    expect(find.text('Recently viewed'), findsOneWidget);
+  });
+
   group('localization', () {
     test('AppStrings returns Telugu with English fallback', () {
       expect(AppStrings('తెలుగు').navNews, 'వార్తలు');

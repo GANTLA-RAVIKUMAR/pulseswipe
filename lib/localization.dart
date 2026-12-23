@@ -94,6 +94,7 @@ const Map<String, String> _en = {
   'saved': 'Saved',
   'commented': 'Commented',
   'followers': 'Followers',
+  'posts': 'Posts',
   'my_posts': 'My posts',
   'no_posts_yet':
       'No posts yet — tap the Post tab and publish your first news.',
@@ -194,6 +195,7 @@ const Map<String, Map<String, String>> _localized = {
     'saved': 'సేవ్ చేసినవి',
     'commented': 'వ్యాఖ్యానించినవి',
     'followers': 'ఫాలోవర్లు',
+    'posts': 'పోస్టులు',
     'my_posts': 'నా పోస్టులు',
     'no_posts_yet': 'ఇంకా పోస్టులు లేవు — పోస్ట్ ట్యాబ్ నొక్కి మీ మొదటి వార్త ప్రచురించండి.',
     'views': 'వీక్షణలు',
@@ -275,6 +277,7 @@ const Map<String, Map<String, String>> _localized = {
     'saved': 'सहेजे गए',
     'commented': 'टिप्पणी किए गए',
     'followers': 'फ़ॉलोअर्स',
+    'posts': 'पोस्ट',
     'my_posts': 'मेरी पोस्ट',
     'no_posts_yet':
         'अभी कोई पोस्ट नहीं — पोस्ट टैब टैप करके अपनी पहली ख़बर प्रकाशित करें।',
@@ -358,6 +361,7 @@ const Map<String, Map<String, String>> _localized = {
     'saved': 'சேமித்தவை',
     'commented': 'கருத்திட்டவை',
     'followers': 'பின்தொடர்பவர்கள்',
+    'posts': 'இடுகைகள்',
     'my_posts': 'என் இடுகைகள்',
     'no_posts_yet': 'இன்னும் இடுகைகள் இல்லை — இடுகை தாவலைத் தட்டி உங்கள் முதல் செய்தியை வெளியிடவும்.',
     'views': 'காட்சிகள்',
@@ -443,6 +447,7 @@ const Map<String, Map<String, String>> _localized = {
     'saved': 'ಉಳಿಸಿದವು',
     'commented': 'ಪ್ರತಿಕ್ರಿಯಿಸಿದವು',
     'followers': 'ಅನುಯಾಯಿಗಳು',
+    'posts': 'ಪೋಸ್ಟ್‌ಗಳು',
     'my_posts': 'ನನ್ನ ಪೋಸ್ಟ್‌ಗಳು',
     'no_posts_yet': 'ಇನ್ನೂ ಪೋಸ್ಟ್‌ಗಳಿಲ್ಲ — ಪೋಸ್ಟ್ ಟ್ಯಾಬ್ ಟ್ಯಾಪ್ ಮಾಡಿ ನಿಮ್ಮ ಮೊದಲ ಸುದ್ದಿ ಪ್ರಕಟಿಸಿ.',
     'views': 'ವೀಕ್ಷಣೆಗಳು',
@@ -525,6 +530,7 @@ const Map<String, Map<String, String>> _localized = {
     'saved': 'സേവ് ചെയ്തവ',
     'commented': 'അഭിപ്രായമിട്ടവ',
     'followers': 'അനുയായികൾ',
+    'posts': 'പോസ്റ്റുകൾ',
     'my_posts': 'എന്റെ പോസ്റ്റുകൾ',
     'no_posts_yet': 'ഇതുവരെ പോസ്റ്റുകളില്ല — പോസ്റ്റ് ടാബ് ടാപ്പ് ചെയ്ത് നിങ്ങളുടെ ആദ്യ വാർത്ത പ്രസിദ്ധീകരിക്കുക.',
     'views': 'കാഴ്ചകൾ',
@@ -607,6 +613,7 @@ const Map<String, Map<String, String>> _localized = {
     'saved': 'जतन केलेले',
     'commented': 'टिप्पणी केलेले',
     'followers': 'फॉलोअर्स',
+    'posts': 'पोस्ट',
     'my_posts': 'माझ्या पोस्ट',
     'no_posts_yet':
         'अजून पोस्ट नाहीत — पोस्ट टॅब टॅप करून तुमची पहिली बातमी प्रकाशित करा.',
@@ -691,6 +698,7 @@ const Map<String, Map<String, String>> _localized = {
     'saved': 'সংরক্ষিত',
     'commented': 'মন্তব্য করা',
     'followers': 'অনুসারী',
+    'posts': 'পোস্ট',
     'my_posts': 'আমার পোস্ট',
     'no_posts_yet': 'এখনো কোনো পোস্ট নেই — পোস্ট ট্যাব ট্যাপ করে আপনার প্রথম খবর প্রকাশ করুন।',
     'views': 'ভিউ',
@@ -778,6 +786,7 @@ class AppStrings {
   String get saved => t('saved');
   String get commented => t('commented');
   String get followers => t('followers');
+  String get posts => t('posts');
   String get myPosts => t('my_posts');
   String get noPostsYet => t('no_posts_yet');
   String get views => t('views');
