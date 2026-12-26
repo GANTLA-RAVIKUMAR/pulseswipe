@@ -267,3 +267,45 @@ class DmMessage {
   /// Emoji -> count, e.g. {'🔥': 3}.
   final Map<String, int> reactions;
 }
+
+enum NotificationKind { dm, comment, news, reaction }
+
+/// One real-time notification item (persisted in `public.notifications`
+/// when Supabase is connected and read-state mirrored locally).
+class AppNotification {
+  const AppNotification({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.body,
+    required this.createdAt,
+    this.targetId,
+    this.actorHandle,
+    this.isRead = false,
+  });
+
+  final String id;
+  final NotificationKind kind;
+  final String title;
+  final String body;
+
+  /// Contact id (for `dm`/`reaction`) or card id (for `comment`/`news`).
+  final String? targetId;
+  final String? actorHandle;
+  final DateTime createdAt;
+  final bool isRead;
+
+  String get displayTime => formatRelativeTime(createdAt);
+
+  AppNotification copyWith({bool? isRead, String? id}) => AppNotification(
+    id: id ?? this.id,
+    kind: kind,
+    title: title,
+    body: body,
+    targetId: targetId,
+    actorHandle: actorHandle,
+    createdAt: createdAt,
+    isRead: isRead ?? this.isRead,
+  );
+}
+

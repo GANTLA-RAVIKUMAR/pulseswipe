@@ -193,6 +193,85 @@ class SupabaseNewsRepository implements NewsRepository {
     });
   }
 
+  /// Persists updated emoji reaction counts for a DM message.
+  Future<void> updateDmReactions(
+    String messageId,
+    Map<String, int> reactions,
+  ) async {
+    await _client
+        .from('dm_messages')
+        .update({'reactions': reactions})
+        .eq('id', messageId);
+  }
+
+  /// Loads latest notifications newest -> oldest.
+  Future<List<AppNotification>> fetchNotifications({int limit = 50}) async {
+    final rows = await _client
+        .from('notifications')
+        .select()
+        .order('created_at', ascending: false)
+        .limit(limit.clamp(1, 100));
+    return rows.map(notificationFromRow).toList();
+  }
+
+  /// Inserts a notification event (Postgres generates UUID id).
+  Future<AppNotification> insertNotification({
+    required NotificationKind kind,
+    required String title,
+    required String body,
+    String? targetId,
+    String? actorHandle,
+  }) async {
+    final safeTitle = title.trim().length > 140
+        ? title.trim().substring(0, 140)
+        : title.trim();
+    final safeBody = body.trim().length > 500
+        ? body.trim().substring(0, 500)
+        : body.trim();
+    final row = await _client
+        .from('notifications')
+        .insert({
+          'kind': kind.name,
+          'title': safeTitle.isEmpty ? 'Update' : safeTitle,
+          'body': safeBody,
+          'target_id': targetId,
+          'actor_handle': actorHandle,
+          'is_read': false,
+        })
+        .select()
+        .single();
+    return notificationFromRow(row);
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    await _client.from('notifications').update({'is_read': true}).eq('id', id);
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    await _client
+        .from('notifications')
+        .update({'is_read': true})
+        .eq('is_read', false);
+  }
+
+  static AppNotification notificationFromRow(Map<String, dynamic> row) {
+    final kindName = row['kind'] as String? ?? 'news';
+    final kind = NotificationKind.values.firstWhere(
+      (k) => k.name == kindName,
+      orElse: () => NotificationKind.news,
+    );
+    return AppNotification(
+      id: row['id'] as String? ?? '',
+      kind: kind,
+      title: row['title'] as String? ?? 'Update',
+      body: row['body'] as String? ?? '',
+      targetId: row['target_id'] as String?,
+      actorHandle: row['actor_handle'] as String?,
+      isRead: row['is_read'] as bool? ?? false,
+      createdAt: _parseDate(row['created_at']) ?? DateTime.now(),
+    );
+  }
+
   static CardComment commentFromRow(Map<String, dynamic> row) {
     return CardComment(
       id: row['id'] as String? ?? '',

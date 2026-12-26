@@ -165,21 +165,22 @@ class _ShellPageState extends State<_ShellPage> {
   int _index = 0;
   Timer? _clockTimer;
   RealtimeChannel? _dmChannel;
+  RealtimeChannel? _commentsChannel;
+  RealtimeChannel? _notificationsChannel;
   StreamSubscription<dynamic>? _authSub;
   String? _lastShownSyncError;
 
   @override
   void initState() {
     super.initState();
+    _state.setFeedTabActive(_index == 0);
     _state.addListener(_onStateChanged);
     _clockTimer = Timer.periodic(
       const Duration(minutes: 1),
       (_) => _state.tickClock(),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_loadOwnProfile());
-      unawaited(_state.loadLocalState());
-      unawaited(_loadAndSubscribeDms());
+      unawaited(_bootstrapAsync());
     });
     _authSub = PulseAuth.authStateChanges.listen((event) {
       if (event.event == AuthChangeEvent.signedIn ||
@@ -192,15 +193,80 @@ class _ShellPageState extends State<_ShellPage> {
     });
   }
 
+  /// Loads persisted read timestamps/prefs BEFORE fetching remote DMs &
+  /// notifications so old messages never flash falsely unread.
+  Future<void> _bootstrapAsync() async {
+    await _loadOwnProfile();
+    await _state.loadLocalState();
+    await Future.wait([
+      _loadAndSubscribeDms(),
+      _loadAndSubscribeComments(),
+      _loadAndSubscribeNotifications(),
+    ]);
+  }
+
   void _onStateChanged() {
+    if (!mounted) return;
     final err = _state.syncError;
-    if (err == null || err == _lastShownSyncError || !mounted) return;
-    _lastShownSyncError = err;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(err)),
-    );
-    _state.setSyncError(null);
-    _lastShownSyncError = null;
+    if (err != null && err != _lastShownSyncError) {
+      _lastShownSyncError = err;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err)),
+      );
+      _state.setSyncError(null);
+      _lastShownSyncError = null;
+    }
+
+    final alert = _state.consumePendingAlert();
+    if (alert != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              alert.body.isEmpty ? alert.title : '${alert.title}: ${alert.body}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            action: alert.targetId == null
+                ? null
+                : SnackBarAction(
+                    label: 'View',
+                    onPressed: () => _openAlert(alert),
+                  ),
+          ),
+        );
+    }
+  }
+
+  void _openAlert(AppNotification alert) {
+    _state.markNotificationRead(alert.id);
+    final targetId = alert.targetId;
+    if (targetId == null || targetId.isEmpty) return;
+    if (alert.kind == NotificationKind.dm ||
+        alert.kind == NotificationKind.reaction) {
+      final contact = _state.contactById(targetId);
+      if (contact != null) {
+        _state.markContactRead(contact.id);
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ChatThreadPage(state: _state, contact: contact),
+          ),
+        );
+      } else {
+        _state.setFeedTabActive(false);
+        setState(() => _index = 1);
+      }
+      return;
+    }
+    final card = _state.cardById(targetId);
+    if (card != null) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => NewsDetailPage(state: _state, card: card),
+        ),
+      );
+    }
   }
 
   @override
@@ -209,9 +275,14 @@ class _ShellPageState extends State<_ShellPage> {
     _clockTimer?.cancel();
     unawaited(_authSub?.cancel());
     final client = PulseSupabase.client;
-    final channel = _dmChannel;
-    if (client != null && channel != null) {
-      unawaited(client.removeChannel(channel));
+    if (client != null) {
+      for (final channel in [
+        _dmChannel,
+        _commentsChannel,
+        _notificationsChannel,
+      ]) {
+        if (channel != null) unawaited(client.removeChannel(channel));
+      }
     }
     super.dispose();
   }
@@ -247,10 +318,79 @@ class _ShellPageState extends State<_ShellPage> {
               );
             },
           )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.update,
+            schema: 'public',
+            table: 'dm_messages',
+            callback: (payload) {
+              final row = payload.newRecord;
+              final contactId = row['contact_id'] as String?;
+              final id = row['id'] as String?;
+              if (contactId == null || id == null) return;
+              final parsed = SupabaseNewsRepository.dmFromRow(row);
+              _state.updateRemoteDmReactions(contactId, id, parsed.reactions);
+            },
+          )
           .subscribe();
     } catch (e) {
       debugPrint('DM realtime subscription failed: $e');
       _dmChannel = null;
+    }
+  }
+
+  Future<void> _loadAndSubscribeComments() async {
+    final client = PulseSupabase.client;
+    if (client == null) return;
+    try {
+      _commentsChannel = client
+          .channel('card_comments_live')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'card_comments',
+            callback: (payload) {
+              final row = payload.newRecord;
+              final cardId = row['card_id'] as String?;
+              if (cardId == null || cardId.isEmpty) return;
+              _state.ingestRemoteComment(
+                cardId,
+                SupabaseNewsRepository.commentFromRow(row),
+              );
+            },
+          )
+          .subscribe();
+    } catch (e) {
+      debugPrint('Comments realtime subscription failed: $e');
+      _commentsChannel = null;
+    }
+  }
+
+  Future<void> _loadAndSubscribeNotifications() async {
+    final client = PulseSupabase.client;
+    if (client == null) return;
+    try {
+      final remote = await SupabaseNewsRepository(client).fetchNotifications();
+      _state.loadRemoteNotifications(remote);
+    } catch (e) {
+      debugPrint('Notifications fetch failed: $e');
+    }
+    try {
+      _notificationsChannel = client
+          .channel('notifications_live')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'notifications',
+            callback: (payload) {
+              _state.ingestRemoteNotification(
+                SupabaseNewsRepository.notificationFromRow(payload.newRecord),
+              );
+            },
+          )
+          .subscribe();
+    } catch (e) {
+      debugPrint('Notifications realtime subscription failed: $e');
+      _notificationsChannel = null;
     }
   }
 
@@ -271,21 +411,24 @@ class _ShellPageState extends State<_ShellPage> {
               PostNewsPage(
                 state: _state,
                 onPublished: () {
-                  _state.clearNewNewsBadge();
+                  _state.setFeedTabActive(true);
                   setState(() => _index = 0);
                 },
               ),
               SavedPage(state: _state),
               ProfilePage(
                 state: _state,
-                onPostTap: () => setState(() => _index = 2),
+                onPostTap: () {
+                  _state.setFeedTabActive(false);
+                  setState(() => _index = 2);
+                },
               ),
             ],
           ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _index,
             onDestinationSelected: (index) {
-              if (index == 0) _state.clearNewNewsBadge();
+              _state.setFeedTabActive(index == 0);
               setState(() => _index = index);
             },
             destinations: [

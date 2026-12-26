@@ -19,6 +19,7 @@ import 'demo_data.dart';
 import 'demo_data_generated.dart';
 import 'localization.dart';
 import 'models.dart';
+import 'notifications_page.dart';
 import 'recommendation.dart';
 import 'theme.dart';
 import 'search_page.dart';
@@ -1223,21 +1224,15 @@ class _FeedPageState extends State<FeedPage> {
                       // Top bar
                       Positioned(
                         top: MediaQuery.of(context).padding.top + 8,
-                        left: 12,
-                        right: 12,
+                        left: 8,
+                        right: 8,
                         child: Row(
                           children: [
-                            SizedBox(
-                              width: 64,
-                              child: Align(
-                                alignment: Alignment.center,
-                                child: _topBarButton(
-                                  icon: Icons.menu_rounded,
-                                  tooltip: 'Categories',
-                                  onPressed: () =>
-                                      _scaffoldKey.currentState?.openDrawer(),
-                                ),
-                              ),
+                            _topBarButton(
+                              icon: Icons.menu_rounded,
+                              tooltip: 'Categories',
+                              onPressed: () =>
+                                  _scaffoldKey.currentState?.openDrawer(),
                             ),
                             Expanded(
                               child: Text(
@@ -1245,6 +1240,8 @@ class _FeedPageState extends State<FeedPage> {
                                     ? '${strings.categoryLabel(_filter)} • ${strings.goalSuffix}'
                                     : strings.categoryLabel(_filter),
                                 textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
@@ -1258,25 +1255,23 @@ class _FeedPageState extends State<FeedPage> {
                                 ),
                               ),
                             ),
-                            SizedBox(
-                              width: 104,
-                              child: Align(
-                                alignment: Alignment.centerRight,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const ThemeToggleIconButton(
-                                      color: Colors.white,
-                                    ),
-                                    _topBarButton(
-                                      icon: Icons.refresh_rounded,
-                                      tooltip: 'Refresh feed',
-                                      onPressed: () =>
-                                          unawaited(_attemptRefresh()),
-                                    ),
-                                  ],
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                NotificationBellButton(
+                                  state: state,
+                                  color: Colors.white,
                                 ),
-                              ),
+                                const ThemeToggleIconButton(
+                                  color: Colors.white,
+                                ),
+                                _topBarButton(
+                                  icon: Icons.refresh_rounded,
+                                  tooltip: 'Refresh feed',
+                                  onPressed: () =>
+                                      unawaited(_attemptRefresh()),
+                                ),
+                              ],
                             ),
                           ],
                         ),

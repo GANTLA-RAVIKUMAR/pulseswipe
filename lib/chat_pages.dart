@@ -9,6 +9,7 @@ import 'demo_data_generated.dart';
 import 'feed_page.dart';
 import 'localization.dart';
 import 'models.dart';
+import 'notifications_page.dart';
 import 'theme.dart';
 import 'user_profile_page.dart';
 
@@ -21,68 +22,105 @@ class DmListPage extends StatelessWidget {
 
   final AppState state;
 
+  Widget _contactTile(
+    BuildContext context,
+    DemoContact contact, {
+    String? fallbackSubtitle,
+    bool showChevron = false,
+  }) {
+    final unread = state.unreadFor(contact);
+    final muted = state.isMuted(contact.id);
+    final preview = state.lastPreviewFor(contact);
+    final time = state.lastTimeFor(contact);
+    final subtitleParts = [
+      if (preview.isNotEmpty) ...[
+        contact.handle,
+        preview,
+        ?time,
+      ] else if (fallbackSubtitle != null)
+        fallbackSubtitle
+      else
+        contact.handle,
+    ];
+    return ListTile(
+      leading: ContactAvatar(
+        name: contact.name,
+        colorSeed: contact.colorSeed,
+        radius: 26,
+      ),
+      title: Row(
+        children: [
+          Flexible(
+            child: Text(
+              contact.name,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: unread > 0 ? FontWeight.bold : FontWeight.w600,
+              ),
+            ),
+          ),
+          if (muted) ...[
+            const SizedBox(width: 4),
+            const Tooltip(
+              message: 'Muted',
+              child: Icon(
+                Icons.notifications_off_outlined,
+                size: 15,
+                color: PulseColors.mutedForeground,
+              ),
+            ),
+          ],
+        ],
+      ),
+      subtitle: Text(
+        subtitleParts.join(' • '),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: unread > 0
+          ? CircleAvatar(
+              radius: 11,
+              backgroundColor: muted ? PulseColors.mutedForeground : Colors.red,
+              child: Text(
+                '$unread',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            )
+          : (showChevron ? const Icon(Icons.chevron_right_rounded) : null),
+      onTap: () {
+        state.markContactRead(contact.id);
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ChatThreadPage(state: state, contact: contact),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.textTheme.bodyLarge?.color ?? PulseColors.foreground;
+    final sub = theme.textTheme.bodySmall?.color ?? PulseColors.mutedForeground;
     return AnimatedBuilder(
       animation: state,
       builder: (context, _) {
         return Scaffold(
-          appBar: AppBar(title: Text(AppStrings(state.language).messagesTitle)),
+          appBar: AppBar(
+            title: Text(AppStrings(state.language).messagesTitle),
+            actions: [NotificationBellButton(state: state)],
+          ),
           body: ListView(
             children: [
-              for (final contact in seedContacts) ...[
-                ListTile(
-                  leading: ContactAvatar(
-                    name: contact.name,
-                    colorSeed: contact.colorSeed,
-                    radius: 26,
-                  ),
-                  title: Text(
-                    contact.name,
-                    style: TextStyle(
-                      fontWeight: state.unreadFor(contact) > 0
-                          ? FontWeight.bold
-                          : FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    [
-                      contact.handle,
-                      state.lastPreviewFor(contact),
-                      if (state.lastTimeFor(contact) != null)
-                        state.lastTimeFor(contact)!,
-                    ].join(' • '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: state.unreadFor(contact) > 0
-                      ? CircleAvatar(
-                          radius: 11,
-                          backgroundColor: Colors.red,
-                          child: Text(
-                            '${state.unreadFor(contact)}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        )
-                      : null,
-                  onTap: () {
-                    state.markContactRead(contact.id);
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            ChatThreadPage(state: state, contact: contact),
-                      ),
-                    );
-                  },
-                ),
-              ],
+              for (final contact in seedContacts) _contactTile(context, contact),
               const Divider(height: 1),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -91,47 +129,24 @@ class DmListPage extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
-                        color: PulseColors.foreground,
+                        color: ink,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      '100 dummy users with favourite categories — tap to message, or find them in Share search.',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: PulseColors.mutedForeground,
-                      ),
+                      'Community profiles (demo directory) — tap to message or search when sharing.',
+                      style: TextStyle(fontSize: 12.5, color: sub),
                     ),
                   ],
                 ),
               ),
               for (final user in seedDummyUsers)
-                ListTile(
-                  leading: ContactAvatar(
-                    name: user.name,
-                    colorSeed: user.handle.length,
-                    radius: 26,
-                  ),
-                  title: Text(
-                    user.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    '${user.handle} • ${user.city} • ${user.favoriteLabels}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    final contact = user.toContact();
-                    state.markContactRead(contact.id);
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            ChatThreadPage(state: state, contact: contact),
-                      ),
-                    );
-                  },
+                _contactTile(
+                  context,
+                  user.toContact(),
+                  fallbackSubtitle:
+                      '${user.handle} • ${user.city} • ${user.favoriteLabels}',
+                  showChevron: true,
                 ),
             ],
           ),
@@ -158,13 +173,22 @@ class ChatThreadPage extends StatefulWidget {
 class _ChatThreadPageState extends State<ChatThreadPage> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  final Set<String> _reacted = {};
   String? _replyToNewsId;
 
   AppState get state => widget.state;
 
   @override
+  void initState() {
+    super.initState();
+    state.setActiveContact(widget.contact.id);
+    state.markContactRead(widget.contact.id);
+  }
+
+  @override
   void dispose() {
+    if (state.activeContactId == widget.contact.id) {
+      state.setActiveContact(null);
+    }
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -192,21 +216,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   }
 
   void _toggleReaction(DmMessage message, String emoji) {
-    final key = '${message.id}|$emoji';
-    setState(() {
-      if (_reacted.contains(key)) {
-        _reacted.remove(key);
-        final count = (message.reactions[emoji] ?? 1) - 1;
-        if (count <= 0) {
-          message.reactions.remove(emoji);
-        } else {
-          message.reactions[emoji] = count;
-        }
-      } else {
-        _reacted.add(key);
-        message.reactions[emoji] = (message.reactions[emoji] ?? 0) + 1;
-      }
-    });
+    state.toggleDmReaction(widget.contact.id, message, emoji);
   }
 
   @override
@@ -414,10 +424,10 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                         '$emoji ${message.reactions[emoji] ?? 0}',
                         style: TextStyle(
                           fontSize: 13,
-                          color: _reacted.contains('${message.id}|$emoji')
+                          color: state.hasReacted(message.id, emoji)
                               ? PulseColors.accent
                               : PulseColors.mutedForeground,
-                          fontWeight: _reacted.contains('${message.id}|$emoji')
+                          fontWeight: state.hasReacted(message.id, emoji)
                               ? FontWeight.bold
                               : FontWeight.normal,
                         ),

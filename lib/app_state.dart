@@ -22,12 +22,16 @@ import 'services/supabase_client.dart';
 import 'services/username_rules.dart';
 
 class AppState extends ChangeNotifier {
-  AppState({List<NewsCard>? initialCards}) {
+  AppState({List<NewsCard>? initialCards, bool? isLiveMode})
+    : _isLiveMode = isLiveMode ?? (initialCards != null) {
     _cards = initialCards != null
         ? [...initialCards]
         : [...seedCards, ...seedUploadCards];
     _threads = seedDmThreads();
   }
+
+  final bool _isLiveMode;
+  bool get isLiveMode => _isLiveMode || PulseSupabase.client != null;
 
   static const String _readPrefsPrefix = 'pulseswipe_dm_read_';
   static const String _prefLikedIds = 'pulseswipe_liked_ids';
@@ -35,6 +39,7 @@ class AppState extends ChangeNotifier {
   static const String _prefDislikedIds = 'pulseswipe_disliked_ids';
   static const String _prefFollowedHandles = 'pulseswipe_followed_handles';
   static const String _prefMutedContacts = 'pulseswipe_muted_contact_ids';
+  static const String _prefReadNotifIds = 'pulseswipe_read_notif_ids';
   static const String _prefLanguage = 'pulseswipe_language';
   static const String _prefLocation = 'pulseswipe_location';
   static const String _prefGoalPrompt = 'pulseswipe_goal_prompt';
@@ -42,6 +47,9 @@ class AppState extends ChangeNotifier {
   late List<NewsCard> _cards;
   late Map<String, List<DmMessage>> _threads;
   final Map<String, List<CardComment>> _commentsByCard = {};
+  final List<AppNotification> _notifications = [];
+  final Set<String> _readNotificationIds = {};
+  final Set<String> _reactedMessageKeys = {};
 
   /// The recommendation engine's memory of what this user cares about.
   final InterestProfile profile = InterestProfile();
@@ -58,6 +66,11 @@ class AppState extends ChangeNotifier {
   final List<String> _viewHistory = [];
   int _sharesSent = 0;
   int _newNewsCount = 0;
+
+  // Foreground awareness so active chats/tabs don't emit stale badges/toasts.
+  String? _activeContactId;
+  bool _isFeedTabActive = false;
+  AppNotification? _pendingAlert;
 
   // Pagination & remote sync status.
   bool _hasMoreRemote = false;
@@ -83,6 +96,32 @@ class AppState extends ChangeNotifier {
   int get nextRemoteOffset => _nextRemoteOffset;
   bool get isLoadingMore => _isLoadingMore;
   String? get syncError => _syncError;
+  String? get activeContactId => _activeContactId;
+  bool get isFeedTabActive => _isFeedTabActive;
+
+  List<AppNotification> get notifications => List.unmodifiable(_notifications);
+
+  int get unreadNotificationCount =>
+      _notifications.where((n) => !n.isRead).length;
+
+  /// One-shot live alert (e.g. incoming DM on another tab) for snackbar display.
+  AppNotification? consumePendingAlert() {
+    final alert = _pendingAlert;
+    _pendingAlert = null;
+    return alert;
+  }
+
+  void setActiveContact(String? contactId) {
+    _activeContactId = contactId;
+  }
+
+  void setFeedTabActive(bool active) {
+    _isFeedTabActive = active;
+    if (active) clearNewNewsBadge();
+  }
+
+  bool hasReacted(String messageId, String emoji) =>
+      _reactedMessageKeys.contains('$messageId|$emoji');
 
   void setSyncError(String? message) {
     if (_syncError == message) return;
@@ -124,10 +163,31 @@ class AppState extends ChangeNotifier {
   /// since the user last viewed the News tab.
   int get newNewsCount => _newNewsCount;
 
-  void noteNewNewsArrived(int count) {
+  /// Records newly arrived stories. When the News tab is already visible,
+  /// skips bumping the bottom-nav badge so it never gets stuck stale.
+  void noteNewNewsArrived(int count, {NewsCard? latestCard}) {
     if (count <= 0) return;
-    _newNewsCount += count;
-    notifyListeners();
+    var changed = false;
+    if (!_isFeedTabActive) {
+      _newNewsCount += count;
+      changed = true;
+    }
+    if (latestCard != null) {
+      final now = DateTime.now().toUtc();
+      final notif = AppNotification(
+        id: 'news-${latestCard.id}-${now.millisecondsSinceEpoch}',
+        kind: NotificationKind.news,
+        title: count == 1 ? 'New story arrived' : '$count new stories arrived',
+        body: latestCard.headline,
+        targetId: latestCard.id,
+        actorHandle: latestCard.authorHandle,
+        createdAt: latestCard.createdAt ?? now,
+        isRead: _isFeedTabActive,
+      );
+      _upsertLocalNotification(notif, emitToast: false);
+      changed = true;
+    }
+    if (changed) notifyListeners();
   }
 
   void clearNewNewsBadge() {
@@ -171,6 +231,17 @@ class AppState extends ChangeNotifier {
       final muted = prefs.getStringList(_prefMutedContacts);
       if (muted != null) {
         _mutedContactIds.addAll(muted);
+        changed = true;
+      }
+      final readNotifs = prefs.getStringList(_prefReadNotifIds);
+      if (readNotifs != null) {
+        _readNotificationIds.addAll(readNotifs);
+        for (var i = 0; i < _notifications.length; i++) {
+          if (_readNotificationIds.contains(_notifications[i].id) &&
+              !_notifications[i].isRead) {
+            _notifications[i] = _notifications[i].copyWith(isRead: true);
+          }
+        }
         changed = true;
       }
       final lang = prefs.getString(_prefLanguage);
@@ -392,6 +463,9 @@ class AppState extends ChangeNotifier {
     for (final contact in seedContacts) {
       if (contact.id == id) return contact;
     }
+    for (final user in seedDummyUsers) {
+      if (user.id == id) return user.toContact();
+    }
     return null;
   }
 
@@ -482,6 +556,8 @@ class AppState extends ChangeNotifier {
 
   List<CardComment> commentsFor(NewsCard card) {
     return _commentsByCard.putIfAbsent(card.id, () {
+      // Never inject fake seed comments onto real live Supabase cards.
+      if (isLiveMode) return <CardComment>[];
       final pool = categoryCommentPool[card.category] ?? const <CardComment>[];
       return [...pool];
     });
@@ -503,6 +579,37 @@ class AppState extends ChangeNotifier {
       }
     }
     if (changed) notifyListeners();
+  }
+
+  /// Handles a live realtime `card_comments` INSERT from Supabase.
+  void ingestRemoteComment(String cardId, CardComment comment) {
+    final card = cardById(cardId);
+    final list = card != null
+        ? commentsFor(card)
+        : _commentsByCard.putIfAbsent(cardId, () => []);
+    if (list.any((c) => c.id == comment.id)) return;
+    list.add(comment);
+    if (card != null) {
+      _replaceCard(card.copyWith(commentCount: card.commentCount + 1));
+    }
+    // Notify the user when someone else comments on their post or a watched card.
+    final isMine = comment.authorHandle == _currentHandle;
+    final isRelevant =
+        card != null &&
+        (card.authorHandle == _currentHandle || _commentedIds.contains(cardId));
+    if (!isMine && isRelevant) {
+      final notif = AppNotification(
+        id: 'comment-${comment.id}',
+        kind: NotificationKind.comment,
+        title: 'New comment on your story',
+        body: '${comment.authorHandle}: ${comment.text}',
+        targetId: cardId,
+        actorHandle: comment.authorHandle,
+        createdAt: comment.createdAt ?? DateTime.now().toUtc(),
+      );
+      _upsertLocalNotification(notif, emitToast: true);
+    }
+    notifyListeners();
   }
 
   void addComment(NewsCard card, String text) {
@@ -589,6 +696,50 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Toggles an emoji reaction on a DM message and syncs it to Supabase.
+  void toggleDmReaction(String contactId, DmMessage message, String emoji) {
+    final key = '${message.id}|$emoji';
+    if (_reactedMessageKeys.contains(key)) {
+      _reactedMessageKeys.remove(key);
+      final count = (message.reactions[emoji] ?? 1) - 1;
+      if (count <= 0) {
+        message.reactions.remove(emoji);
+      } else {
+        message.reactions[emoji] = count;
+      }
+    } else {
+      _reactedMessageKeys.add(key);
+      message.reactions[emoji] = (message.reactions[emoji] ?? 0) + 1;
+    }
+    final client = PulseSupabase.client;
+    if (client != null) {
+      unawaited(
+        SupabaseNewsRepository(client)
+            .updateDmReactions(message.id, Map<String, int>.from(message.reactions))
+            .catchError((Object e) {
+              debugPrint('DM reaction sync failed: $e');
+            }),
+      );
+    }
+    notifyListeners();
+  }
+
+  /// Applies a remote realtime reaction UPDATE from `public.dm_messages`.
+  void updateRemoteDmReactions(
+    String contactId,
+    String messageId,
+    Map<String, int> reactions,
+  ) {
+    final list = _threads[contactId];
+    if (list == null) return;
+    final idx = list.indexWhere((m) => m.id == messageId);
+    if (idx < 0) return;
+    list[idx].reactions
+      ..clear()
+      ..addAll(reactions);
+    notifyListeners();
+  }
+
   void _persistDmToRemote(String contactId, DmMessage message) {
     final client = PulseSupabase.client;
     if (client == null) return;
@@ -600,6 +751,14 @@ class AppState extends ChangeNotifier {
             setSyncError('Message kept on this device only (sync failed).');
           }),
     );
+  }
+
+  void _sortThread(List<DmMessage> list) {
+    list.sort((a, b) {
+      final at = a.createdAt?.millisecondsSinceEpoch ?? 0;
+      final bt = b.createdAt?.millisecondsSinceEpoch ?? 0;
+      return at.compareTo(bt);
+    });
   }
 
   /// Replaces/merges DM history loaded from Supabase (`public.dm_messages`).
@@ -615,20 +774,45 @@ class AppState extends ChangeNotifier {
           changed = true;
         }
       }
-      list.sort((a, b) {
-        final at = a.createdAt?.millisecondsSinceEpoch ?? 0;
-        final bt = b.createdAt?.millisecondsSinceEpoch ?? 0;
-        return at.compareTo(bt);
-      });
+      _sortThread(list);
     }
     if (changed) notifyListeners();
   }
 
   /// Appends a single realtime DM message arriving from Supabase.
+  /// Auto-marks read if the user is currently viewing that thread; otherwise
+  /// records a live notification and emits an in-app toast when unmuted.
   void ingestRemoteDm(String contactId, DmMessage message) {
     final list = threadFor(contactId);
     if (list.any((m) => m.id == message.id)) return;
     list.add(message);
+    _sortThread(list);
+
+    if (!message.fromMe) {
+      if (_activeContactId == contactId) {
+        final readAt = (message.createdAt ?? DateTime.now()).toUtc();
+        _lastReadAtByContact[contactId] = readAt;
+        unawaited(_persistReadTime(contactId, readAt));
+      } else if (!isMuted(contactId)) {
+        final contact = contactById(contactId);
+        final sender = contact?.name ?? contactId;
+        final preview = (message.text != null && message.text!.isNotEmpty)
+            ? message.text!
+            : (message.newsId != null ? 'Shared a news card' : 'New message');
+        _upsertLocalNotification(
+          AppNotification(
+            id: 'dm-${message.id}',
+            kind: NotificationKind.dm,
+            title: sender,
+            body: preview,
+            targetId: contactId,
+            actorHandle: contact?.handle,
+            createdAt: message.createdAt ?? DateTime.now().toUtc(),
+          ),
+          emitToast: true,
+        );
+      }
+    }
     notifyListeners();
   }
 
@@ -636,6 +820,107 @@ class AppState extends ChangeNotifier {
     final now = DateTime.now().toUtc();
     _lastReadAtByContact[contactId] = now;
     unawaited(_persistReadTime(contactId, now));
+    // Also mark any DM notifications for this contact as read.
+    var notifChanged = false;
+    for (var i = 0; i < _notifications.length; i++) {
+      final n = _notifications[i];
+      if (!n.isRead && n.kind == NotificationKind.dm && n.targetId == contactId) {
+        _notifications[i] = n.copyWith(isRead: true);
+        _readNotificationIds.add(n.id);
+        notifChanged = true;
+      }
+    }
+    if (notifChanged) {
+      unawaited(_persistSet(_prefReadNotifIds, _readNotificationIds));
+    }
+    notifyListeners();
+  }
+
+  // -- Notification center -----------------------------------------------------
+
+  void _sortNotifications() {
+    _notifications.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (_notifications.length > 100) {
+      _notifications.removeRange(100, _notifications.length);
+    }
+  }
+
+  void _upsertLocalNotification(
+    AppNotification notif, {
+    required bool emitToast,
+  }) {
+    if (_notifications.any((n) => n.id == notif.id)) return;
+    final resolved = _readNotificationIds.contains(notif.id)
+        ? notif.copyWith(isRead: true)
+        : notif;
+    _notifications.insert(0, resolved);
+    _sortNotifications();
+    if (emitToast && !resolved.isRead) {
+      _pendingAlert = resolved;
+    }
+  }
+
+  /// Merges notification history fetched from Supabase `public.notifications`.
+  void loadRemoteNotifications(List<AppNotification> remote) {
+    var changed = false;
+    final existingIds = _notifications.map((n) => n.id).toSet();
+    for (final item in remote) {
+      if (existingIds.add(item.id)) {
+        final mergedRead = item.isRead || _readNotificationIds.contains(item.id);
+        _notifications.add(item.copyWith(isRead: mergedRead));
+        changed = true;
+      }
+    }
+    if (changed) {
+      _sortNotifications();
+      notifyListeners();
+    }
+  }
+
+  /// Handles a live realtime notification INSERT from Supabase.
+  void ingestRemoteNotification(AppNotification item) {
+    final before = _notifications.length;
+    _upsertLocalNotification(item, emitToast: true);
+    if (_notifications.length != before) notifyListeners();
+  }
+
+  void markNotificationRead(String id) {
+    final idx = _notifications.indexWhere((n) => n.id == id);
+    if (idx < 0 || _notifications[idx].isRead) return;
+    _notifications[idx] = _notifications[idx].copyWith(isRead: true);
+    _readNotificationIds.add(id);
+    unawaited(_persistSet(_prefReadNotifIds, _readNotificationIds));
+    final client = PulseSupabase.client;
+    if (client != null && !id.startsWith('dm-') && !id.startsWith('news-') && !id.startsWith('comment-')) {
+      unawaited(
+        SupabaseNewsRepository(client)
+            .markNotificationRead(id)
+            .catchError((Object e) => debugPrint('Notification read sync failed: $e')),
+      );
+    }
+    notifyListeners();
+  }
+
+  void markAllNotificationsRead() {
+    var changed = false;
+    for (var i = 0; i < _notifications.length; i++) {
+      final item = _notifications[i];
+      if (!item.isRead) {
+        _notifications[i] = item.copyWith(isRead: true);
+        _readNotificationIds.add(item.id);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    unawaited(_persistSet(_prefReadNotifIds, _readNotificationIds));
+    final client = PulseSupabase.client;
+    if (client != null) {
+      unawaited(
+        SupabaseNewsRepository(client)
+            .markAllNotificationsRead()
+            .catchError((Object e) => debugPrint('Mark all read sync failed: $e')),
+      );
+    }
     notifyListeners();
   }
 
@@ -682,12 +967,24 @@ class AppState extends ChangeNotifier {
     return count;
   }
 
-  /// Total unread count shown on the Chats navigation badge.
+  /// Total unread count across ALL threads (including the 100 user threads).
   /// Excludes muted conversations so muting genuinely silences notifications.
-  int get totalUnread => seedContacts.fold(
-    0,
-    (sum, c) => sum + (isMuted(c.id) ? 0 : unreadFor(c)),
-  );
+  int get totalUnread {
+    var total = 0;
+    for (final entry in _threads.entries) {
+      if (isMuted(entry.key)) continue;
+      final lastRead = _lastReadAtByContact[entry.key];
+      for (final msg in entry.value) {
+        if (msg.fromMe) continue;
+        final created = msg.createdAt?.toUtc();
+        if (created == null) continue;
+        if (lastRead == null || created.isAfter(lastRead)) {
+          total++;
+        }
+      }
+    }
+    return total;
+  }
 
   String lastPreviewFor(DemoContact contact) {
     final thread = _threads[contact.id];
