@@ -1,9 +1,10 @@
-// Citizen journalism studio (PRD section E) — prototype version.
+// Citizen journalism studio (PRD section E).
 //
 // The user writes a headline + summary, picks a category/cover/location,
-// and taps Publish. A simulated "AI pre-check" (length rules, banned-word
-// and duplicate-headline checks) runs before the card joins the feed with
-// a "User Submitted" badge. Real image upload + ML moderation plug in later.
+// and taps Publish. A local rule-based check (length rules, banned-word
+// list, and duplicate-headline check) runs before the card joins the feed
+// with a "User Submitted" badge. When Supabase is configured, the cover
+// photo uploads to `news-media` and the card saves to `news_cards`.
 
 import 'package:flutter/material.dart';
 
@@ -103,7 +104,13 @@ class _PostNewsPageState extends State<PostNewsPage> {
       );
       return;
     }
-    if (_summaryController.text.trim().isEmpty || _wordCount(summary) < 20) {
+    if (_wordCount(headline) > 10) {
+      setState(
+        () => _headlineError = 'Keep the headline to 10 words or fewer.',
+      );
+      return;
+    }
+    if (summary.isEmpty || _wordCount(summary) < 20) {
       setState(
         () => _summaryError = 'Please write at least 20 words (aim 55–65).',
       );
@@ -117,10 +124,7 @@ class _PostNewsPageState extends State<PostNewsPage> {
       _summaryError = null;
     });
 
-    // Simulated AI pre-check (real ML moderation plugs in here later).
-    await Future.delayed(const Duration(seconds: 1));
-    if (!mounted) return;
-
+    // Local rule check (length, banned words, exact duplicate headline).
     const bannedWords = ['spam', 'hate speech', 'click here to win'];
     final combined = '$headline $summary'.toLowerCase();
     final isDuplicate = widget.state.cards.any(
@@ -130,16 +134,18 @@ class _PostNewsPageState extends State<PostNewsPage> {
     String? rejection;
     if (bannedWords.any(combined.contains)) {
       rejection =
-          'AI pre-check: this looks like spam/harmful content. '
+          'Rule check: this looks like spam or harmful content. '
           'Please rewrite it neutrally.';
     } else if (isDuplicate) {
-      rejection = 'AI pre-check: a card with this exact headline is already in the feed.';
+      rejection =
+          'Rule check: a card with this exact headline is already in the feed.';
     }
 
-    setState(() => _submitting = false);
-
     if (rejection != null) {
-      setState(() => _result = rejection);
+      setState(() {
+        _submitting = false;
+        _result = rejection;
+      });
       return;
     }
 
@@ -210,11 +216,12 @@ class _PostNewsPageState extends State<PostNewsPage> {
     _tagsController.clear();
     _photoBytes = null;
     if (!mounted) return;
-    setState(
-      () => _result = savedRemote
+    setState(() {
+      _submitting = false;
+      _result = savedRemote
           ? 'Published live! Your card is saved to the feed with a “User Submitted” badge.'
-          : 'Published locally (offline/demo mode) with a “User Submitted” badge.',
-    );
+          : 'Published locally (offline/demo mode) with a “User Submitted” badge.';
+    });
     widget.onPublished();
   }
 
@@ -235,9 +242,9 @@ class _PostNewsPageState extends State<PostNewsPage> {
             child: Padding(
               padding: EdgeInsets.all(12),
               child: Text(
-                'Citizen journalism: your post goes through an AI pre-check, '
-                'then appears in the feed as “User Submitted”. High-quality '
-                'posts earn the Verified Citizen badge over time.',
+                'Citizen journalism: your post goes through a local rule check '
+                '(length, banned words, and duplicate headlines), then appears '
+                'in the feed as “User Submitted”.',
                 style: TextStyle(color: PulseColors.mutedForeground),
               ),
             ),
@@ -433,7 +440,7 @@ class _PostNewsPageState extends State<PostNewsPage> {
                 : const Icon(Icons.publish_rounded),
             label: Text(
               _submitting
-                  ? 'AI pre-check running…'
+                  ? 'Checking & publishing…'
                   : AppStrings(widget.state.language).postNewsTitle,
             ),
             style: FilledButton.styleFrom(

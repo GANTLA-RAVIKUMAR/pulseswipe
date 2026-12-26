@@ -1,10 +1,11 @@
-// In-memory app state for the PulseSwipe prototype.
+// App state for PulseSwipe (Instanews).
 //
 // Holds the news cards, the user's interest profile (which the
 // recommendation engine updates on every like/save/share/comment/dislike),
-// comments, and DM threads. Everything lives in memory for now; the
-// repository layer (services/news_repository.dart) is where Firebase /
-// Gemini data will plug in later without changing the UI.
+// comments, and DM threads. User preferences, likes, saves, dislikes,
+// follows, mutes, goal, and DM read times persist locally via
+// SharedPreferences. When Supabase is configured, citizen posts, DMs,
+// comments, and ranking interactions also sync to Postgres.
 
 import 'dart:async';
 
@@ -29,6 +30,14 @@ class AppState extends ChangeNotifier {
   }
 
   static const String _readPrefsPrefix = 'pulseswipe_dm_read_';
+  static const String _prefLikedIds = 'pulseswipe_liked_ids';
+  static const String _prefSavedIds = 'pulseswipe_saved_ids';
+  static const String _prefDislikedIds = 'pulseswipe_disliked_ids';
+  static const String _prefFollowedHandles = 'pulseswipe_followed_handles';
+  static const String _prefMutedContacts = 'pulseswipe_muted_contact_ids';
+  static const String _prefLanguage = 'pulseswipe_language';
+  static const String _prefLocation = 'pulseswipe_location';
+  static const String _prefGoalPrompt = 'pulseswipe_goal_prompt';
 
   late List<NewsCard> _cards;
   late Map<String, List<DmMessage>> _threads;
@@ -50,6 +59,12 @@ class AppState extends ChangeNotifier {
   int _sharesSent = 0;
   int _newNewsCount = 0;
 
+  // Pagination & remote sync status.
+  bool _hasMoreRemote = false;
+  int _nextRemoteOffset = 0;
+  bool _isLoadingMore = false;
+  String? _syncError;
+
   String? _goalPrompt;
   List<GoalInterest> _goalInterests = const [];
 
@@ -64,6 +79,46 @@ class AppState extends ChangeNotifier {
   String get currentName => _currentName;
   bool get hasRealHandle => _currentHandle != guestHandle;
   DateTime? get handleChangedAt => _handleChangedAt;
+  bool get hasMoreRemote => _hasMoreRemote;
+  int get nextRemoteOffset => _nextRemoteOffset;
+  bool get isLoadingMore => _isLoadingMore;
+  String? get syncError => _syncError;
+
+  void setSyncError(String? message) {
+    if (_syncError == message) return;
+    _syncError = message;
+    notifyListeners();
+  }
+
+  void configurePagination({required bool hasMore, required int nextOffset}) {
+    _hasMoreRemote = hasMore;
+    _nextRemoteOffset = nextOffset;
+  }
+
+  void setLoadingMore(bool loading) {
+    if (_isLoadingMore == loading) return;
+    _isLoadingMore = loading;
+    notifyListeners();
+  }
+
+  /// Appends a newly fetched page of cards (deduped by id).
+  void appendCards(
+    List<NewsCard> more, {
+    required bool hasMore,
+    required int nextOffset,
+  }) {
+    final existingIds = _cards.map((c) => c.id).toSet();
+    var added = 0;
+    for (final card in more) {
+      if (existingIds.add(card.id)) {
+        _cards.add(card);
+        added++;
+      }
+    }
+    _hasMoreRemote = hasMore;
+    _nextRemoteOffset = nextOffset;
+    if (added > 0) notifyListeners();
+  }
 
   /// Number of newly arrived stories (from Supabase realtime / refresh)
   /// since the user last viewed the News tab.
@@ -84,6 +139,78 @@ class AppState extends ChangeNotifier {
   /// Triggers a rebuild so live relative timestamps ("5m ago") advance
   /// without requiring a manual page reload.
   void tickClock() => notifyListeners();
+
+  /// Loads per-contact last-read timestamps and local user preferences
+  /// from device storage so state survives app restarts.
+  Future<void> loadLocalState() async {
+    await loadReadState();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var changed = false;
+
+      final liked = prefs.getStringList(_prefLikedIds);
+      if (liked != null) {
+        _likedIds.addAll(liked);
+        changed = true;
+      }
+      final saved = prefs.getStringList(_prefSavedIds);
+      if (saved != null) {
+        _savedIds.addAll(saved);
+        changed = true;
+      }
+      final disliked = prefs.getStringList(_prefDislikedIds);
+      if (disliked != null) {
+        _dislikedIds.addAll(disliked);
+        changed = true;
+      }
+      final followed = prefs.getStringList(_prefFollowedHandles);
+      if (followed != null) {
+        _followedHandles.addAll(followed);
+        changed = true;
+      }
+      final muted = prefs.getStringList(_prefMutedContacts);
+      if (muted != null) {
+        _mutedContactIds.addAll(muted);
+        changed = true;
+      }
+      final lang = prefs.getString(_prefLanguage);
+      if (lang != null && lang.isNotEmpty) {
+        _language = lang;
+        changed = true;
+      }
+      final loc = prefs.getString(_prefLocation);
+      if (loc != null && loc.isNotEmpty) {
+        _location = loc;
+        changed = true;
+      }
+      final goal = prefs.getString(_prefGoalPrompt);
+      if (goal != null && goal.trim().isNotEmpty) {
+        _goalPrompt = goal.trim();
+        _goalInterests = parseGoalInterests(_goalPrompt!);
+        changed = true;
+      }
+
+      if (changed) notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _persistSet(String key, Set<String> values) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(key, values.toList());
+    } catch (_) {}
+  }
+
+  Future<void> _persistString(String key, String? value) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (value == null || value.isEmpty) {
+        await prefs.remove(key);
+      } else {
+        await prefs.setString(key, value);
+      }
+    } catch (_) {}
+  }
 
   /// Loads per-contact last-read timestamps from device storage so read
   /// status survives app restarts. Safe no-op when storage is unavailable.
@@ -194,10 +321,11 @@ class AppState extends ChangeNotifier {
   void setGoal(String prompt) {
     _goalPrompt = prompt.trim();
     _goalInterests = parseGoalInterests(prompt);
+    unawaited(_persistString(_prefGoalPrompt, _goalPrompt));
     notifyListeners();
   }
 
-  // Profile preferences shown on the profile header (session state).
+  // Profile preferences shown on the profile header (persisted locally).
   String _language = 'English';
   String _location = 'All India';
 
@@ -206,11 +334,13 @@ class AppState extends ChangeNotifier {
 
   void setLanguage(String value) {
     _language = value;
+    unawaited(_persistString(_prefLanguage, value));
     notifyListeners();
   }
 
   void setLocation(String value) {
     _location = value;
+    unawaited(_persistString(_prefLocation, value));
     notifyListeners();
   }
 
@@ -219,6 +349,7 @@ class AppState extends ChangeNotifier {
   void clearGoal() {
     _goalPrompt = null;
     _goalInterests = const [];
+    unawaited(_persistString(_prefGoalPrompt, null));
     notifyListeners();
   }
 
@@ -230,6 +361,7 @@ class AppState extends ChangeNotifier {
     profile.categoryAffinity.updateAll((_, _) => 0);
     profile.tagAffinity.clear();
     profile.suppressedUntil.clear();
+    unawaited(_persistString(_prefGoalPrompt, null));
     notifyListeners();
   }
 
@@ -268,6 +400,18 @@ class AppState extends ChangeNotifier {
     if (index >= 0) _cards[index] = updated;
   }
 
+  void _logInteraction(String cardId, String action, double weight) {
+    final client = PulseSupabase.client;
+    if (client == null) return;
+    unawaited(
+      SupabaseNewsRepository(client)
+          .recordInteraction(cardId: cardId, action: action, weight: weight)
+          .catchError((Object e) {
+            debugPrint('Interaction sync failed ($action): $e');
+          }),
+    );
+  }
+
   // -- Feed actions (weights from recommendation.dart) ----------------------
 
   void toggleLike(NewsCard card) {
@@ -279,7 +423,9 @@ class AppState extends ChangeNotifier {
       _likedIds.add(card.id);
       profile.apply(card, FeedWeights.like);
       _replaceCard(card.copyWith(likeCount: card.likeCount + 1));
+      _logInteraction(card.id, 'like', FeedWeights.like);
     }
+    unawaited(_persistSet(_prefLikedIds, _likedIds));
     notifyListeners();
   }
 
@@ -290,7 +436,9 @@ class AppState extends ChangeNotifier {
     } else {
       _savedIds.add(card.id);
       profile.apply(card, FeedWeights.save);
+      _logInteraction(card.id, 'save', FeedWeights.save);
     }
+    unawaited(_persistSet(_prefSavedIds, _savedIds));
     notifyListeners();
   }
 
@@ -303,7 +451,9 @@ class AppState extends ChangeNotifier {
     } else {
       _dislikedIds.add(card.id);
       profile.applyDislike(card);
+      _logInteraction(card.id, 'dislike', FeedWeights.dislikeTagDelta);
     }
+    unawaited(_persistSet(_prefDislikedIds, _dislikedIds));
     notifyListeners();
   }
 
@@ -337,23 +487,63 @@ class AppState extends ChangeNotifier {
     });
   }
 
+  /// Merges comments fetched from Supabase `public.card_comments` (deduped).
+  void mergeRemoteComments(String cardId, List<CardComment> remote) {
+    if (remote.isEmpty) return;
+    final card = cardById(cardId);
+    final list = card != null
+        ? commentsFor(card)
+        : _commentsByCard.putIfAbsent(cardId, () => []);
+    final existingIds = list.map((c) => c.id).toSet();
+    var changed = false;
+    for (final comment in remote) {
+      if (existingIds.add(comment.id)) {
+        list.add(comment);
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
   void addComment(NewsCard card, String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
     final now = DateTime.now().toUtc();
-    commentsFor(card).add(
-      CardComment(
-        id: 'user-comment-${now.microsecondsSinceEpoch}',
-        authorHandle: _currentHandle,
-        text: trimmed,
-        timeLabel: 'now',
-        createdAt: now,
-      ),
+    final local = CardComment(
+      id: 'user-comment-${now.microsecondsSinceEpoch}',
+      authorHandle: _currentHandle,
+      text: trimmed,
+      timeLabel: 'now',
+      createdAt: now,
     );
+    final list = commentsFor(card)..add(local);
     _replaceCard(card.copyWith(commentCount: card.commentCount + 1));
     // Commenting is a moderate positive signal (+0.5), once per card.
     if (_commentedIds.add(card.id)) {
       profile.apply(card, FeedWeights.comment);
+    }
+    _logInteraction(card.id, 'comment', FeedWeights.comment);
+    final client = PulseSupabase.client;
+    if (client != null) {
+      unawaited(
+        SupabaseNewsRepository(client)
+            .insertComment(
+              cardId: card.id,
+              authorHandle: _currentHandle,
+              text: trimmed,
+            )
+            .then((saved) {
+              final idx = list.indexWhere((c) => c.id == local.id);
+              if (idx >= 0) {
+                list[idx] = saved;
+                notifyListeners();
+              }
+            })
+            .catchError((Object e) {
+              debugPrint('Comment sync failed: $e');
+              setSyncError('Comment saved locally only (sync unavailable).');
+            }),
+      );
     }
     notifyListeners();
   }
@@ -374,6 +564,7 @@ class AppState extends ChangeNotifier {
       createdAt: now,
     );
     threadFor(contact.id).add(message);
+    _logInteraction(card.id, 'share', FeedWeights.share);
     _persistDmToRemote(contact.id, message);
     notifyListeners();
   }
@@ -404,7 +595,10 @@ class AppState extends ChangeNotifier {
     unawaited(
       SupabaseNewsRepository(client)
           .insertDmMessage(contactId, message)
-          .catchError((Object _) {}),
+          .catchError((Object e) {
+            debugPrint('DM sync failed: $e');
+            setSyncError('Message kept on this device only (sync failed).');
+          }),
     );
   }
 
@@ -453,6 +647,7 @@ class AppState extends ChangeNotifier {
     if (!_mutedContactIds.add(contactId)) {
       _mutedContactIds.remove(contactId);
     }
+    unawaited(_persistSet(_prefMutedContacts, _mutedContactIds));
     notifyListeners();
   }
 
@@ -464,6 +659,7 @@ class AppState extends ChangeNotifier {
     if (!_followedHandles.add(handle)) {
       _followedHandles.remove(handle);
     }
+    unawaited(_persistSet(_prefFollowedHandles, _followedHandles));
     notifyListeners();
   }
 

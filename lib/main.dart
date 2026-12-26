@@ -1,11 +1,10 @@
-// PulseSwipe — social-first AI short news (prototype).
+// PulseSwipe (Instanews) — social-first AI short news.
 //
-// Phase 1 + UI prototype in one app:
-//   * Vertical swipe news deck with categories and weighted ranking
-//   * Instagram-style DM sharing with rich news cards
-//   * Post News composer with simulated AI pre-check
-// All data is demo/seed data for now; services/news_repository.dart is
-// where Firebase/Gemini data plugs in later.
+// Features:
+//   * Vertical swipe news deck with categories, goal mode, and weighted ranking
+//   * Instagram-style DM sharing with rich news cards & Supabase realtime
+//   * Citizen Post News composer with local rule check + Supabase upload
+//   * Local persistence (SharedPreferences) + Supabase fallback to demo data
 
 import 'dart:async';
 
@@ -30,36 +29,95 @@ import 'localization.dart';
 import 'theme.dart';
 import 'user_profile_page.dart';
 
+void _installErrorBoundary() {
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    debugPrint('Unhandled Flutter error: ${details.exceptionAsString()}');
+  };
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return Material(
+      color: PulseColors.background,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(
+                Icons.error_outline_rounded,
+                size: 40,
+                color: PulseColors.primary,
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Something went wrong',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: PulseColors.foreground,
+                ),
+              ),
+              SizedBox(height: 6),
+              Text(
+                'Please switch tabs or refresh to continue reading.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: PulseColors.mutedForeground),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  };
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  _installErrorBoundary();
   InstallService.instance.init();
 
   // Connect APIs: Supabase first (publishable key via --dart-define),
   // demo seed data as fallback so the app always runs. Key values are
   // never printed. VAPI_API_KEY is validated separately by
   // tool/check_api_keys.ps1 — it is not used by the Flutter client.
-  List<NewsCard>? initialCards;
+  NewsPage? initialPage;
   try {
     final client = await PulseSupabase.init();
     if (client != null) {
-      final fetched = await SupabaseNewsRepository(client).fetchCards();
-      if (fetched.isNotEmpty) initialCards = fetched;
+      final page = await SupabaseNewsRepository(client).fetchPage(
+        limit: SupabaseNewsRepository.defaultPageSize,
+        offset: 0,
+      );
+      if (page.items.isNotEmpty) initialPage = page;
     }
   } catch (e) {
     debugPrint('Supabase cards fetch failed, using demo data: $e');
   }
 
-  runApp(PulseSwipeApp(initialCards: initialCards));
+  runApp(
+    PulseSwipeApp(
+      initialCards: initialPage?.items,
+      initialHasMore: initialPage?.hasMore ?? false,
+      initialNextOffset: initialPage?.nextOffset ?? 0,
+    ),
+  );
 }
 
 // Theme mode (Day/Night only, no System) lives in theme.dart:
 // themeModeNotifier + ThemeToggleIconButton (top-right sun/moon switch).
 
 class PulseSwipeApp extends StatelessWidget {
-  const PulseSwipeApp({super.key, this.initialCards});
+  const PulseSwipeApp({
+    super.key,
+    this.initialCards,
+    this.initialHasMore = false,
+    this.initialNextOffset = 0,
+  });
 
   /// Cards loaded from Supabase at startup; null = built-in demo cards.
   final List<NewsCard>? initialCards;
+  final bool initialHasMore;
+  final int initialNextOffset;
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +130,11 @@ class PulseSwipeApp extends StatelessWidget {
           theme: PulseTheme.data(),
           darkTheme: PulseTheme.data(brightness: Brightness.dark),
           themeMode: mode,
-          home: _ShellPage(initialCards: initialCards),
+          home: _ShellPage(
+            initialCards: initialCards,
+            initialHasMore: initialHasMore,
+            initialNextOffset: initialNextOffset,
+          ),
         );
       },
     );
@@ -80,31 +142,43 @@ class PulseSwipeApp extends StatelessWidget {
 }
 
 class _ShellPage extends StatefulWidget {
-  const _ShellPage({this.initialCards});
+  const _ShellPage({
+    this.initialCards,
+    this.initialHasMore = false,
+    this.initialNextOffset = 0,
+  });
 
   final List<NewsCard>? initialCards;
+  final bool initialHasMore;
+  final int initialNextOffset;
 
   @override
   State<_ShellPage> createState() => _ShellPageState();
 }
 
 class _ShellPageState extends State<_ShellPage> {
-  late final AppState _state = AppState(initialCards: widget.initialCards);
+  late final AppState _state = AppState(initialCards: widget.initialCards)
+    ..configurePagination(
+      hasMore: widget.initialHasMore,
+      nextOffset: widget.initialNextOffset,
+    );
   int _index = 0;
   Timer? _clockTimer;
   RealtimeChannel? _dmChannel;
   StreamSubscription<dynamic>? _authSub;
+  String? _lastShownSyncError;
 
   @override
   void initState() {
     super.initState();
+    _state.addListener(_onStateChanged);
     _clockTimer = Timer.periodic(
       const Duration(minutes: 1),
       (_) => _state.tickClock(),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_loadOwnProfile());
-      unawaited(_state.loadReadState());
+      unawaited(_state.loadLocalState());
       unawaited(_loadAndSubscribeDms());
     });
     _authSub = PulseAuth.authStateChanges.listen((event) {
@@ -118,8 +192,20 @@ class _ShellPageState extends State<_ShellPage> {
     });
   }
 
+  void _onStateChanged() {
+    final err = _state.syncError;
+    if (err == null || err == _lastShownSyncError || !mounted) return;
+    _lastShownSyncError = err;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(err)),
+    );
+    _state.setSyncError(null);
+    _lastShownSyncError = null;
+  }
+
   @override
   void dispose() {
+    _state.removeListener(_onStateChanged);
     _clockTimer?.cancel();
     unawaited(_authSub?.cancel());
     final client = PulseSupabase.client;
@@ -141,7 +227,9 @@ class _ShellPageState extends State<_ShellPage> {
     try {
       final remote = await SupabaseNewsRepository(client).fetchDmMessages();
       _state.loadRemoteDms(remote);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('DM history fetch failed: $e');
+    }
     try {
       _dmChannel = client
           .channel('dm_messages_live')
@@ -160,7 +248,8 @@ class _ShellPageState extends State<_ShellPage> {
             },
           )
           .subscribe();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('DM realtime subscription failed: $e');
       _dmChannel = null;
     }
   }
@@ -977,28 +1066,6 @@ class ProfilePage extends StatelessWidget {
                     ],
                   ),
                 ),
-
-              // TODO(badges): Badge feature parked in this comment for
-              // now — uncomment the Wrap below (and the _badge helper,
-              // minus its ignore comment) to bring badges back:
-              // const SizedBox(height: 12),
-              // Wrap(
-              //   spacing: 8,
-              //   runSpacing: 8,
-              //   children: [
-              //     _badge('First like', state.likedCount > 0),
-              //     _badge('First save', state.savedCount > 0),
-              //     _badge('First share', state.sharesSent > 0),
-              //     _badge('First post', myPosts.isNotEmpty),
-              //     _badge('Goal setter', state.hasGoal),
-              //     _badge('10 views', state.viewedCount >= 10),
-              //     _badge('50 views', state.viewedCount >= 50),
-              //     _badge(
-              //       'Social',
-              //       followingOf(state.currentHandle, state, state.cards).isNotEmpty,
-              //     ),
-              //   ],
-              // ),
             ],
           ),
         );
@@ -1382,32 +1449,6 @@ class ProfilePage extends StatelessWidget {
       MaterialPageRoute<void>(
         builder: (_) =>
             SocialListPage(title: title, profiles: profiles, state: state),
-      ),
-    );
-  }
-
-  // Parked together with the badges Wrap in ProfilePage build — see the
-  // TODO(badges) comment there. Remove this ignore when restoring.
-  // ignore: unused_element
-  Widget _badge(String label, bool unlocked) {
-    return Chip(
-      avatar: Icon(
-        unlocked ? Icons.emoji_events_rounded : Icons.lock_outline_rounded,
-        size: 14,
-        color: unlocked ? PulseColors.primary : PulseColors.mutedForeground,
-      ),
-      label: Text(
-        label,
-        style: TextStyle(
-          color: unlocked
-              ? PulseColors.foreground
-              : PulseColors.mutedForeground,
-          fontWeight: unlocked ? FontWeight.w600 : FontWeight.normal,
-        ),
-      ),
-      backgroundColor: unlocked ? PulseColors.background : PulseColors.muted,
-      side: BorderSide(
-        color: unlocked ? PulseColors.border : Colors.transparent,
       ),
     );
   }

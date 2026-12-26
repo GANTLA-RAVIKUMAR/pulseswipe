@@ -530,7 +530,26 @@ class NewsCardView extends StatelessWidget {
                                       : Colors.white,
                                   active: state.isSaved(current.id),
                                   size: size,
-                                  onPressed: () => state.toggleSave(current),
+                                  onPressed: () {
+                                    final wasSaved = state.isSaved(current.id);
+                                    state.toggleSave(current);
+                                    if (wasSaved) {
+                                      ScaffoldMessenger.of(context)
+                                        ..hideCurrentSnackBar()
+                                        ..showSnackBar(
+                                          SnackBar(
+                                            content: const Text(
+                                              'Removed from Saved',
+                                            ),
+                                            action: SnackBarAction(
+                                              label: 'Undo',
+                                              onPressed: () =>
+                                                  state.toggleSave(current),
+                                            ),
+                                          ),
+                                        );
+                                    }
+                                  },
                                 ),
                                 SizedBox(height: gap),
                                 _railAction(
@@ -673,12 +692,16 @@ class _FeedPageState extends State<FeedPage> {
   final PageController _pageController = PageController();
   final TextEditingController _goalController = TextEditingController();
   final GlobalKey _goalFieldKey = GlobalKey();
+  final FocusNode _feedFocusNode = FocusNode(debugLabel: 'feed-deck');
 
   NewsCategory _filter = NewsCategory.all;
   List<NewsCard> _display = [];
   int _knownCardCount = -1;
+  int _currentPage = 0;
   int _heartBurstKey = 0;
   int _heartBurstIndex = -1;
+  bool _isRefreshing = false;
+  String? _fetchError;
   RealtimeChannel? _realtimeChannel;
   Timer? _pollTimer;
 
@@ -692,6 +715,7 @@ class _FeedPageState extends State<FeedPage> {
     if (client != null && channel != null) {
       unawaited(client.removeChannel(channel));
     }
+    _feedFocusNode.dispose();
     _pageController.dispose();
     _goalController.dispose();
     super.dispose();
@@ -713,28 +737,106 @@ class _FeedPageState extends State<FeedPage> {
   /// Refresh tap: fetch real new cards and live counts from Supabase.
   /// If nothing new arrived, still re-rank in place with honest feedback.
   Future<void> _attemptRefresh() async {
+    if (_isRefreshing) return;
     final messenger = ScaffoldMessenger.of(context);
     var hasFresh = false;
+    var failed = false;
     final client = PulseSupabase.client;
+    setState(() {
+      _isRefreshing = true;
+      _fetchError = null;
+    });
     if (client != null) {
       try {
-        final fetched = await SupabaseNewsRepository(client).fetchCards();
+        final page = await SupabaseNewsRepository(client).fetchPage(
+          limit: SupabaseNewsRepository.defaultPageSize,
+          offset: 0,
+        );
         final existingIds = state.cards.map((c) => c.id).toSet();
-        hasFresh = fetched.any((c) => !existingIds.contains(c.id));
-        if (fetched.isNotEmpty) state.setCards(fetched);
-      } catch (_) {
+        hasFresh = page.items.any((c) => !existingIds.contains(c.id));
+        if (page.items.isNotEmpty) {
+          state.setCards(page.items);
+          state.configurePagination(
+            hasMore: page.hasMore,
+            nextOffset: page.nextOffset,
+          );
+        }
+      } catch (e) {
+        debugPrint('Feed refresh failed: $e');
+        failed = true;
         hasFresh = false;
       }
     }
     _refresh(jumpToFirst: true);
     if (!mounted) return;
+    setState(() {
+      _isRefreshing = false;
+      _fetchError = failed ? 'Could not refresh feed. Showing cached stories.' : null;
+    });
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          hasFresh ? 'Latest news updated' : 'Feed is up to date',
+          failed
+              ? 'Refresh failed — showing cached stories'
+              : (hasFresh ? 'Latest news updated' : 'Feed is up to date'),
         ),
+        action: failed
+            ? SnackBarAction(
+                label: 'Retry',
+                onPressed: () => unawaited(_attemptRefresh()),
+              )
+            : null,
       ),
     );
+  }
+
+  Future<void> _loadMoreIfNeeded(int index) async {
+    final client = PulseSupabase.client;
+    if (client == null || !state.hasMoreRemote || state.isLoadingMore) return;
+    if (index < _display.length - 3) return;
+    state.setLoadingMore(true);
+    try {
+      final page = await SupabaseNewsRepository(client).fetchPage(
+        limit: SupabaseNewsRepository.defaultPageSize,
+        offset: state.nextRemoteOffset,
+      );
+      state.appendCards(
+        page.items,
+        hasMore: page.hasMore,
+        nextOffset: page.nextOffset,
+      );
+      _refresh();
+    } catch (e) {
+      debugPrint('Pagination fetch failed: $e');
+      if (mounted) {
+        setState(() => _fetchError = 'Could not load more stories.');
+      }
+    } finally {
+      state.setLoadingMore(false);
+    }
+  }
+
+  void _stepPage(int delta) {
+    if (_display.isEmpty || !_pageController.hasClients) return;
+    final target = (_currentPage + delta).clamp(0, _display.length - 1);
+    if (target == _currentPage) return;
+    unawaited(
+      _pageController.animateToPage(
+        target,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  void _toggleLikeCurrent() {
+    if (_currentPage < 0 || _currentPage >= _display.length) return;
+    state.toggleLike(_display[_currentPage]);
+  }
+
+  void _toggleSaveCurrent() {
+    if (_currentPage < 0 || _currentPage >= _display.length) return;
+    state.toggleSave(_display[_currentPage]);
   }
 
   void _subscribeRealtime() {
@@ -748,11 +850,14 @@ class _FeedPageState extends State<FeedPage> {
             schema: 'public',
             table: 'news_cards',
             callback: (payload) => unawaited(
-              _onRemoteChange(silent: payload.eventType != PostgresChangeEvent.insert),
+              _onRemoteChange(
+                silent: payload.eventType != PostgresChangeEvent.insert,
+              ),
             ),
           )
           .subscribe();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Feed realtime subscription failed: $e');
       _realtimeChannel = null;
     }
   }
@@ -761,11 +866,19 @@ class _FeedPageState extends State<FeedPage> {
     final client = PulseSupabase.client;
     if (client == null || !mounted) return;
     try {
-      final fetched = await SupabaseNewsRepository(client).fetchCards();
-      if (fetched.isEmpty) return;
+      final page = await SupabaseNewsRepository(client).fetchPage(
+        limit: SupabaseNewsRepository.defaultPageSize,
+        offset: 0,
+      );
+      if (page.items.isEmpty) return;
       final existingIds = state.cards.map((c) => c.id).toSet();
-      final newCount = fetched.where((c) => !existingIds.contains(c.id)).length;
-      state.setCards(fetched);
+      final newCount =
+          page.items.where((c) => !existingIds.contains(c.id)).length;
+      state.setCards(page.items);
+      state.configurePagination(
+        hasMore: page.hasMore,
+        nextOffset: page.nextOffset,
+      );
       _refresh();
       if (newCount > 0) {
         state.noteNewNewsArrived(newCount);
@@ -781,7 +894,9 @@ class _FeedPageState extends State<FeedPage> {
           );
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Remote feed sync failed: $e');
+    }
   }
 
   void _onDoubleTapCard(int index) {
@@ -843,8 +958,11 @@ class _FeedPageState extends State<FeedPage> {
       _display = rankFeed(filtered, state.profile, seenIds: state.seenIds);
     }
     _knownCardCount = state.cards.length;
-    if (jumpToFirst && _pageController.hasClients) {
-      _pageController.jumpToPage(0);
+    if (jumpToFirst) {
+      _currentPage = 0;
+      if (_pageController.hasClients) _pageController.jumpToPage(0);
+    } else if (_currentPage >= _display.length) {
+      _currentPage = _display.isEmpty ? 0 : _display.length - 1;
     }
     if (mounted) setState(() {});
   }
@@ -852,6 +970,48 @@ class _FeedPageState extends State<FeedPage> {
   void _selectCategory(NewsCategory category) {
     setState(() => _filter = category);
     _refresh(jumpToFirst: true);
+  }
+
+  Widget _buildLoadingSkeleton() {
+    final surface = Theme.of(context).colorScheme.surface;
+    final placeholder = Theme.of(context).dividerColor.withValues(alpha: 0.35);
+    return Column(
+      children: [
+        Expanded(
+          flex: 11,
+          child: Container(
+            width: double.infinity,
+            color: placeholder,
+            alignment: Alignment.center,
+            child: const CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+        ),
+        Expanded(
+          flex: 9,
+          child: Container(
+            width: double.infinity,
+            color: surface,
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(height: 14, width: 160, color: placeholder),
+                const SizedBox(height: 14),
+                Container(height: 22, width: double.infinity, color: placeholder),
+                const SizedBox(height: 8),
+                Container(height: 22, width: 220, color: placeholder),
+                const SizedBox(height: 16),
+                Container(height: 14, width: double.infinity, color: placeholder),
+                const SizedBox(height: 8),
+                Container(height: 14, width: double.infinity, color: placeholder),
+                const SizedBox(height: 8),
+                Container(height: 14, width: 180, color: placeholder),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -868,181 +1028,262 @@ class _FeedPageState extends State<FeedPage> {
           key: _scaffoldKey,
           drawer: _buildDrawer(),
           // Readable measure on large/web screens (skill: layout).
-          body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Stack(
-                children: [
-                  if (_display.isEmpty)
-                    _buildEmpty()
-                  else
-                    PageView.builder(
-                      controller: _pageController,
-                      scrollDirection: Axis.vertical,
-                      itemCount: _display.length,
-                      onPageChanged: (index) {
-                        if (index < _display.length) {
-                          state.markSeen(_display[index].id);
-                          state.recordView(_display[index].id);
-                        }
-                        unawaited(SoundService.instance.playPageTurn());
-                      },
-                      itemBuilder: (context, index) {
-                        final card = _display[index];
-                        // RepaintBoundary per card (Flutter stack guideline).
-                        return RepaintBoundary(
-                          child: AnimatedBuilder(
-                            animation: _pageController,
-                            builder: (context, child) {
-                              // Way2News-style transition: neighbouring
-                              // cards scale down + fade while swiping.
-                              final page = _pageController.hasClients
-                                  ? (_pageController.page ?? index.toDouble())
-                                  : index.toDouble();
-                              final delta = (index - page).abs().clamp(
-                                0.0,
-                                1.0,
-                              );
-                              return Opacity(
-                                opacity: 1 - delta * 0.35,
-                                child: Transform.scale(
-                                  scale: 1 - delta * 0.06,
-                                  child: child,
-                                ),
-                              );
-                            },
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                GestureDetector(
-                                  onDoubleTap: () => _onDoubleTapCard(index),
-                                  onHorizontalDragEnd: (details) {
-                                    final velocity =
-                                        details.primaryVelocity ?? 0;
-                                    if (velocity < -350) {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) => SourcePage(
-                                            card: card,
-                                            language: state.language,
-                                          ),
-                                        ),
-                                      );
-                                    } else if (velocity > 350) {
-                                      _scaffoldKey.currentState?.openDrawer();
-                                    }
-                                  },
-                                  child: NewsCardView(
-                                    card: card,
-                                    state: state,
-                                    showHint: index == 0,
-                                  ),
-                                ),
-                                if (_heartBurstIndex == index &&
-                                    _heartBurstKey > 0)
-                                  Positioned.fill(
-                                    child: IgnorePointer(
-                                      child: Center(
-                                        child: TweenAnimationBuilder<double>(
-                                          key: ValueKey(_heartBurstKey),
-                                          tween: Tween(begin: 0, end: 1),
-                                          duration: const Duration(
-                                            milliseconds: 650,
-                                          ),
-                                          builder: (context, t, _) {
-                                            final scale =
-                                                0.6 +
-                                                Curves.easeOutBack.transform(
-                                                      t,
-                                                    ) *
-                                                    0.5;
-                                            final opacity = t < 0.6
-                                                ? t / 0.6
-                                                : 1 - (t - 0.6) / 0.4;
-                                            return Opacity(
-                                              opacity: opacity.clamp(0.0, 1.0),
-                                              child: Transform.scale(
-                                                scale: scale,
-                                                child: const Icon(
-                                                  Icons.favorite_rounded,
-                                                  size: 110,
-                                                  color: PulseColors.primary,
-                                                ),
+          body: CallbackShortcuts(
+            bindings: <ShortcutActivator, VoidCallback>{
+              const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                  _stepPage(1),
+              const SingleActivator(LogicalKeyboardKey.keyJ): () =>
+                  _stepPage(1),
+              const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                  _stepPage(-1),
+              const SingleActivator(LogicalKeyboardKey.keyK): () =>
+                  _stepPage(-1),
+              const SingleActivator(LogicalKeyboardKey.keyL):
+                  _toggleLikeCurrent,
+              const SingleActivator(LogicalKeyboardKey.keyS):
+                  _toggleSaveCurrent,
+              const SingleActivator(LogicalKeyboardKey.keyR): () =>
+                  unawaited(_attemptRefresh()),
+            },
+            child: Focus(
+              focusNode: _feedFocusNode,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Stack(
+                    children: [
+                      if (_isRefreshing && _display.isEmpty)
+                        _buildLoadingSkeleton()
+                      else if (_display.isEmpty)
+                        _buildEmpty()
+                      else
+                        PageView.builder(
+                          controller: _pageController,
+                          scrollDirection: Axis.vertical,
+                          itemCount: _display.length,
+                          onPageChanged: (index) {
+                            _currentPage = index;
+                            if (index < _display.length) {
+                              state.markSeen(_display[index].id);
+                              state.recordView(_display[index].id);
+                            }
+                            unawaited(_loadMoreIfNeeded(index));
+                            unawaited(SoundService.instance.playPageTurn());
+                          },
+                          itemBuilder: (context, index) {
+                            final card = _display[index];
+                            // RepaintBoundary per card (Flutter stack guideline).
+                            return RepaintBoundary(
+                              child: AnimatedBuilder(
+                                animation: _pageController,
+                                builder: (context, child) {
+                                  // Way2News-style transition: neighbouring
+                                  // cards scale down + fade while swiping.
+                                  final page = _pageController.hasClients
+                                      ? (_pageController.page ??
+                                          index.toDouble())
+                                      : index.toDouble();
+                                  final delta = (index - page).abs().clamp(
+                                    0.0,
+                                    1.0,
+                                  );
+                                  return Opacity(
+                                    opacity: 1 - delta * 0.35,
+                                    child: Transform.scale(
+                                      scale: 1 - delta * 0.06,
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    GestureDetector(
+                                      onDoubleTap: () =>
+                                          _onDoubleTapCard(index),
+                                      onHorizontalDragEnd: (details) {
+                                        final velocity =
+                                            details.primaryVelocity ?? 0;
+                                        if (velocity < -350) {
+                                          Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) => SourcePage(
+                                                card: card,
+                                                language: state.language,
                                               ),
-                                            );
-                                          },
+                                            ),
+                                          );
+                                        } else if (velocity > 350) {
+                                          _scaffoldKey.currentState
+                                              ?.openDrawer();
+                                        }
+                                      },
+                                      child: NewsCardView(
+                                        card: card,
+                                        state: state,
+                                        showHint: index == 0,
+                                      ),
+                                    ),
+                                    if (_heartBurstIndex == index &&
+                                        _heartBurstKey > 0)
+                                      Positioned.fill(
+                                        child: IgnorePointer(
+                                          child: Center(
+                                            child:
+                                                TweenAnimationBuilder<double>(
+                                              key: ValueKey(_heartBurstKey),
+                                              tween: Tween(begin: 0, end: 1),
+                                              duration: const Duration(
+                                                milliseconds: 650,
+                                              ),
+                                              builder: (context, t, _) {
+                                                final scale =
+                                                    0.6 +
+                                                    Curves.easeOutBack
+                                                            .transform(t) *
+                                                        0.5;
+                                                final opacity = t < 0.6
+                                                    ? t / 0.6
+                                                    : 1 - (t - 0.6) / 0.4;
+                                                return Opacity(
+                                                  opacity: opacity.clamp(
+                                                    0.0,
+                                                    1.0,
+                                                  ),
+                                                  child: Transform.scale(
+                                                    scale: scale,
+                                                    child: const Icon(
+                                                      Icons.favorite_rounded,
+                                                      size: 110,
+                                                      color:
+                                                          PulseColors.primary,
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
                                         ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+
+                      // Subtle retry banner when a remote fetch/refresh fails.
+                      if (_fetchError != null)
+                        Positioned(
+                          top: MediaQuery.of(context).padding.top + 56,
+                          left: 12,
+                          right: 12,
+                          child: Material(
+                            color: PulseColors.primary,
+                            borderRadius: BorderRadius.circular(10),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.cloud_off_rounded,
+                                    color: Colors.white,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _fetchError!,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
                                       ),
                                     ),
                                   ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-
-                  // Gesture hint moved into the first card's dock
-                  // (see NewsCardView.showHint) — no overlay over text.
-
-                  // Top bar
-                  Positioned(
-                    top: MediaQuery.of(context).padding.top + 8,
-                    left: 12,
-                    right: 12,
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 64,
-                          child: Align(
-                            alignment: Alignment.center,
-                            child: _topBarButton(
-                              icon: Icons.menu_rounded,
-                              tooltip: 'Categories',
-                              onPressed: () =>
-                                  _scaffoldKey.currentState?.openDrawer(),
+                                  TextButton(
+                                    onPressed: () =>
+                                        unawaited(_attemptRefresh()),
+                                    child: const Text(
+                                      'Retry',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                        Expanded(
-                          child: Text(
-                            state.hasGoal
-                                ? '${strings.categoryLabel(_filter)} • ${strings.goalSuffix}'
-                                : strings.categoryLabel(_filter),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 17,
-                              shadows: [
-                                Shadow(color: Color(0x59000000), blurRadius: 6),
-                              ],
+
+                      // Top bar
+                      Positioned(
+                        top: MediaQuery.of(context).padding.top + 8,
+                        left: 12,
+                        right: 12,
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 64,
+                              child: Align(
+                                alignment: Alignment.center,
+                                child: _topBarButton(
+                                  icon: Icons.menu_rounded,
+                                  tooltip: 'Categories',
+                                  onPressed: () =>
+                                      _scaffoldKey.currentState?.openDrawer(),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 104,
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const ThemeToggleIconButton(
+                            Expanded(
+                              child: Text(
+                                state.hasGoal
+                                    ? '${strings.categoryLabel(_filter)} • ${strings.goalSuffix}'
+                                    : strings.categoryLabel(_filter),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
                                   color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 17,
+                                  shadows: [
+                                    Shadow(
+                                      color: Color(0x59000000),
+                                      blurRadius: 6,
+                                    ),
+                                  ],
                                 ),
-                                _topBarButton(
-                                  icon: Icons.refresh_rounded,
-                                  tooltip: 'Refresh feed',
-                                  onPressed: () => unawaited(_attemptRefresh()),
-                                ),
-                              ],
+                              ),
                             ),
-                          ),
+                            SizedBox(
+                              width: 104,
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const ThemeToggleIconButton(
+                                      color: Colors.white,
+                                    ),
+                                    _topBarButton(
+                                      icon: Icons.refresh_rounded,
+                                      tooltip: 'Refresh feed',
+                                      onPressed: () =>
+                                          unawaited(_attemptRefresh()),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -1895,6 +2136,17 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
 
 void showCommentsSheet(BuildContext context, AppState state, NewsCard card) {
   final controller = TextEditingController();
+  final client = PulseSupabase.client;
+  if (client != null) {
+    unawaited(
+      SupabaseNewsRepository(client)
+          .fetchComments(card.id)
+          .then((remote) => state.mergeRemoteComments(card.id, remote))
+          .catchError((Object e) {
+            debugPrint('Comments fetch failed: $e');
+          }),
+    );
+  }
 
   showModalBottomSheet<void>(
     context: context,

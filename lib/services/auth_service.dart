@@ -40,11 +40,9 @@ class PulseAuth {
   /// pulseswipe://login-callback.
   static Future<void> signInWithGoogle() async {
     var client = _client;
-    if (client == null) {
-      // Lazy retry: startup init may have failed transiently (e.g.
-      // storage blocked in an in-app browser) — try once more now.
-      client = await PulseSupabase.init();
-    }
+    // Lazy retry: startup init may have failed transiently (e.g.
+    // storage blocked in an in-app browser) — try once more now.
+    client ??= await PulseSupabase.init();
     if (client == null) {
       throw Exception(
         'Google sign-in is not available right now. Please try again later.',

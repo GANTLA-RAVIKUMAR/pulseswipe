@@ -1,8 +1,8 @@
-// Data-source boundary for news cards.
+// Data-source boundary for news cards, comments, DMs, and interactions.
 //
 // The UI only depends on this interface:
 //   * DemoNewsRepository — built-in seed cards, always available.
-//   * SupabaseNewsRepository — reads the `news_cards` table (publishable
+//   * SupabaseNewsRepository — reads/writes Supabase tables (publishable
 //     key client; see supabase_client.dart). The Gemini pipeline writes
 //     finished cards into the same table with the secret key server-side.
 
@@ -11,32 +11,87 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../demo_data.dart';
 import '../models.dart';
 
+/// One paginated slice of news cards with cursor metadata.
+class NewsPage {
+  const NewsPage({
+    required this.items,
+    required this.hasMore,
+    required this.nextOffset,
+  });
+
+  final List<NewsCard> items;
+  final bool hasMore;
+  final int nextOffset;
+}
+
 abstract class NewsRepository {
   Future<List<NewsCard>> fetchCards();
+
+  Future<NewsPage> fetchPage({int limit = 30, int offset = 0});
 }
 
 /// Prototype repository: returns the built-in demo cards.
 class DemoNewsRepository implements NewsRepository {
-  const DemoNewsRepository();
+  const DemoNewsRepository({this.cards});
+
+  final List<NewsCard>? cards;
+
+  List<NewsCard> get _source => cards ?? seedCards;
 
   @override
-  Future<List<NewsCard>> fetchCards() async => seedCards;
+  Future<List<NewsCard>> fetchCards() async => _source;
+
+  @override
+  Future<NewsPage> fetchPage({int limit = 30, int offset = 0}) async {
+    final source = _source;
+    if (offset >= source.length || limit <= 0) {
+      return NewsPage(items: const [], hasMore: false, nextOffset: source.length);
+    }
+    final end = (offset + limit).clamp(0, source.length);
+    return NewsPage(
+      items: source.sublist(offset, end),
+      hasMore: end < source.length,
+      nextOffset: end,
+    );
+  }
 }
 
-/// Reads published cards from Supabase (`public.news_cards`).
+/// Reads and writes PulseSwipe data through Supabase (`public.*` tables).
 class SupabaseNewsRepository implements NewsRepository {
   SupabaseNewsRepository(this._client);
+
+  static const int defaultPageSize = 30;
 
   final SupabaseClient _client;
 
   @override
   Future<List<NewsCard>> fetchCards() async {
+    final page = await fetchPage(limit: 100, offset: 0);
+    return page.items;
+  }
+
+  @override
+  Future<NewsPage> fetchPage({
+    int limit = defaultPageSize,
+    int offset = 0,
+  }) async {
+    final safeLimit = limit.clamp(1, 200);
+    final safeOffset = offset < 0 ? 0 : offset;
+    // Fetch one extra row to determine whether another page exists.
     final rows = await _client
         .from('news_cards')
         .select()
         .order('created_at', ascending: false)
-        .order('v_score', ascending: false);
-    return rows.map(_fromRow).toList();
+        .order('v_score', ascending: false)
+        .range(safeOffset, safeOffset + safeLimit);
+    final hasMore = rows.length > safeLimit;
+    final slice = hasMore ? rows.sublist(0, safeLimit) : rows;
+    final items = slice.map(cardFromRow).toList();
+    return NewsPage(
+      items: items,
+      hasMore: hasMore,
+      nextOffset: safeOffset + items.length,
+    );
   }
 
   /// Inserts a citizen-submitted card into `public.news_cards`
@@ -64,7 +119,51 @@ class SupabaseNewsRepository implements NewsRepository {
         .insert(payload)
         .select()
         .single();
-    return _fromRow(row);
+    return cardFromRow(row);
+  }
+
+  /// Loads comments attached to [cardId], oldest -> newest.
+  Future<List<CardComment>> fetchComments(String cardId) async {
+    final rows = await _client
+        .from('card_comments')
+        .select()
+        .eq('card_id', cardId)
+        .order('created_at', ascending: true);
+    return rows.map(commentFromRow).toList();
+  }
+
+  /// Inserts a comment into `public.card_comments` (Postgres generates UUID id).
+  Future<CardComment> insertComment({
+    required String cardId,
+    required String authorHandle,
+    required String text,
+  }) async {
+    final trimmed = text.trim();
+    final safeText = trimmed.length > 500 ? trimmed.substring(0, 500) : trimmed;
+    final row = await _client
+        .from('card_comments')
+        .insert({
+          'card_id': cardId,
+          'author_handle': authorHandle,
+          'text': safeText,
+          'time_label': 'now',
+        })
+        .select()
+        .single();
+    return commentFromRow(row);
+  }
+
+  /// Logs a ranking interaction in `public.user_interactions`.
+  Future<void> recordInteraction({
+    required String cardId,
+    required String action,
+    required double weight,
+  }) async {
+    await _client.from('user_interactions').insert({
+      'card_id': cardId,
+      'action': action,
+      'weight': weight,
+    });
   }
 
   /// Loads DM history grouped by `contact_id` ordered oldest → newest.
@@ -94,6 +193,16 @@ class SupabaseNewsRepository implements NewsRepository {
     });
   }
 
+  static CardComment commentFromRow(Map<String, dynamic> row) {
+    return CardComment(
+      id: row['id'] as String? ?? '',
+      authorHandle: row['author_handle'] as String? ?? '@unknown',
+      text: row['text'] as String? ?? '',
+      timeLabel: row['time_label'] as String? ?? 'now',
+      createdAt: _parseDate(row['created_at']),
+    );
+  }
+
   static DmMessage dmFromRow(Map<String, dynamic> row) {
     final rawReactions = row['reactions'];
     final reactions = <String, int>{};
@@ -121,7 +230,7 @@ class SupabaseNewsRepository implements NewsRepository {
   static int _int(Object? value) =>
       value is num ? value.toInt() : int.tryParse('$value') ?? 0;
 
-  static NewsCard _fromRow(Map<String, dynamic> row) {
+  static NewsCard cardFromRow(Map<String, dynamic> row) {
     final categoryName = row['category'] as String? ?? 'local';
     final category = NewsCategory.values.firstWhere(
       (c) => c.name == categoryName,
