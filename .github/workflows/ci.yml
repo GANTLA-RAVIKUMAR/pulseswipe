@@ -19,6 +19,7 @@ jobs:
       # fail CI; errors/warnings still fail.
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+      - run: flutter build web --base-href "/"
 
   supabase:
     name: Supabase migrations + seed (local stack)

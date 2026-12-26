@@ -1,0 +1,11 @@
+.git
+.github
+.dart_tool
+android
+ios
+test
+tool
+automation
+supabase
+.env*
+!build/web
