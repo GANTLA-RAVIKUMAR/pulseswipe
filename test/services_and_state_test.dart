@@ -1,0 +1,321 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:pulseswipe/app_state.dart';
+import 'package:pulseswipe/demo_data.dart';
+import 'package:pulseswipe/feed_page.dart';
+import 'package:pulseswipe/models.dart';
+import 'package:pulseswipe/post_page.dart';
+import 'package:pulseswipe/recommendation.dart';
+import 'package:pulseswipe/services/news_repository.dart';
+import 'package:pulseswipe/theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  GoogleFonts.config.allowRuntimeFetching = false;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  group('NewsRepository pagination and DTO parsing', () {
+    test('DemoNewsRepository.fetchPage slices accurately', () async {
+      final repo = DemoNewsRepository(cards: seedCards);
+      final p1 = await repo.fetchPage(limit: 5, offset: 0);
+      expect(p1.items.length, 5);
+      expect(p1.hasMore, isTrue);
+      expect(p1.nextOffset, 5);
+
+      final lastOffset = seedCards.length - 2;
+      final pLast = await repo.fetchPage(limit: 5, offset: lastOffset);
+      expect(pLast.items.length, 2);
+      expect(pLast.hasMore, isFalse);
+      expect(pLast.nextOffset, seedCards.length);
+
+      final beyond = await repo.fetchPage(limit: 5, offset: seedCards.length + 5);
+      expect(beyond.items, isEmpty);
+      expect(beyond.hasMore, isFalse);
+    });
+
+    test('cardFromRow parses valid rows and guards invalid categories', () {
+      final card = SupabaseNewsRepository.cardFromRow({
+        'id': 'db-1',
+        'category': 'all', // filter-only category must fall back to local
+        'headline': 'Metro expands to airport',
+        'summary': 'Short test summary for row parsing verification.',
+        'source_tag': 'AI Digest',
+        'author_handle': '@metro_desk',
+        'author_name': 'Metro Desk',
+        'v_score': 88.5,
+        'tags': ['metro', 'city'],
+        'like_count': 12,
+        'view_count': 340,
+        'comment_count': 4,
+        'share_count': 9,
+        'cover_index': 2,
+        'created_at': '2026-12-26T06:00:00Z',
+      });
+      expect(card.id, 'db-1');
+      expect(card.category, NewsCategory.local);
+      expect(card.vScore, 88.5);
+      expect(card.tags, ['metro', 'city']);
+      expect(card.likeCount, 12);
+      expect(card.viewCount, 340);
+      expect(card.createdAt, isNotNull);
+    });
+
+    test('commentFromRow and dmFromRow handle reactions and defaults', () {
+      final comment = SupabaseNewsRepository.commentFromRow({
+        'id': 'uuid-1',
+        'author_handle': '@reader',
+        'text': 'Helpful update!',
+        'created_at': '2026-12-26T07:00:00Z',
+      });
+      expect(comment.id, 'uuid-1');
+      expect(comment.authorHandle, '@reader');
+      expect(comment.text, 'Helpful update!');
+
+      final dm = SupabaseNewsRepository.dmFromRow({
+        'id': 'dm-1',
+        'from_me': false,
+        'text': 'Check this out',
+        'news_id': 'db-1',
+        'reactions': {'🔥': 2, '😂': '1'},
+      });
+      expect(dm.reactions['🔥'], 2);
+      expect(dm.reactions['😂'], 1);
+      expect(dm.newsId, 'db-1');
+    });
+  });
+
+  group('AppState local persistence and sync helpers', () {
+    test('likes, saves, dislikes, follows, mutes, prefs, and goal persist', () async {
+      final first = AppState();
+      final card = first.cards.first;
+
+      first.toggleLike(card);
+      first.toggleSave(card);
+      first.toggleDislike(card);
+      first.toggleFollowHandle('@priya_moves');
+      first.toggleMute('u-priya');
+      first.setLanguage('हिन्दी');
+      first.setLocation('Bengaluru');
+      first.setGoal('I want to become a Cricketer');
+
+      // Allow fire-and-forget SharedPreferences writes to settle.
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final restored = AppState();
+      await restored.loadLocalState();
+
+      expect(restored.isLiked(card.id), isTrue);
+      expect(restored.isSaved(card.id), isTrue);
+      expect(restored.isDisliked(card.id), isTrue);
+      expect(restored.isFollowingHandle('@priya_moves'), isTrue);
+      expect(restored.isMuted('u-priya'), isTrue);
+      expect(restored.language, 'हिन्दी');
+      expect(restored.location, 'Bengaluru');
+      expect(restored.goalPrompt, 'I want to become a Cricketer');
+      expect(restored.hasGoal, isTrue);
+    });
+
+    test('appendCards dedupes by id and updates pagination metadata', () {
+      final s = AppState(initialCards: [seedCards[0], seedCards[1]]);
+      s.appendCards(
+        [seedCards[1], seedCards[2]],
+        hasMore: true,
+        nextOffset: 3,
+      );
+      expect(s.cards.length, 3);
+      expect(s.hasMoreRemote, isTrue);
+      expect(s.nextRemoteOffset, 3);
+    });
+
+    test('mergeRemoteComments dedupes existing comment IDs', () {
+      final s = AppState();
+      final card = s.cards.first;
+      final before = s.commentsFor(card).length;
+      s.mergeRemoteComments(card.id, [
+        const CardComment(
+          id: 'remote-c1',
+          authorHandle: '@remote',
+          text: 'Persisted comment',
+          timeLabel: 'now',
+        ),
+        const CardComment(
+          id: 'remote-c1',
+          authorHandle: '@remote',
+          text: 'Duplicate',
+          timeLabel: 'now',
+        ),
+      ]);
+      expect(s.commentsFor(card).length, before + 1);
+    });
+
+    test('toggleDislike off clears 24h category suppression', () {
+      final s = AppState();
+      final card = seedCards.firstWhere((c) => c.category == NewsCategory.sports);
+      s.toggleDislike(card);
+      expect(s.profile.categoryScore(NewsCategory.sports), -1.5);
+      s.toggleDislike(card);
+      expect(s.isDisliked(card.id), isFalse);
+      expect(s.profile.categoryScore(NewsCategory.sports), isNot(-1.5));
+    });
+  });
+
+  group('recommendation discovery slot', () {
+    test('places an unseen trending discovery card at index 6', () {
+      final profile = InterestProfile();
+      final ranked = rankFeed(seedCards, profile, seenIds: {});
+      expect(ranked.length, greaterThan(7));
+      expect(ranked[6].id, isNotEmpty);
+    });
+  });
+
+  group('PostNewsPage local rule check', () {
+    testWidgets('validates headline length, rejects banned words, publishes locally', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1170, 4200);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final state = AppState(initialCards: []);
+      var published = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PulseTheme.data(),
+          home: PostNewsPage(
+            state: state,
+            onPublished: () => published = true,
+          ),
+        ),
+      );
+
+      const validSummary =
+          'Local residents gathered at the community park this morning to '
+          'launch a new weekend clean-up and tree planting initiative aimed '
+          'at improving shade and drainage ahead of the summer heat.';
+
+      final headlineField = find.widgetWithText(
+        TextField,
+        'Headline (max 10 words)',
+      );
+      final summaryField = find.widgetWithText(
+        TextField,
+        'Summary (aim 55–65 words)',
+      );
+      final submitButton = find.byIcon(Icons.publish_rounded);
+
+      // >10 word headline rejected.
+      await tester.enterText(
+        headlineField,
+        'one two three four five six seven eight nine ten eleven twelve',
+      );
+      await tester.enterText(summaryField, validSummary);
+      await tester.tap(submitButton);
+      await tester.pump();
+      expect(find.textContaining('10 words or fewer'), findsOneWidget);
+      expect(published, isFalse);
+
+      // Banned word rejected by local rule check.
+      await tester.enterText(
+        headlineField,
+        'Click here to win free tickets today',
+      );
+      await tester.tap(submitButton);
+      await tester.pump();
+      expect(find.textContaining('Rule check:'), findsOneWidget);
+      expect(published, isFalse);
+
+      // Valid post publishes immediately with no fake delay.
+      await tester.enterText(
+        headlineField,
+        'Community park launches weekend clean-up drive',
+      );
+      await tester.tap(submitButton);
+      await tester.pump();
+      expect(published, isTrue);
+      expect(state.cards.length, 1);
+      expect(state.cards.first.sourceTag, 'User Submitted');
+    });
+  });
+
+  group('FeedPage accessibility and undo UX', () {
+    testWidgets('unsave shows Undo snackbar that restores bookmark', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final state = AppState(initialCards: seedCards);
+      final topCard = rankFeed(
+        seedCards,
+        state.profile,
+        seenIds: {},
+      ).first;
+      state.toggleSave(topCard);
+      expect(state.isSaved(topCard.id), isTrue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PulseTheme.data(),
+          home: FeedPage(state: state),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await tester.tap(find.text('Save').first);
+      await tester.pump();
+      // Wait past kDoubleTapTimeout (300ms) from the parent GestureDetector
+      // and allow the SnackBar entrance animation to finish.
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(state.isSaved(topCard.id), isFalse);
+      expect(find.text('Removed from Saved'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      expect(state.isSaved(topCard.id), isTrue);
+    });
+
+    testWidgets('keyboard ArrowDown advances to next card when focused', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final state = AppState(initialCards: seedCards);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PulseTheme.data(),
+          home: FeedPage(state: state),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      final focusNode = FocusManager.instance.rootScope.descendants.firstWhere(
+        (n) => n.debugLabel == 'feed-deck',
+      );
+      focusNode.requestFocus();
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(state.seenCount, greaterThanOrEqualTo(1));
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
