@@ -12,8 +12,11 @@
 //   Spacing:  4 / 8 / 16 / 24 / 32 rhythm; Radius: 10–16; Shadows sm/md/lg
 //   Dark mode mirrors the same tokens on neutral stone surfaces.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class PulseColors {
   PulseColors._();
@@ -42,11 +45,42 @@ class PulseColors {
   static const Color mutedDark = Color(0xFF292524);
 }
 
+const String _prefThemeMode = 'pulseswipe_theme_mode';
+
 /// App-wide theme mode: Day (light) or Night (dark) only — no System.
-/// Switched by the small sun/moon button in the top-right corner.
+/// Switched by the small sun/moon button in the top-right corner and
+/// persisted locally via SharedPreferences.
 final ValueNotifier<ThemeMode> themeModeNotifier = ValueNotifier<ThemeMode>(
   ThemeMode.light,
 );
+
+/// Loads the persisted Day/Night preference at startup.
+Future<void> loadThemeMode() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_prefThemeMode);
+    if (saved == 'dark') {
+      themeModeNotifier.value = ThemeMode.dark;
+    } else if (saved == 'light') {
+      themeModeNotifier.value = ThemeMode.light;
+    }
+  } catch (_) {}
+}
+
+/// Switches and persists Day/Night mode.
+void setThemeMode(ThemeMode mode) {
+  final normalized = mode == ThemeMode.dark ? ThemeMode.dark : ThemeMode.light;
+  themeModeNotifier.value = normalized;
+  unawaited(() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _prefThemeMode,
+        normalized == ThemeMode.dark ? 'dark' : 'light',
+      );
+    } catch (_) {}
+  }());
+}
 
 /// Small sun/moon switch for the top-right corner of app bars.
 /// [color] overrides the icon colour (feed top bar sits over artwork).
@@ -64,9 +98,8 @@ class ThemeToggleIconButton extends StatelessWidget {
         final iconColor = color ?? Theme.of(context).textTheme.bodyLarge!.color;
         return IconButton(
           tooltip: isNight ? 'Switch to day mode' : 'Switch to night mode',
-          onPressed: () => themeModeNotifier.value = isNight
-              ? ThemeMode.light
-              : ThemeMode.dark,
+          onPressed: () =>
+              setThemeMode(isNight ? ThemeMode.light : ThemeMode.dark),
           style: IconButton.styleFrom(
             minimumSize: const Size(40, 40),
             padding: EdgeInsets.zero,

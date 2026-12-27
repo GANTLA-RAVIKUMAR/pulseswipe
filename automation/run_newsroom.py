@@ -277,43 +277,112 @@ def mock_card(story):
     }
 
 
+def _fetch_openverse_image(query, keywords=()):
+    resp = requests.get(
+        "https://api.openverse.org/v1/images/",
+        params={"q": query, "page_size": 5, "license_type": "commercial"},
+        headers={
+            "User-Agent": "PulseSwipeNewsroom/1.0 (https://instanews.live)",
+            "Accept": "application/json",
+        },
+        timeout=15,
+    )
+    resp.raise_for_status()
+    for result in resp.json().get("results", []):
+        url = result.get("url") or ""
+        if not url.startswith("http"):
+            continue
+        if keywords:
+            result_tags = " ".join(
+                (t.get("name") if isinstance(t, dict) else str(t))
+                for t in (result.get("tags") or [])
+            )
+            haystack = (
+                f"{result.get('title') or ''} {result_tags} "
+                f"{result.get('description') or ''}"
+            ).lower()
+            if not any(k.lower() in haystack for k in keywords if k):
+                continue
+        title = (result.get("title") or "Stock photo").strip()
+        creator = result.get("creator") or "unknown"
+        license_name = result.get("license") or "CC"
+        credit = f"{title} by {creator} ({license_name}) via Openverse"
+        return url, credit[:140]
+    return None, None
+
+
+def _fetch_wikimedia_image(query, keywords=()):
+    resp = requests.get(
+        "https://commons.wikimedia.org/w/api.php",
+        params={
+            "action": "query",
+            "generator": "search",
+            "gsrnamespace": "6",
+            "gsrsearch": f"{query} filetype:bitmap",
+            "gsrlimit": "6",
+            "prop": "imageinfo",
+            "iiprop": "url|mime|extmetadata",
+            "iiurlwidth": "1200",
+            "format": "json",
+        },
+        headers={
+            "User-Agent": "PulseSwipeNewsroom/1.0 (https://instanews.live)",
+            "Accept": "application/json",
+        },
+        timeout=15,
+    )
+    resp.raise_for_status()
+    pages = (resp.json().get("query") or {}).get("pages") or {}
+    for page in pages.values():
+        title = (page.get("title") or "").replace("File:", "").strip()
+        info_list = page.get("imageinfo") or []
+        if not info_list:
+            continue
+        info = info_list[0]
+        mime = (info.get("mime") or "").lower()
+        if mime not in ("image/jpeg", "image/png", "image/webp"):
+            continue
+        url = info.get("thumburl") or info.get("url") or ""
+        if not url.startswith("http"):
+            continue
+        if keywords:
+            ext = info.get("extmetadata") or {}
+            desc = strip_html(str((ext.get("ImageDescription") or {}).get("value") or ""))
+            haystack = f"{title} {desc}".lower()
+            if not any(k.lower() in haystack for k in keywords if k):
+                continue
+        ext = info.get("extmetadata") or {}
+        lic = strip_html(str((ext.get("LicenseShortName") or {}).get("value") or "CC"))
+        credit = f"{title[:80]} ({lic}) via Wikimedia Commons"
+        return url, credit[:140]
+    return None, None
+
+
 def fetch_stock_image(query, keywords=()):
-    """One openly licensed stock photo from Openverse (no API key).
+    """One openly licensed stock photo (Openverse first, Wikimedia fallback).
 
     Returns (url, credit) or (None, None) — cards without a photo keep
     the app's gradient cover fallback.
     """
     try:
-        resp = requests.get(
-            "https://api.openverse.org/v1/images/",
-            params={"q": query, "page_size": 5, "license_type": "commercial"},
-            headers={"User-Agent": "PulseSwipeNewsroom/1.0"},
-            timeout=15,
-        )
-        resp.raise_for_status()
-        for result in resp.json().get("results", []):
-            url = result.get("url") or ""
-            if not url.startswith("http"):
-                continue
-            if keywords:
-                result_tags = " ".join(
-                    (t.get("name") if isinstance(t, dict) else str(t))
-                    for t in (result.get("tags") or [])
-                )
-                haystack = (
-                    f"{result.get('title') or ''} {result_tags} "
-                    f"{result.get('description') or ''}"
-                ).lower()
-                if not any(k.lower() in haystack for k in keywords if k):
-                    continue
-            if True:
-                title = (result.get("title") or "Stock photo").strip()
-                creator = result.get("creator") or "unknown"
-                license_name = result.get("license") or "CC"
-                credit = f"{title} by {creator} ({license_name}) via Openverse"
-                return url, credit[:140]
+        url, credit = _fetch_openverse_image(query, keywords=keywords)
+        if url:
+            return url, credit
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "?"
+        print(f"Openverse skipped (HTTP {status}) for query '{query}'")
     except Exception as exc:
-        print(f"Stock image skipped ({type(exc).__name__}) for query '{query}'")
+        print(f"Openverse skipped ({type(exc).__name__}) for query '{query}'")
+
+    try:
+        url, credit = _fetch_wikimedia_image(query, keywords=keywords)
+        if url:
+            return url, credit
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "?"
+        print(f"Wikimedia skipped (HTTP {status}) for query '{query}'")
+    except Exception as exc:
+        print(f"Wikimedia skipped ({type(exc).__name__}) for query '{query}'")
     return None, None
 
 
@@ -560,7 +629,9 @@ def main() -> int:
                 break
         author = pick_author(rotation, used_authors, category)
         used_authors.add(author["id"])
-        digest = hashlib.sha256(headline.encode()).hexdigest()[:8]
+        source_link = (story.get("link") or "").strip()
+        dedupe_key = source_link if source_link else headline
+        digest = hashlib.sha256(dedupe_key.encode()).hexdigest()[:8]
         cards.append({
             "id": f"auto-{today}-{digest}",
             "category": category,

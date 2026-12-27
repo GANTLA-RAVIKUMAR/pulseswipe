@@ -37,6 +37,8 @@ class AppState extends ChangeNotifier {
   static const String _prefLikedIds = 'pulseswipe_liked_ids';
   static const String _prefSavedIds = 'pulseswipe_saved_ids';
   static const String _prefDislikedIds = 'pulseswipe_disliked_ids';
+  static const String _prefCommentedIds = 'pulseswipe_commented_ids';
+  static const String _prefReactedKeys = 'pulseswipe_reacted_keys';
   static const String _prefFollowedHandles = 'pulseswipe_followed_handles';
   static const String _prefMutedContacts = 'pulseswipe_muted_contact_ids';
   static const String _prefReadNotifIds = 'pulseswipe_read_notif_ids';
@@ -175,7 +177,7 @@ class AppState extends ChangeNotifier {
     if (latestCard != null) {
       final now = DateTime.now().toUtc();
       final notif = AppNotification(
-        id: 'news-${latestCard.id}-${now.millisecondsSinceEpoch}',
+        id: 'news-${latestCard.id}',
         kind: NotificationKind.news,
         title: count == 1 ? 'New story arrived' : '$count new stories arrived',
         body: latestCard.headline,
@@ -221,6 +223,16 @@ class AppState extends ChangeNotifier {
       final disliked = prefs.getStringList(_prefDislikedIds);
       if (disliked != null) {
         _dislikedIds.addAll(disliked);
+        changed = true;
+      }
+      final commented = prefs.getStringList(_prefCommentedIds);
+      if (commented != null) {
+        _commentedIds.addAll(commented);
+        changed = true;
+      }
+      final reacted = prefs.getStringList(_prefReactedKeys);
+      if (reacted != null) {
+        _reactedMessageKeys.addAll(reacted);
         changed = true;
       }
       final followed = prefs.getStringList(_prefFollowedHandles);
@@ -486,18 +498,32 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  void _syncMetric(String cardId, String metric) {
+    final client = PulseSupabase.client;
+    if (client == null) return;
+    unawaited(
+      SupabaseNewsRepository(client)
+          .incrementCardMetric(cardId, metric)
+          .catchError((Object e) {
+            debugPrint('Metric sync skipped ($metric): $e');
+          }),
+    );
+  }
+
   // -- Feed actions (weights from recommendation.dart) ----------------------
 
   void toggleLike(NewsCard card) {
     if (_likedIds.contains(card.id)) {
       _likedIds.remove(card.id);
       profile.apply(card, -FeedWeights.like);
-      _replaceCard(card.copyWith(likeCount: card.likeCount - 1));
+      _replaceCard(card.copyWith(likeCount: (card.likeCount - 1).clamp(0, 1 << 30)));
+      _syncMetric(card.id, 'unlike');
     } else {
       _likedIds.add(card.id);
       profile.apply(card, FeedWeights.like);
       _replaceCard(card.copyWith(likeCount: card.likeCount + 1));
       _logInteraction(card.id, 'like', FeedWeights.like);
+      _syncMetric(card.id, 'like');
     }
     unawaited(_persistSet(_prefLikedIds, _likedIds));
     notifyListeners();
@@ -537,9 +563,13 @@ class AppState extends ChangeNotifier {
 
   /// Counts one feed view of [id] in this session (Me page stats).
   void recordView(String id) {
+    final isFirstThisSession = !_viewCounts.containsKey(id);
     _viewCounts[id] = (_viewCounts[id] ?? 0) + 1;
     _viewHistory.remove(id);
     _viewHistory.insert(0, id);
+    if (isFirstThisSession) {
+      _syncMetric(id, 'view');
+    }
     notifyListeners();
   }
 
@@ -628,6 +658,7 @@ class AppState extends ChangeNotifier {
     // Commenting is a moderate positive signal (+0.5), once per card.
     if (_commentedIds.add(card.id)) {
       profile.apply(card, FeedWeights.comment);
+      unawaited(_persistSet(_prefCommentedIds, _commentedIds));
     }
     _logInteraction(card.id, 'comment', FeedWeights.comment);
     final client = PulseSupabase.client;
@@ -672,6 +703,7 @@ class AppState extends ChangeNotifier {
     );
     threadFor(contact.id).add(message);
     _logInteraction(card.id, 'share', FeedWeights.share);
+    _syncMetric(card.id, 'share');
     _persistDmToRemote(contact.id, message);
     notifyListeners();
   }
@@ -696,11 +728,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Toggles an emoji reaction on a DM message and syncs it to Supabase.
+  /// Toggles an emoji reaction on a DM message and syncs atomically to Supabase.
   void toggleDmReaction(String contactId, DmMessage message, String emoji) {
     final key = '${message.id}|$emoji';
+    final int delta;
     if (_reactedMessageKeys.contains(key)) {
       _reactedMessageKeys.remove(key);
+      delta = -1;
       final count = (message.reactions[emoji] ?? 1) - 1;
       if (count <= 0) {
         message.reactions.remove(emoji);
@@ -709,13 +743,28 @@ class AppState extends ChangeNotifier {
       }
     } else {
       _reactedMessageKeys.add(key);
+      delta = 1;
       message.reactions[emoji] = (message.reactions[emoji] ?? 0) + 1;
     }
+    unawaited(_persistSet(_prefReactedKeys, _reactedMessageKeys));
     final client = PulseSupabase.client;
     if (client != null) {
       unawaited(
         SupabaseNewsRepository(client)
-            .updateDmReactions(message.id, Map<String, int>.from(message.reactions))
+            .toggleDmReactionRpc(
+              message.id,
+              emoji,
+              delta,
+              Map<String, int>.from(message.reactions),
+            )
+            .then((serverReactions) {
+              if (serverReactions != null) {
+                message.reactions
+                  ..clear()
+                  ..addAll(serverReactions);
+                notifyListeners();
+              }
+            })
             .catchError((Object e) {
               debugPrint('DM reaction sync failed: $e');
             }),
@@ -1011,18 +1060,45 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void removeCardById(String id) {
+    final before = _cards.length;
+    _cards.removeWhere((c) => c.id == id);
+    if (_cards.length != before) {
+      if (_nextRemoteOffset > 0) _nextRemoteOffset--;
+      notifyListeners();
+    }
+  }
+
+  /// Merges the newest first page into [_cards] without discarding older
+  /// already-paginated items or resetting pagination cursor past the loaded end.
+  void mergeFreshPage(List<NewsCard> fresh) {
+    final freshById = {for (final c in fresh) c.id: c};
+    final updated = <NewsCard>[];
+    final seen = <String>{};
+    for (final card in fresh) {
+      seen.add(card.id);
+      updated.add(card);
+    }
+    for (final existing in _cards) {
+      if (seen.add(existing.id)) {
+        updated.add(freshById[existing.id] ?? existing);
+      }
+    }
+    _cards = updated;
+    if (_nextRemoteOffset < fresh.length) {
+      _nextRemoteOffset = fresh.length;
+    }
+    notifyListeners();
+  }
+
   /// Replaces cards with a fresh fetch (manual refresh / realtime),
   /// preserving local-only cards (e.g. just-posted, not yet in DB) at
-  /// the end and re-applying this session's like/comment count deltas.
+  /// the end. Does NOT blindly re-add +1 for historical likes because
+  /// server-side counters are now updated atomically via RPC.
   void setCards(List<NewsCard> fresh) {
     final freshIds = fresh.map((c) => c.id).toSet();
     _cards = [
-      for (final card in fresh)
-        card.copyWith(
-          likeCount: card.likeCount + (_likedIds.contains(card.id) ? 1 : 0),
-          commentCount:
-              card.commentCount + (_commentedIds.contains(card.id) ? 1 : 0),
-        ),
+      for (final card in fresh) card,
       for (final local in _cards)
         if (!freshIds.contains(local.id)) local,
     ];

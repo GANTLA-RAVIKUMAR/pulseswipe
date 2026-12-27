@@ -100,6 +100,9 @@ class LoginPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings(language);
+    final sub =
+        Theme.of(context).textTheme.bodySmall?.color ??
+        PulseColors.mutedForeground;
     return Scaffold(
       appBar: AppBar(title: const Text('Login')),
       body: Center(
@@ -124,7 +127,7 @@ class LoginPage extends StatelessWidget {
                 Text(
                   strings.loginSubtitle,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: PulseColors.mutedForeground),
+                  style: TextStyle(color: sub),
                 ),
                 const SizedBox(height: 24),
                 SizedBox(
@@ -148,18 +151,12 @@ class LoginPage extends StatelessWidget {
                 Text(
                   strings.loginNote,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: PulseColors.mutedForeground,
-                  ),
+                  style: TextStyle(fontSize: 12.5, color: sub),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Google logo by Icons8',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: PulseColors.mutedForeground,
-                  ),
+                  style: TextStyle(fontSize: 10, color: sub),
                 ),
               ],
             ),

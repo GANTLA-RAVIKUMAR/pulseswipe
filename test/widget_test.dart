@@ -262,7 +262,7 @@ void main() {
   });
 
   group('refresh merge (setCards)', () {
-    test('keeps local-only cards and like deltas', () {
+    test('keeps local-only cards and uses fresh server counts', () {
       final s = AppState();
       final local = NewsCard(
         id: 'local-x',
@@ -278,12 +278,40 @@ void main() {
       );
       s.addUserCard(local);
       final target = s.cards.firstWhere((c) => c.id == 'sports-cricket');
-      s.toggleLike(target);
-      s.setCards([target]);
+      final serverUpdated = target.copyWith(likeCount: target.likeCount + 5);
+      s.setCards([serverUpdated]);
       expect(s.cards.any((c) => c.id == 'local-x'), isTrue);
       expect(
         s.cards.firstWhere((c) => c.id == target.id).likeCount,
-        target.likeCount + 1,
+        target.likeCount + 5,
+      );
+    });
+
+    test('removeCardById drops deleted remote cards cleanly', () {
+      final s = AppState();
+      final target = s.cards.first;
+      s.removeCardById(target.id);
+      expect(s.cardById(target.id), isNull);
+    });
+
+    test('mergeFreshPage preserves paginated cards and cursor', () {
+      final s = AppState();
+      final firstTwo = s.cards.take(2).toList();
+      final third = s.cards[2];
+      s.configurePagination(hasMore: true, nextOffset: 60);
+      s.mergeFreshPage(firstTwo);
+      expect(s.nextRemoteOffset, 60);
+      expect(s.cards.any((c) => c.id == third.id), isTrue);
+    });
+
+    test('noteNewNewsArrived deduplicates identical card alerts', () {
+      final s = AppState();
+      final card = s.cards.first;
+      s.noteNewNewsArrived(1, latestCard: card);
+      s.noteNewNewsArrived(1, latestCard: card);
+      expect(
+        s.notifications.where((n) => n.id == 'news-${card.id}').length,
+        1,
       );
     });
   });

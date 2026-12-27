@@ -7,7 +7,6 @@ import 'chat_pages.dart' show NewsDetailPage;
 import 'feed_page.dart';
 import 'localization.dart';
 import 'models.dart';
-import 'theme.dart';
 
 /// Cards whose headline/summary/tags/author match [query]
 /// (case-insensitive substring, or exact tag match).
@@ -117,8 +116,8 @@ class _SearchPageState extends State<SearchPage> {
                       child: Text(
                         strings.searchEmptyHint,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: PulseColors.mutedForeground,
+                        style: TextStyle(
+                          color: Theme.of(context).textTheme.bodySmall?.color,
                         ),
                       ),
                     ),
@@ -130,8 +129,8 @@ class _SearchPageState extends State<SearchPage> {
                       child: Text(
                         strings.nothingFoundFor(_query.trim()),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: PulseColors.mutedForeground,
+                        style: TextStyle(
+                          color: Theme.of(context).textTheme.bodySmall?.color,
                         ),
                       ),
                     ),

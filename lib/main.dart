@@ -35,33 +35,39 @@ void _installErrorBoundary() {
     debugPrint('Unhandled Flutter error: ${details.exceptionAsString()}');
   };
   ErrorWidget.builder = (FlutterErrorDetails details) {
+    final isDark = themeModeNotifier.value == ThemeMode.dark;
+    final bg = isDark ? PulseColors.backgroundDark : PulseColors.background;
+    final fg = isDark ? PulseColors.foregroundDark : PulseColors.foreground;
+    final muted = isDark
+        ? PulseColors.mutedForegroundDark
+        : PulseColors.mutedForeground;
     return Material(
-      color: PulseColors.background,
+      color: bg,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: const [
-              Icon(
+            children: [
+              const Icon(
                 Icons.error_outline_rounded,
                 size: 40,
                 color: PulseColors.primary,
               ),
-              SizedBox(height: 12),
+              const SizedBox(height: 12),
               Text(
                 'Something went wrong',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: PulseColors.foreground,
+                  color: fg,
                 ),
               ),
-              SizedBox(height: 6),
+              const SizedBox(height: 6),
               Text(
                 'Please switch tabs or refresh to continue reading.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: PulseColors.mutedForeground),
+                style: TextStyle(color: muted),
               ),
             ],
           ),
@@ -75,6 +81,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _installErrorBoundary();
   InstallService.instance.init();
+  await loadThemeMode();
 
   // Connect APIs: Supabase first (publishable key via --dart-define),
   // demo seed data as fallback so the app always runs. Key values are
@@ -612,9 +619,12 @@ class ProfilePage extends StatelessWidget {
             title: Text(strings.profileTitle),
             actions: const [ThemeToggleIconButton()],
           ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                children: [
               // Identity card: avatar, name, handle, prefs, and social counts.
               Container(
                 padding: const EdgeInsets.all(16),
@@ -1210,6 +1220,8 @@ class ProfilePage extends StatelessWidget {
                   ),
                 ),
             ],
+              ),
+            ),
           ),
         );
       },

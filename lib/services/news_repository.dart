@@ -166,14 +166,15 @@ class SupabaseNewsRepository implements NewsRepository {
     });
   }
 
-  /// Loads DM history grouped by `contact_id` ordered oldest → newest.
-  Future<Map<String, List<DmMessage>>> fetchDmMessages() async {
+  /// Loads the latest [limit] DM messages grouped by `contact_id` (oldest → newest).
+  Future<Map<String, List<DmMessage>>> fetchDmMessages({int limit = 300}) async {
     final rows = await _client
         .from('dm_messages')
         .select()
-        .order('created_at', ascending: true);
+        .order('created_at', ascending: false)
+        .limit(limit.clamp(1, 1000));
     final grouped = <String, List<DmMessage>>{};
-    for (final row in rows) {
+    for (final row in rows.reversed) {
       final contactId = row['contact_id'] as String?;
       if (contactId == null || contactId.isEmpty) continue;
       grouped.putIfAbsent(contactId, () => []).add(dmFromRow(row));
@@ -191,6 +192,44 @@ class SupabaseNewsRepository implements NewsRepository {
       'news_id': message.newsId,
       'reactions': message.reactions,
     });
+  }
+
+  /// Atomically increments/decrements a DM reaction via Postgres RPC.
+  /// Falls back to direct `reactions` column update if RPC is not deployed yet.
+  Future<Map<String, int>?> toggleDmReactionRpc(
+    String messageId,
+    String emoji,
+    int delta,
+    Map<String, int> fallbackReactions,
+  ) async {
+    try {
+      final res = await _client.rpc(
+        'toggle_dm_reaction',
+        params: {
+          'p_message_id': messageId,
+          'p_emoji': emoji,
+          'p_delta': delta,
+        },
+      );
+      if (res is Map) {
+        return {
+          for (final entry in res.entries)
+            entry.key.toString(): _int(entry.value),
+        };
+      }
+      return null;
+    } catch (_) {
+      await updateDmReactions(messageId, fallbackReactions);
+      return null;
+    }
+  }
+
+  /// Atomically updates `news_cards` counters (`like`, `unlike`, `view`, `share`).
+  Future<void> incrementCardMetric(String cardId, String metric) async {
+    await _client.rpc(
+      'increment_card_metric',
+      params: {'p_card_id': cardId, 'p_metric': metric},
+    );
   }
 
   /// Persists updated emoji reaction counts for a DM message.

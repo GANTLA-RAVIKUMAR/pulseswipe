@@ -264,7 +264,8 @@ class NewsCardView extends StatelessWidget {
                   : glass,
               iconColor: state.isLiked(current.id)
                   ? PulseColors.primary
-                  : PulseColors.foreground,
+                  : (Theme.of(context).textTheme.bodyLarge?.color ??
+                        PulseColors.foreground),
               active: state.isLiked(current.id),
               size: 44,
               onPressed: () => state.toggleLike(current),
@@ -275,7 +276,9 @@ class NewsCardView extends StatelessWidget {
                   'Comment, ${formatCount(current.commentCount)} comments',
               underLabel: '${current.commentCount}',
               backgroundColor: glass,
-              iconColor: PulseColors.foreground,
+              iconColor:
+                  Theme.of(context).textTheme.bodyLarge?.color ??
+                  PulseColors.foreground,
               size: 44,
               onPressed: () => showCommentsSheet(context, state, current),
             ),
@@ -290,7 +293,8 @@ class NewsCardView extends StatelessWidget {
                   : glass,
               iconColor: state.isSaved(current.id)
                   ? PulseColors.accent
-                  : PulseColors.foreground,
+                  : (Theme.of(context).textTheme.bodyLarge?.color ??
+                        PulseColors.foreground),
               active: state.isSaved(current.id),
               size: 44,
               onPressed: () => state.toggleSave(current),
@@ -850,11 +854,21 @@ class _FeedPageState extends State<FeedPage> {
             event: PostgresChangeEvent.all,
             schema: 'public',
             table: 'news_cards',
-            callback: (payload) => unawaited(
-              _onRemoteChange(
-                silent: payload.eventType != PostgresChangeEvent.insert,
-              ),
-            ),
+            callback: (payload) {
+              if (payload.eventType == PostgresChangeEvent.delete) {
+                final deletedId = payload.oldRecord['id'] as String?;
+                if (deletedId != null && deletedId.isNotEmpty) {
+                  state.removeCardById(deletedId);
+                  _refresh();
+                }
+                return;
+              }
+              unawaited(
+                _onRemoteChange(
+                  silent: payload.eventType != PostgresChangeEvent.insert,
+                ),
+              );
+            },
           )
           .subscribe();
     } catch (e) {
@@ -873,16 +887,19 @@ class _FeedPageState extends State<FeedPage> {
       );
       if (page.items.isEmpty) return;
       final existingIds = state.cards.map((c) => c.id).toSet();
-      final newCount =
-          page.items.where((c) => !existingIds.contains(c.id)).length;
-      state.setCards(page.items);
-      state.configurePagination(
-        hasMore: page.hasMore,
-        nextOffset: page.nextOffset,
-      );
+      final newCards =
+          page.items.where((c) => !existingIds.contains(c.id)).toList();
+      final newCount = newCards.length;
+      state.mergeFreshPage(page.items);
+      if (!state.hasMoreRemote && page.hasMore) {
+        state.configurePagination(
+          hasMore: page.hasMore,
+          nextOffset: state.nextRemoteOffset,
+        );
+      }
       _refresh();
       if (newCount > 0) {
-        state.noteNewNewsArrived(newCount);
+        state.noteNewNewsArrived(newCount, latestCard: newCards.first);
         if (!silent && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

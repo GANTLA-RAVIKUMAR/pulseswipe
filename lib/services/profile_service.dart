@@ -107,42 +107,69 @@ class ProfileService {
             .trim();
     final safeName = displayName.isEmpty ? 'You' : displayName;
 
-    // Generate a unique handle from already-taken seeds + the DB.
+    // Generate a unique handle, retrying with numeric suffixes on 23505
+    // collisions so a second user with the same display name never stays
+    // trapped on the guest handle.
     final taken = <String>{'you', 'instanews', 'admin'};
-    // Reserved/dummy handles are cheap to pre-check client-side; the
-    // DB unique indexes remain the real authority on insert.
-    final base = handleFromName(
-      safeName,
-      isTaken: (candidate) => taken.contains(candidate),
-    );
-    try {
-      final inserted = await client
-          .from('profiles')
-          .insert({
-            'id': user.id,
-            'name': safeName,
-            'handle': '@$base',
-            'auth_uid': user.id,
-          })
-          .select('id,name,handle,handle_changed_at')
-          .single();
-      current = _fromRow(inserted);
-      return current;
-    } catch (_) {
-      // Race with another tab/device, or DB rejection: re-read once.
+    for (var attempt = 0; attempt < 6; attempt++) {
+      final candidate = handleFromName(
+        safeName,
+        isTaken: (c) => taken.contains(c),
+      );
+      final formatProblem = validateUsername(candidate, isTaken: (_) => false);
+      final safeCandidate = formatProblem == null
+          ? candidate
+          : handleFromName(
+              'reader${user.id.replaceAll('-', '').substring(0, 6)}',
+              isTaken: (c) => taken.contains(c),
+            );
       try {
-        final rows = await client
+        final inserted = await client
             .from('profiles')
+            .insert({
+              'id': user.id,
+              'name': safeName,
+              'handle': '@$safeCandidate',
+              'auth_uid': user.id,
+            })
             .select('id,name,handle,handle_changed_at')
-            .eq('auth_uid', user.id)
-            .limit(1);
-        if (rows.isNotEmpty) {
-          current = _fromRow(rows.first);
-          return current;
+            .single();
+        current = _fromRow(inserted);
+        return current;
+      } on PostgrestException catch (e) {
+        if (e.code == '23505') {
+          taken.add(safeCandidate);
+          // Also check if a parallel tab already created this user's row.
+          try {
+            final rows = await client
+                .from('profiles')
+                .select('id,name,handle,handle_changed_at')
+                .eq('auth_uid', user.id)
+                .limit(1);
+            if (rows.isNotEmpty) {
+              current = _fromRow(rows.first);
+              return current;
+            }
+          } catch (_) {}
+          continue;
         }
-      } catch (_) {}
-      return null;
+        break;
+      } catch (_) {
+        break;
+      }
     }
+    try {
+      final rows = await client
+          .from('profiles')
+          .select('id,name,handle,handle_changed_at')
+          .eq('auth_uid', user.id)
+          .limit(1);
+      if (rows.isNotEmpty) {
+        current = _fromRow(rows.first);
+        return current;
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// Case-insensitive existence check used for instant UI feedback.
@@ -183,8 +210,7 @@ class ProfileService {
     final normalized = normalizeHandle(name);
 
     // Same username (case-only difference is still "the same") is a no-op.
-    if ('@${profile.handle.toLowerCase()}' == '@$normalized' ||
-        profile.handle.toLowerCase() == '@$normalized') {
+    if (profile.handle.toLowerCase() == '@$normalized') {
       return UsernameChangeResult.ok(profile);
     }
 
@@ -241,7 +267,7 @@ class ProfileService {
     if (combined.contains('row-level security') || e.code == '42501') {
       return 'Could not update username right now. Please sign in again.';
     }
-    return 'This username is already taken';
+    return 'Could not update username. Please try again.';
   }
 
   static String _formatRemaining(Duration d) {

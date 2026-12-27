@@ -115,40 +115,46 @@ class DmListPage extends StatelessWidget {
             title: Text(AppStrings(state.language).messagesTitle),
             actions: [NotificationBellButton(state: state)],
           ),
-          body: ListView(
-            children: [
-              for (final contact in seedContacts) _contactTile(context, contact),
-              const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Suggested people',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: ink,
-                      ),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: ListView(
+                children: [
+                  for (final contact in seedContacts)
+                    _contactTile(context, contact),
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Suggested people',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Community profiles (demo directory) — tap to message or search when sharing.',
+                          style: TextStyle(fontSize: 12.5, color: sub),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Community profiles (demo directory) — tap to message or search when sharing.',
-                      style: TextStyle(fontSize: 12.5, color: sub),
+                  ),
+                  for (final user in seedDummyUsers)
+                    _contactTile(
+                      context,
+                      user.toContact(),
+                      fallbackSubtitle:
+                          '${user.handle} • ${user.city} • ${user.favoriteLabels}',
+                      showChevron: true,
                     ),
-                  ],
-                ),
+                ],
               ),
-              for (final user in seedDummyUsers)
-                _contactTile(
-                  context,
-                  user.toContact(),
-                  fallbackSubtitle:
-                      '${user.handle} • ${user.city} • ${user.favoriteLabels}',
-                  showChevron: true,
-                ),
-            ],
+            ),
           ),
         );
       },
@@ -224,6 +230,10 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     return AnimatedBuilder(
       animation: state,
       builder: (context, _) {
+        final theme = Theme.of(context);
+        final ink = theme.textTheme.bodyLarge?.color ?? PulseColors.foreground;
+        final sub =
+            theme.textTheme.bodySmall?.color ?? PulseColors.mutedForeground;
         final messages = state.threadFor(widget.contact.id);
         return Scaffold(
           appBar: AppBar(
@@ -255,10 +265,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                         ),
                         Text(
                           widget.contact.handle,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: PulseColors.mutedForeground,
-                          ),
+                          style: TextStyle(fontSize: 12, color: sub),
                         ),
                       ],
                     ),
@@ -292,89 +299,102 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
               ),
             ],
           ),
-          body: Column(
-            children: [
-              Expanded(
-                child: messages.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'No messages yet.\nShare a news card from the feed!',
-                          textAlign: TextAlign.center,
-                        ),
-                      )
-                    : ListView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.all(12),
-                        itemCount: messages.length,
-                        itemBuilder: (context, index) =>
-                            _buildMessage(messages[index]),
-                      ),
-              ),
-              if (_replyToNewsId != null)
-                Container(
-                  width: double.infinity,
-                  color: PulseColors.background,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.reply_rounded,
-                        size: 16,
-                        color: PulseColors.accent,
-                      ),
-                      const SizedBox(width: 6),
-                      const Expanded(
-                        child: Text('Replying to a shared news card'),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        onPressed: () => setState(() => _replyToNewsId = null),
-                      ),
-                    ],
-                  ),
-                ),
-              SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _controller,
-                          decoration: const InputDecoration(
-                            labelText: 'Message',
-                            hintText: 'Type a message…',
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: messages.isEmpty
+                        ? Center(
+                            child: Text(
+                              'No messages yet.\nShare a news card from the feed!',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: sub),
+                            ),
+                          )
+                        : ListView.builder(
+                            controller: _scrollController,
+                            padding: const EdgeInsets.all(12),
+                            itemCount: messages.length,
+                            itemBuilder: (context, index) =>
+                                _buildMessage(messages[index], ink, sub),
                           ),
-                          onSubmitted: (_) => _send(),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(
-                          Icons.send_rounded,
-                          color: PulseColors.accent,
-                        ),
-                        onPressed: _send,
-                      ),
-                    ],
                   ),
-                ),
+                  if (_replyToNewsId != null)
+                    Container(
+                      width: double.infinity,
+                      color: theme.colorScheme.surface,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.reply_rounded,
+                            size: 16,
+                            color: PulseColors.accent,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Replying to a shared news card',
+                              style: TextStyle(color: ink),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () =>
+                                setState(() => _replyToNewsId = null),
+                          ),
+                        ],
+                      ),
+                    ),
+                  SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _controller,
+                              decoration: const InputDecoration(
+                                labelText: 'Message',
+                                hintText: 'Type a message…',
+                              ),
+                              onSubmitted: (_) => _send(),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(
+                              Icons.send_rounded,
+                              color: PulseColors.accent,
+                            ),
+                            onPressed: _send,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         );
       },
     );
   }
 
-  Widget _buildMessage(DmMessage message) {
+  Widget _buildMessage(DmMessage message, Color ink, Color sub) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final align = message.fromMe
         ? CrossAxisAlignment.end
         : CrossAxisAlignment.start;
-    final bubbleColor = message.fromMe ? PulseColors.accent : PulseColors.muted;
-    final textColor = message.fromMe ? Colors.white : Colors.black87;
+    final bubbleColor = message.fromMe
+        ? PulseColors.accent
+        : (isDark ? PulseColors.surfaceDark : PulseColors.muted);
+    final textColor = message.fromMe ? Colors.white : ink;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -426,7 +446,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                           fontSize: 13,
                           color: state.hasReacted(message.id, emoji)
                               ? PulseColors.accent
-                              : PulseColors.mutedForeground,
+                              : sub,
                           fontWeight: state.hasReacted(message.id, emoji)
                               ? FontWeight.bold
                               : FontWeight.normal,

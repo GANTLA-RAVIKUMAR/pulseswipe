@@ -33,134 +33,164 @@ class UserProfilePage extends StatelessWidget {
             c: published.where((card) => card.category == c).length,
         };
 
+        final theme = Theme.of(context);
+        final ink = theme.textTheme.bodyLarge?.color ?? PulseColors.foreground;
+        final sub =
+            theme.textTheme.bodySmall?.color ?? PulseColors.mutedForeground;
         return DefaultTabController(
           length: 1 + realCategories.length,
           child: Scaffold(
             appBar: AppBar(title: Text(isYou ? 'Your profile' : profile.name)),
-            body: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+            body: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          ContactAvatar(
-                            name: isYou ? 'You' : profile.name,
-                            colorSeed: profile.handle.length,
-                            radius: 32,
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  isYou ? 'You' : profile.name,
-                                  style: const TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                    color: PulseColors.foreground,
-                                  ),
-                                ),
-                                Text(
-                                  profile.handle,
-                                  style: const TextStyle(
-                                    color: PulseColors.mutedForeground,
-                                  ),
-                                ),
-                                if (profile.city != null)
-                                  Text(
-                                    profile.city!,
-                                    style: const TextStyle(
-                                      color: PulseColors.mutedForeground,
-                                      fontSize: 12.5,
+                          Row(
+                            children: [
+                              ContactAvatar(
+                                name: isYou ? 'You' : profile.name,
+                                colorSeed: profile.handle.length,
+                                radius: 32,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      isYou ? 'You' : profile.name,
+                                      style: TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.bold,
+                                        color: ink,
+                                      ),
                                     ),
+                                    Text(
+                                      profile.handle,
+                                      style: TextStyle(color: sub),
+                                    ),
+                                    if (profile.city != null)
+                                      Text(
+                                        profile.city!,
+                                        style: TextStyle(
+                                          color: sub,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (!isYou)
+                                state.isFollowingHandle(handle)
+                                    ? OutlinedButton(
+                                        onPressed: () =>
+                                            state.toggleFollowHandle(handle),
+                                        child: const Text('Following'),
+                                      )
+                                    : FilledButton(
+                                        onPressed: () =>
+                                            state.toggleFollowHandle(handle),
+                                        child: const Text('Follow'),
+                                      ),
+                            ],
+                          ),
+                          if (profile.favoriteCategories.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final category
+                                    in profile.favoriteCategories)
+                                  Chip(
+                                    avatar: Icon(
+                                      categoryIcon(category),
+                                      size: 14,
+                                      color: categoryColor(category),
+                                    ),
+                                    label: Text(category.label),
                                   ),
                               ],
                             ),
-                          ),
-                          if (!isYou)
-                            state.isFollowingHandle(handle)
-                                ? OutlinedButton(
-                                    onPressed: () =>
-                                        state.toggleFollowHandle(handle),
-                                    child: const Text('Following'),
-                                  )
-                                : FilledButton(
-                                    onPressed: () =>
-                                        state.toggleFollowHandle(handle),
-                                    child: const Text('Follow'),
-                                  ),
-                        ],
-                      ),
-                      if (profile.favoriteCategories.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final category in profile.favoriteCategories)
-                              Chip(
-                                avatar: Icon(
-                                  categoryIcon(category),
-                                  size: 14,
-                                  color: categoryColor(category),
-                                ),
-                                label: Text(category.label),
-                              ),
                           ],
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          _statTile('Published', published.length, null),
-                          _statTile(
-                            'Followers',
-                            followers.length,
-                            () => _openList(context, 'Followers', followers),
-                          ),
-                          _statTile(
-                            'Following',
-                            following.length,
-                            () => _openList(context, 'Following', following),
+                          const SizedBox(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _statTile(
+                                'Published',
+                                published.length,
+                                null,
+                                ink,
+                                sub,
+                              ),
+                              _statTile(
+                                'Followers',
+                                followers.length,
+                                () => _openList(
+                                  context,
+                                  'Followers',
+                                  followers,
+                                ),
+                                ink,
+                                sub,
+                              ),
+                              _statTile(
+                                'Following',
+                                following.length,
+                                () => _openList(
+                                  context,
+                                  'Following',
+                                  following,
+                                ),
+                                ink,
+                                sub,
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 1),
-                TabBar(
-                  isScrollable: true,
-                  labelColor: PulseColors.primary,
-                  unselectedLabelColor: PulseColors.mutedForeground,
-                  indicatorColor: PulseColors.primary,
-                  tabs: [
-                    Tab(text: 'All (${published.length})'),
-                    for (final category in realCategories)
-                      Tab(text: '${category.label} (${counts[category] ?? 0})'),
+                    ),
+                    const Divider(height: 1),
+                    TabBar(
+                      isScrollable: true,
+                      labelColor: PulseColors.primary,
+                      unselectedLabelColor: sub,
+                      indicatorColor: PulseColors.primary,
+                      tabs: [
+                        Tab(text: 'All (${published.length})'),
+                        for (final category in realCategories)
+                          Tab(
+                            text:
+                                '${category.label} (${counts[category] ?? 0})',
+                          ),
+                      ],
+                    ),
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          _publishedList(context, published, 'All', sub),
+                          for (final category in realCategories)
+                            _publishedList(
+                              context,
+                              published
+                                  .where((c) => c.category == category)
+                                  .toList(),
+                              category.label,
+                              sub,
+                            ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
-                Expanded(
-                  child: TabBarView(
-                    children: [
-                      _publishedList(context, published, 'All'),
-                      for (final category in realCategories)
-                        _publishedList(
-                          context,
-                          published
-                              .where((c) => c.category == category)
-                              .toList(),
-                          category.label,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         );
@@ -181,7 +211,13 @@ class UserProfilePage extends StatelessWidget {
     );
   }
 
-  Widget _statTile(String label, int value, VoidCallback? onTap) {
+  Widget _statTile(
+    String label,
+    int value,
+    VoidCallback? onTap,
+    Color ink,
+    Color sub,
+  ) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
@@ -191,16 +227,13 @@ class UserProfilePage extends StatelessWidget {
           children: [
             Text(
               '$value',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.bold,
-                color: PulseColors.foreground,
+                color: ink,
               ),
             ),
-            Text(
-              label,
-              style: const TextStyle(color: PulseColors.mutedForeground),
-            ),
+            Text(label, style: TextStyle(color: sub)),
           ],
         ),
       ),
@@ -211,6 +244,7 @@ class UserProfilePage extends StatelessWidget {
     BuildContext context,
     List<NewsCard> cards,
     String tabLabel,
+    Color sub,
   ) {
     if (cards.isEmpty) {
       return Center(
@@ -219,7 +253,7 @@ class UserProfilePage extends StatelessWidget {
           child: Text(
             'No $tabLabel news published yet.',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: PulseColors.mutedForeground),
+            style: TextStyle(color: sub),
           ),
         ),
       );
@@ -276,16 +310,19 @@ class SocialListPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sub =
+        Theme.of(context).textTheme.bodySmall?.color ??
+        PulseColors.mutedForeground;
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: profiles.isEmpty
-          ? const Center(
+          ? Center(
               child: Padding(
-                padding: EdgeInsets.all(32),
+                padding: const EdgeInsets.all(32),
                 child: Text(
                   'Nobody here yet.\nVisit profiles from the feed and tap Follow.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: PulseColors.mutedForeground),
+                  style: TextStyle(color: sub),
                 ),
               ),
             )

@@ -11,10 +11,12 @@ import 'package:flutter/material.dart';
 import 'dart:typed_data';
 
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 
 import 'app_state.dart';
 import 'services/news_repository.dart';
 import 'services/supabase_client.dart';
+import 'services/username_rules.dart';
 import 'feed_page.dart' show categoryColor, categoryIcon;
 import 'localization.dart';
 import 'models.dart';
@@ -43,6 +45,8 @@ class _PostNewsPageState extends State<PostNewsPage> {
   final _tagsController = TextEditingController();
   final ImagePicker _picker = ImagePicker();
   Uint8List? _photoBytes;
+  String _photoExt = 'jpg';
+  String _photoMime = 'image/jpeg';
 
   NewsCategory _category = NewsCategory.local;
   int _coverIndex = 0;
@@ -50,6 +54,8 @@ class _PostNewsPageState extends State<PostNewsPage> {
   String? _result;
   String? _headlineError;
   String? _summaryError;
+
+  static const int _maxPhotoBytes = 5 * 1024 * 1024; // 5 MB (matches DB bucket)
 
   static const List<List<Color>> _covers = [
     [Color(0xFF3949AB), Color(0xFF7E57C2)],
@@ -75,6 +81,14 @@ class _PostNewsPageState extends State<PostNewsPage> {
         .length;
   }
 
+  (String, String) _detectImageType(String filename) {
+    final lower = filename.toLowerCase();
+    if (lower.endsWith('.png')) return ('png', 'image/png');
+    if (lower.endsWith('.webp')) return ('webp', 'image/webp');
+    if (lower.endsWith('.gif')) return ('gif', 'image/gif');
+    return ('jpg', 'image/jpeg');
+  }
+
   Future<void> _pickPhoto(ImageSource source) async {
     try {
       final picked = await _picker.pickImage(
@@ -84,7 +98,24 @@ class _PostNewsPageState extends State<PostNewsPage> {
       );
       if (picked == null || !mounted) return;
       final bytes = await picked.readAsBytes();
-      setState(() => _photoBytes = bytes);
+      if (bytes.length > _maxPhotoBytes) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Photo is too large (max 5 MB). Please choose a smaller image.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      final (ext, mime) = _detectImageType(picked.name);
+      setState(() {
+        _photoBytes = bytes;
+        _photoExt = ext;
+        _photoMime = mime;
+      });
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -124,17 +155,24 @@ class _PostNewsPageState extends State<PostNewsPage> {
       _summaryError = null;
     });
 
-    // Local rule check (length, banned words, exact duplicate headline).
-    const bannedWords = ['spam', 'hate speech', 'click here to win'];
+    // Local rule check (length, banned phrases, vulgar words, duplicate headline).
+    const bannedPhrases = ['spam', 'hate speech', 'click here to win'];
     final combined = '$headline $summary'.toLowerCase();
+    final tokens = combined
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((t) => t.isNotEmpty)
+        .toSet();
+    final hasVulgar = vulgarUsernameWords.any(
+      (w) => w.length >= 4 && tokens.contains(w),
+    );
     final isDuplicate = widget.state.cards.any(
       (c) => c.headline.trim().toLowerCase() == headline.toLowerCase(),
     );
 
     String? rejection;
-    if (bannedWords.any(combined.contains)) {
+    if (bannedPhrases.any(combined.contains) || hasVulgar) {
       rejection =
-          'Rule check: this looks like spam or harmful content. '
+          'Rule check: this looks like spam or abusive content. '
           'Please rewrite it neutrally.';
     } else if (isDuplicate) {
       rejection =
@@ -156,20 +194,25 @@ class _PostNewsPageState extends State<PostNewsPage> {
         .toList();
     if (tags.isEmpty) tags.add(_category.name);
 
-    // Upload the picked photo to Supabase Storage when connected;
-    // otherwise the in-memory bytes still show as the card cover.
+    // Upload the picked photo to Supabase Storage when connected.
     String? uploadedUrl;
+    var photoUploadFailed = false;
     if (_photoBytes != null) {
       final client = PulseSupabase.client;
       if (client != null) {
         try {
-          final path = 'posts/${DateTime.now().millisecondsSinceEpoch}.jpg';
-          await client.storage
-              .from('news-media')
-              .uploadBinary(path, _photoBytes!);
+          final path =
+              'posts/${DateTime.now().millisecondsSinceEpoch}.$_photoExt';
+          await client.storage.from('news-media').uploadBinary(
+                path,
+                _photoBytes!,
+                fileOptions: FileOptions(contentType: _photoMime),
+              );
           uploadedUrl = client.storage.from('news-media').getPublicUrl(path);
-        } catch (_) {
+        } catch (e) {
+          debugPrint('Cover photo upload failed: $e');
           uploadedUrl = null;
+          photoUploadFailed = true;
         }
       }
     }
@@ -216,12 +259,16 @@ class _PostNewsPageState extends State<PostNewsPage> {
     _tagsController.clear();
     _photoBytes = null;
     if (!mounted) return;
+    final message = savedRemote
+        ? (photoUploadFailed
+              ? 'Published live, but your cover photo could not be uploaded (using gradient fallback).'
+              : 'Published live! Your card is saved to the feed with a “User Submitted” badge.')
+        : 'Published locally (offline/demo mode) with a “User Submitted” badge.';
     setState(() {
       _submitting = false;
-      _result = savedRemote
-          ? 'Published live! Your card is saved to the feed with a “User Submitted” badge.'
-          : 'Published locally (offline/demo mode) with a “User Submitted” badge.';
+      _result = message;
     });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     widget.onPublished();
   }
 
@@ -229,26 +276,33 @@ class _PostNewsPageState extends State<PostNewsPage> {
   Widget build(BuildContext context) {
     final summaryWords = _wordCount(_summaryController.text);
     final headlineWords = _wordCount(_headlineController.text);
+    final theme = Theme.of(context);
+    final sub = theme.textTheme.bodySmall?.color ?? PulseColors.mutedForeground;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(AppStrings(widget.state.language).postNewsTitle),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Card(
-            color: PulseColors.background,
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'Citizen journalism: your post goes through a local rule check '
-                '(length, banned words, and duplicate headlines), then appears '
-                'in the feed as “User Submitted”.',
-                style: TextStyle(color: PulseColors.mutedForeground),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: theme.dividerColor),
+                ),
+                child: Text(
+                  'Citizen journalism: your post goes through a local rule check '
+                  '(length, banned words, and duplicate headlines), then appears '
+                  'in the feed as “User Submitted”.',
+                  style: TextStyle(color: sub),
+                ),
               ),
-            ),
-          ),
           const SizedBox(height: 16),
           const Text(
             'Cover image',
@@ -305,9 +359,9 @@ class _PostNewsPageState extends State<PostNewsPage> {
             ],
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Or pick a gradient cover:',
-            style: TextStyle(color: PulseColors.mutedForeground, fontSize: 12),
+            style: TextStyle(color: sub, fontSize: 12),
           ),
           const SizedBox(height: 8),
           Row(
@@ -449,18 +503,31 @@ class _PostNewsPageState extends State<PostNewsPage> {
           ),
           if (_result != null) ...[
             const SizedBox(height: 16),
-            Card(
-              color: _result!.startsWith('Published')
-                  ? const Color(0xFFE8F5E9)
-                  : const Color(0xFFFFEBEE),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(_result!),
-              ),
+            Builder(
+              builder: (context) {
+                final ok = _result!.startsWith('Published');
+                final tint = ok ? Colors.green : PulseColors.primary;
+                return Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: tint.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: tint.withValues(alpha: 0.4)),
+                  ),
+                  child: Text(
+                    _result!,
+                    style: TextStyle(
+                      color: theme.textTheme.bodyLarge?.color,
+                    ),
+                  ),
+                );
+              },
             ),
           ],
         ],
       ),
-    );
+    ),
+  ),
+);
   }
 }

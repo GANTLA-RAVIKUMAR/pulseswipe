@@ -111,16 +111,21 @@ def run_cmd(args, env, timeout=30):
     orig_path = next(
         (v for k, v in full_env.items() if k.lower() == "path"), ""
     )
-    for key in list(full_env):
-        if key.lower() == "path":
-            del full_env[key]
-    gddy_dir = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "gddy"
-    full_env["Path"] = str(gddy_dir) + ";" + orig_path
+    if sys.platform == "win32":
+        for key in list(full_env):
+            if key.lower() == "path":
+                del full_env[key]
+        local_app_data = os.environ.get("LOCALAPPDATA", "")
+        gddy_dir = Path(local_app_data) / "Programs" / "gddy" if local_app_data else None
+        if gddy_dir and gddy_dir.exists():
+            full_env["Path"] = f"{gddy_dir}{os.pathsep}{orig_path}"
+            if args and args[0] == "gddy":
+                candidate = gddy_dir / "gddy.exe"
+                if candidate.exists():
+                    args = [str(candidate), *args[1:]]
+        else:
+            full_env["Path"] = orig_path
     full_env.update({k: v for k, v in env.items() if v})
-    if args and args[0] == "gddy":
-        candidate = gddy_dir / "gddy.exe"
-        if candidate.exists():
-            args = [str(candidate), *args[1:]]
     with _CLI_LOCK:
         proc = subprocess.run(
             args, capture_output=True, text=True, timeout=timeout, env=full_env
@@ -707,12 +712,22 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in routes:
             self._send_json(404, {"ok": False, "error": "Unknown endpoint"})
             return
-        host = self.headers.get("Host", "")
-        if not (host.startswith("127.0.0.1") or host.startswith("localhost")):
+        host_header = self.headers.get("Host", "").strip()
+        parsed_host = (urlparse(f"http://{host_header}").hostname or "").lower()
+        if parsed_host not in ("127.0.0.1", "localhost", "::1"):
             self._send_json(403, {"ok": False, "error": "Admin actions are localhost-only"})
             return
+        origin = self.headers.get("Origin") or ""
+        if origin:
+            origin_host = (urlparse(origin).hostname or "").lower()
+            if origin_host not in ("127.0.0.1", "localhost", "::1"):
+                self._send_json(403, {"ok": False, "error": "Cross-origin POST rejected"})
+                return
         try:
             length = int(self.headers.get("Content-Length") or 0)
+            if length < 0 or length > 1_048_576:
+                self._send_json(413, {"ok": False, "error": "Request body too large"})
+                return
             payload = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(payload, dict):
                 raise ValueError("JSON object expected")

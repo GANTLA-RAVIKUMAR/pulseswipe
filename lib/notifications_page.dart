@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'app_state.dart';
 import 'chat_pages.dart';
 import 'models.dart';
+import 'services/news_repository.dart';
+import 'services/supabase_client.dart';
 import 'theme.dart';
 
 IconData _notificationIcon(NotificationKind kind) => switch (kind) {
@@ -79,6 +81,17 @@ class NotificationsPage extends StatelessWidget {
   final AppState state;
   final VoidCallback? onOpenFeed;
 
+  Future<void> _refresh() async {
+    final client = PulseSupabase.client;
+    if (client == null) return;
+    try {
+      final remote = await SupabaseNewsRepository(client).fetchNotifications();
+      state.loadRemoteNotifications(remote);
+    } catch (e) {
+      debugPrint('Notification refresh failed: $e');
+    }
+  }
+
   void _openNotification(BuildContext context, AppNotification item) {
     state.markNotificationRead(item.id);
     final targetId = item.targetId;
@@ -136,107 +149,119 @@ class NotificationsPage extends StatelessWidget {
                 ),
             ],
           ),
-          body: items.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.notifications_none_rounded,
-                          size: 56,
-                          color: sub ?? PulseColors.mutedForeground,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'You are all caught up',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: ink,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Live alerts for incoming messages, comments, and '
-                          'new stories appear here in real time.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: sub ?? PulseColors.mutedForeground,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : ListView.separated(
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final item = items[index];
-                    final accent = _notificationColor(item.kind);
-                    final unreadBg = accent.withValues(alpha: 0.08);
-                    return Material(
-                      color: item.isRead ? Colors.transparent : unreadBg,
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: accent,
-                          child: Icon(
-                            _notificationIcon(item.kind),
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                        ),
-                        title: Text(
-                          item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontWeight: item.isRead
-                                ? FontWeight.w500
-                                : FontWeight.bold,
-                            color: ink,
-                          ),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (item.body.isNotEmpty)
-                              Text(
-                                item.body,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: sub),
-                              ),
-                            const SizedBox(height: 2),
-                            Text(
-                              [
-                                if ((item.actorHandle ?? '').isNotEmpty)
-                                  item.actorHandle!,
-                                item.displayTime,
-                              ].join(' • '),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: sub,
-                              ),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: RefreshIndicator(
+                onRefresh: _refresh,
+                child: items.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(32, 96, 32, 32),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.notifications_none_rounded,
+                                  size: 56,
+                                  color: sub ?? PulseColors.mutedForeground,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'You are all caught up',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Live alerts for incoming messages, comments, and '
+                                  'new stories appear here in real time.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: sub ?? PulseColors.mutedForeground,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        trailing: item.isRead
-                            ? null
-                            : Container(
-                                width: 9,
-                                height: 9,
-                                decoration: BoxDecoration(
-                                  color: accent,
-                                  shape: BoxShape.circle,
+                          ),
+                        ],
+                      )
+                    : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          final accent = _notificationColor(item.kind);
+                          final unreadBg = accent.withValues(alpha: 0.08);
+                          return Material(
+                            color: item.isRead ? Colors.transparent : unreadBg,
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: accent,
+                                child: Icon(
+                                  _notificationIcon(item.kind),
+                                  color: Colors.white,
+                                  size: 20,
                                 ),
                               ),
-                        onTap: () => _openNotification(context, item),
+                              title: Text(
+                                item.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: item.isRead
+                                      ? FontWeight.w500
+                                      : FontWeight.bold,
+                                  color: ink,
+                                ),
+                              ),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (item.body.isNotEmpty)
+                                    Text(
+                                      item.body,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: sub),
+                                    ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    [
+                                      if ((item.actorHandle ?? '').isNotEmpty)
+                                        item.actorHandle!,
+                                      item.displayTime,
+                                    ].join(' • '),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: sub,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              trailing: item.isRead
+                                  ? null
+                                  : Container(
+                                      width: 9,
+                                      height: 9,
+                                      decoration: BoxDecoration(
+                                        color: accent,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                              onTap: () => _openNotification(context, item),
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
+              ),
+            ),
+          ),
         );
       },
     );
