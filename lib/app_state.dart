@@ -1076,6 +1076,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Applies one changed `news_cards` row without touching any other card.
+  void applyRemoteCard(Map<String, dynamic> row) {
+    final id = row['id'] as String?;
+    if (id == null || cardById(id) == null) return;
+    if (row['archived_at'] != null) {
+      removeCardById(id);
+      return;
+    }
+    _replaceCard(SupabaseNewsRepository.cardFromRow(row));
+    notifyListeners();
+  }
+
   void removeCardById(String id) {
     final before = _cards.length;
     _cards.removeWhere((c) => c.id == id);

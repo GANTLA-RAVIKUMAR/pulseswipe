@@ -13,6 +13,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import 'app_state.dart';
+import 'card_photo.dart';
 import 'services/news_repository.dart';
 import 'services/supabase_client.dart';
 import 'demo_data.dart';
@@ -311,6 +312,14 @@ class NewsCardView extends StatelessWidget {
     // Always render the freshest copy of the card (counts change on tap).
     final current = state.cardById(card.id) ?? card;
     final gradient = _gradients[current.coverIndex.abs() % _gradients.length];
+    // Cover for stories without a usable photo.
+    final categoryCover = Center(
+      child: Icon(
+        categoryIcon(current.category),
+        size: 72,
+        color: Colors.white.withValues(alpha: 0.55),
+      ),
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -348,26 +357,13 @@ class NewsCardView extends StatelessWidget {
                       )
                     else if ((current.imageUrl ?? '').isNotEmpty)
                       Positioned.fill(
-                        child: Image.network(
-                          current.imageUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              const SizedBox.shrink(),
-                          loadingBuilder: (context, child, progress) =>
-                              progress == null
-                              ? child
-                              : const SizedBox.shrink(),
+                        child: CardPhoto(
+                          url: current.imageUrl!,
+                          fallback: categoryCover,
                         ),
-                      ),
-                    if (current.localImageBytes == null &&
-                        (current.imageUrl ?? '').isEmpty)
-                      Center(
-                        child: Icon(
-                          categoryIcon(current.category),
-                          size: 72,
-                          color: Colors.white.withValues(alpha: 0.55),
-                        ),
-                      ),
+                      )
+                    else
+                      Positioned.fill(child: categoryCover),
                     // Clean cover: no decorative circles.
                     // No category/source banners — only a minimal
                     // location label (see below), so photos stay clean.
@@ -772,12 +768,14 @@ class _FeedPageState extends State<FeedPage> {
   List<NewsCard> _display = [];
   int _knownCardCount = -1;
   int _currentPage = 0;
+  int _furthestPage = 0;
   int _heartBurstKey = 0;
   int _heartBurstIndex = -1;
   bool _isRefreshing = false;
   String? _fetchError;
   RealtimeChannel? _realtimeChannel;
   Timer? _pollTimer;
+  Timer? _insertDebounce;
 
   GlobalKey<ScaffoldState> get _drawerKey =>
       widget.drawerScaffoldKey ?? _scaffoldKey;
@@ -850,6 +848,7 @@ class _FeedPageState extends State<FeedPage> {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _insertDebounce?.cancel();
     final client = PulseSupabase.client;
     final channel = _realtimeChannel;
     if (client != null && channel != null) {
@@ -998,10 +997,16 @@ class _FeedPageState extends State<FeedPage> {
                 }
                 return;
               }
-              unawaited(
-                _onRemoteChange(
-                  silent: payload.eventType != PostgresChangeEvent.insert,
-                ),
+              if (payload.eventType == PostgresChangeEvent.update) {
+                // Mostly like/view counters: refresh that one card in place.
+                state.applyRemoteCard(payload.newRecord);
+                return;
+              }
+              // The newsroom publishes a batch: fetch once when it settles.
+              _insertDebounce?.cancel();
+              _insertDebounce = Timer(
+                const Duration(seconds: 3),
+                () => unawaited(_onRemoteChange()),
               );
             },
           )
@@ -1096,8 +1101,21 @@ class _FeedPageState extends State<FeedPage> {
     return base;
   }
 
+  /// Fetches the photos around the current card ahead of the swipe, nearest
+  /// first, so the next stories appear with their photo already there.
+  void _preloadPhotos() {
+    for (final offset in const [0, 1, 2, -1, 3, 4]) {
+      final index = _currentPage + offset;
+      if (index < 0 || index >= _display.length) continue;
+      final url = _display[index].imageUrl ?? '';
+      if (url.isEmpty) continue;
+      unawaited(precacheImage(cardPhoto(url), context, onError: (_, _) {}));
+    }
+  }
+
   void _refresh({bool jumpToFirst = false}) {
     final filtered = _filteredCards();
+    final previous = _display;
     if (state.hasGoal) {
       // Goal mode: strongest goal matches first, then normal ranking.
       _display = [...filtered]
@@ -1110,13 +1128,30 @@ class _FeedPageState extends State<FeedPage> {
     } else {
       _display = rankFeed(filtered, state.profile, seenIds: state.seenIds);
     }
+    if (!jumpToFirst && previous.isNotEmpty) {
+      // Background data never reorders the deck: known stories keep their
+      // place (swiping back shows what was there before) and new ones join
+      // beyond the furthest card the reader has been near.
+      final byId = {for (final card in _display) card.id: card};
+      final kept = [for (final card in previous) ?byId.remove(card.id)];
+      final joinAt = (_furthestPage + 2).clamp(0, kept.length);
+      _display = [
+        ...kept.take(joinAt),
+        ..._display.where((c) => byId.containsKey(c.id)),
+        ...kept.skip(joinAt),
+      ];
+    }
     _knownCardCount = state.cards.length;
     if (jumpToFirst) {
       _currentPage = 0;
+      _furthestPage = 0;
       if (_pageController.hasClients) _pageController.jumpToPage(0);
     } else if (_currentPage >= _display.length) {
       _currentPage = _display.isEmpty ? 0 : _display.length - 1;
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _preloadPhotos();
+    });
     if (mounted) setState(() {});
   }
 
@@ -1225,6 +1260,8 @@ class _FeedPageState extends State<FeedPage> {
                       itemCount: _display.length,
                       onPageChanged: (index) {
                         _currentPage = index;
+                        if (index > _furthestPage) _furthestPage = index;
+                        _preloadPhotos();
                         if (index < _display.length) {
                           state.markSeen(_display[index].id);
                           state.recordView(_display[index].id);
@@ -1235,6 +1272,7 @@ class _FeedPageState extends State<FeedPage> {
                         final card = _display[index];
                         // RepaintBoundary per card (Flutter stack guideline).
                         return RepaintBoundary(
+                          key: ValueKey(card.id),
                           child: AnimatedBuilder(
                             animation: _pageController,
                             builder: (context, child) {
@@ -1659,11 +1697,7 @@ class _SourceCover extends StatelessWidget {
     if (card.localImageBytes != null) {
       cover = Image.memory(card.localImageBytes!, fit: BoxFit.cover);
     } else if ((card.imageUrl ?? '').isNotEmpty) {
-      cover = Image.network(
-        card.imageUrl!,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => fallback,
-      );
+      cover = CardPhoto(url: card.imageUrl!, fallback: fallback);
     } else {
       cover = fallback;
     }

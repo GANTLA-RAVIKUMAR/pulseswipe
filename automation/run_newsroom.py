@@ -34,6 +34,7 @@ Search grounding cover "trending news from the internet" legitimately.
 import argparse
 import hashlib
 import html as html_lib
+import io
 import json
 import os
 import random
@@ -413,6 +414,48 @@ def fetch_subject_image(subject):
         return None, None
 
 
+def store_photo(image_url, supabase_url, secret_key):
+    """Copies a photo to our storage as a small WebP; returns its URL.
+
+    Wikimedia originals are 250-750 KB and sent without cache headers, so
+    phones downloaded them again and again. Falls back to the original.
+    """
+    if not image_url:
+        return None
+    try:
+        from PIL import Image, ImageOps
+
+        resp = requests.get(
+            image_url,
+            timeout=30,
+            headers={"User-Agent": "InstanewsNewsroom/1.0 (https://instanews.live)"},
+        )
+        resp.raise_for_status()
+        photo = ImageOps.exif_transpose(Image.open(io.BytesIO(resp.content))).convert("RGB")
+        photo.thumbnail((960, 1280))
+        buffer = io.BytesIO()
+        photo.save(buffer, "WEBP", quality=76, method=6)
+        name = hashlib.sha256(image_url.split("?")[0].encode()).hexdigest()[:16]
+        path = f"news-media/newsroom/{name}.webp"
+        base = supabase_url.rstrip("/")
+        requests.post(
+            f"{base}/storage/v1/object/{path}",
+            headers={
+                "apikey": secret_key,
+                "Authorization": f"Bearer {secret_key}",
+                "Content-Type": "image/webp",
+                "Cache-Control": "max-age=31536000",
+                "x-upsert": "true",
+            },
+            data=buffer.getvalue(),
+            timeout=30,
+        ).raise_for_status()
+        return f"{base}/storage/v1/object/public/{path}"
+    except Exception as exc:
+        print(f"Photo copy skipped ({type(exc).__name__})")
+        return image_url
+
+
 def fetch_instagram_stories(local_env):
     """Optional Instagram path via Apify (paid provider, user-supplied token).
 
@@ -701,6 +744,8 @@ def main() -> int:
             skipped += 1
             continue
         image_url, image_credit = fetch_subject_image(edited.get("image_subject"))
+        if not args.dry_run and supabase_url and supabase_secret:
+            image_url = store_photo(image_url, supabase_url, supabase_secret)
         author = pick_author(rotation, used_authors, category)
         used_authors.add(author["id"])
         source_link = (story.get("link") or "").strip()

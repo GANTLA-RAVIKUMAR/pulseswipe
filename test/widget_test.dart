@@ -486,6 +486,76 @@ void main() {
     expect(storyIdFromLink(Uri.parse('https://instanews.live/')), isNull);
   });
 
+  testWidgets('background data never swaps the story being read', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    NewsCard story(String id, double vScore) => NewsCard(
+      id: id,
+      category: NewsCategory.tech,
+      headline: 'Story $id',
+      summary: 'A short summary for the story used in this test.',
+      sourceTag: 'AI Digest',
+      authorHandle: '@publisher',
+      authorName: 'Publisher',
+      timeLabel: 'now',
+      vScore: vScore,
+      tags: const ['tech'],
+      createdAt: DateTime.now(),
+    );
+    final state = AppState(
+      initialCards: [story('a', 90), story('b', 80), story('c', 70)],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PulseTheme.data(),
+        home: FeedPage(state: state),
+      ),
+    );
+    await tester.pump();
+    await tester.fling(find.byType(PageView), const Offset(0, -500), 1500);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('Story b').hitTestable(), findsOneWidget);
+
+    // A view counter update for the open story, then breaking news.
+    state.applyRemoteCard({
+      'id': 'b',
+      'category': 'tech',
+      'headline': 'Story b',
+      'summary': 'A short summary for the story used in this test.',
+      'view_count': 7,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+    state.addCards([story('breaking', 99)]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(state.cardById('b')!.viewCount, 7);
+    expect(find.text('Story b').hitTestable(), findsOneWidget);
+
+    // Swiping back and forth meets the same neighbours as before.
+    Future<void> swipe(double dy) async {
+      await tester.fling(find.byType(PageView), Offset(0, dy), 1500);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    await swipe(500);
+    expect(find.text('Story a').hitTestable(), findsOneWidget);
+    await swipe(-500);
+    expect(find.text('Story b').hitTestable(), findsOneWidget);
+    await swipe(-500);
+    expect(find.text('Story c').hitTestable(), findsOneWidget);
+    await swipe(-500);
+    expect(find.text('Story breaking').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('drawer category filters the feed', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3.0;

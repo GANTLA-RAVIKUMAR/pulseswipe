@@ -203,10 +203,15 @@ class _PostNewsPageState extends State<PostNewsPage> {
         try {
           final path =
               'posts/${DateTime.now().millisecondsSinceEpoch}.$_photoExt';
-          await client.storage.from('news-media').uploadBinary(
+          await client.storage
+              .from('news-media')
+              .uploadBinary(
                 path,
                 _photoBytes!,
-                fileOptions: FileOptions(contentType: _photoMime),
+                fileOptions: FileOptions(
+                  contentType: _photoMime,
+                  cacheControl: '31536000',
+                ),
               );
           uploadedUrl = client.storage.from('news-media').getPublicUrl(path);
         } catch (e) {
@@ -243,9 +248,8 @@ class _PostNewsPageState extends State<PostNewsPage> {
     final client = PulseSupabase.client;
     if (client != null) {
       try {
-        final persisted = await SupabaseNewsRepository(
-          client,
-        ).insertCitizenCard(draft);
+        final persisted = await SupabaseNewsRepository(client)
+            .insertCitizenCard(draft);
         card = persisted.copyWith(createdAt: persisted.createdAt ?? now);
         savedRemote = true;
       } catch (e) {
@@ -268,7 +272,8 @@ class _PostNewsPageState extends State<PostNewsPage> {
       _submitting = false;
       _result = message;
     });
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
     widget.onPublished();
   }
 
@@ -303,231 +308,234 @@ class _PostNewsPageState extends State<PostNewsPage> {
                   style: TextStyle(color: sub),
                 ),
               ),
-          const SizedBox(height: 16),
-          const Text(
-            'Cover image',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          if (_photoBytes != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.memory(
-                _photoBytes!,
-                height: 160,
-                width: double.infinity,
-                fit: BoxFit.cover,
+              const SizedBox(height: 16),
+              const Text(
+                'Cover image',
+                style: TextStyle(fontWeight: FontWeight.bold),
               ),
-            )
-          else
-            Container(
-              height: 96,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(colors: _covers[_coverIndex]),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                categoryIcon(_category),
-                color: Colors.white,
-                size: 40,
-              ),
-            ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _pickPhoto(ImageSource.camera),
-                  icon: const Icon(Icons.photo_camera_rounded),
-                  label: const Text('Take photo'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _pickPhoto(ImageSource.gallery),
-                  icon: const Icon(Icons.photo_library_rounded),
-                  label: const Text('Choose photo'),
-                ),
-              ),
+              const SizedBox(height: 8),
               if (_photoBytes != null)
-                IconButton(
-                  tooltip: 'Remove photo',
-                  onPressed: () => setState(() => _photoBytes = null),
-                  icon: const Icon(Icons.delete_outline_rounded),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.memory(
+                    _photoBytes!,
+                    height: 160,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
+                )
+              else
+                Container(
+                  height: 96,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: _covers[_coverIndex]),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    categoryIcon(_category),
+                    color: Colors.white,
+                    size: 40,
+                  ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Or pick a gradient cover:',
-            style: TextStyle(color: sub, fontSize: 12),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (var i = 0; i < _covers.length; i++)
-                Expanded(
-                  child: InkWell(
-                    onTap: () => setState(() => _coverIndex = i),
-                    child: Container(
-                      height: 64,
-                      margin: const EdgeInsets.only(right: 8),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: _covers[i],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: _coverIndex == i
-                              ? PulseColors.accent
-                              : Colors.transparent,
-                          width: 3,
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickPhoto(ImageSource.camera),
+                      icon: const Icon(Icons.photo_camera_rounded),
+                      label: const Text('Take photo'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickPhoto(ImageSource.gallery),
+                      icon: const Icon(Icons.photo_library_rounded),
+                      label: const Text('Choose photo'),
+                    ),
+                  ),
+                  if (_photoBytes != null)
+                    IconButton(
+                      tooltip: 'Remove photo',
+                      onPressed: () => setState(() => _photoBytes = null),
+                      icon: const Icon(Icons.delete_outline_rounded),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Or pick a gradient cover:',
+                style: TextStyle(color: sub, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  for (var i = 0; i < _covers.length; i++)
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => setState(() => _coverIndex = i),
+                        child: Container(
+                          height: 64,
+                          margin: const EdgeInsets.only(right: 8),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: _covers[i],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: _coverIndex == i
+                                  ? PulseColors.accent
+                                  : Colors.transparent,
+                              width: 3,
+                            ),
+                          ),
+                          child: Icon(
+                            categoryIcon(_category),
+                            color: Colors.white,
+                          ),
                         ),
                       ),
-                      child: Icon(categoryIcon(_category), color: Colors.white),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _headlineController,
+                decoration: InputDecoration(
+                  labelText: 'Headline (max 10 words)',
+                  suffixText: '$headlineWords/10',
+                  errorText: _headlineError,
+                ),
+                onChanged: (_) => setState(() => _headlineError = null),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _summaryController,
+                minLines: 5,
+                maxLines: 8,
+                decoration: InputDecoration(
+                  labelText: 'Summary (aim 55–65 words)',
+                  alignLabelWithHint: true,
+                  suffixText: '$summaryWords words',
+                  errorText: _summaryError,
+                ),
+                onChanged: (_) => setState(() => _summaryError = null),
+              ),
+              if (summaryWords > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    summaryWords >= 55 && summaryWords <= 65
+                        ? 'Perfect length for an Instanews card.'
+                        : 'Cards read best at 55–65 words (you have $summaryWords).',
+                    style: TextStyle(
+                      color: summaryWords >= 55 && summaryWords <= 65
+                          ? Colors.green
+                          : Colors.deepOrange,
+                      fontSize: 12,
                     ),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _headlineController,
-            decoration: InputDecoration(
-              labelText: 'Headline (max 10 words)',
-              suffixText: '$headlineWords/10',
-              errorText: _headlineError,
-            ),
-            onChanged: (_) => setState(() => _headlineError = null),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _summaryController,
-            minLines: 5,
-            maxLines: 8,
-            decoration: InputDecoration(
-              labelText: 'Summary (aim 55–65 words)',
-              alignLabelWithHint: true,
-              suffixText: '$summaryWords words',
-              errorText: _summaryError,
-            ),
-            onChanged: (_) => setState(() => _summaryError = null),
-          ),
-          if (summaryWords > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                summaryWords >= 55 && summaryWords <= 65
-                    ? 'Perfect length for an Instanews card.'
-                    : 'Cards read best at 55–65 words (you have $summaryWords).',
-                style: TextStyle(
-                  color: summaryWords >= 55 && summaryWords <= 65
-                      ? Colors.green
-                      : Colors.deepOrange,
-                  fontSize: 12,
+              const SizedBox(height: 12),
+              DropdownButtonFormField<NewsCategory>(
+                initialValue: _category,
+                decoration: const InputDecoration(
+                  labelText: 'Category',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (final category in realCategories)
+                    DropdownMenuItem(
+                      value: category,
+                      child: Row(
+                        children: [
+                          Icon(
+                            categoryIcon(category),
+                            color: categoryColor(category),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(category.label),
+                        ],
+                      ),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _category = value);
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _locationController,
+                decoration: const InputDecoration(
+                  labelText: 'Location (important for Local News)',
+                  hintText: 'e.g. Pune',
+                  prefixIcon: Icon(Icons.location_on_rounded),
+                  border: OutlineInputBorder(),
                 ),
               ),
-            ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<NewsCategory>(
-            initialValue: _category,
-            decoration: const InputDecoration(
-              labelText: 'Category',
-              border: OutlineInputBorder(),
-            ),
-            items: [
-              for (final category in realCategories)
-                DropdownMenuItem(
-                  value: category,
-                  child: Row(
-                    children: [
-                      Icon(
-                        categoryIcon(category),
-                        color: categoryColor(category),
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(category.label),
-                    ],
-                  ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _tagsController,
+                decoration: const InputDecoration(
+                  labelText: 'Tags (comma separated)',
+                  hintText: 'pune, traffic, alert',
+                  prefixIcon: Icon(Icons.tag_rounded),
+                  border: OutlineInputBorder(),
                 ),
+              ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: _submitting ? null : _submit,
+                icon: _submitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.publish_rounded),
+                label: Text(
+                  _submitting
+                      ? 'Checking & publishing…'
+                      : AppStrings(widget.state.language).postNewsTitle,
+                ),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+              if (_result != null) ...[
+                const SizedBox(height: 16),
+                Builder(
+                  builder: (context) {
+                    final ok = _result!.startsWith('Published');
+                    final tint = ok ? Colors.green : PulseColors.primary;
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: tint.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: tint.withValues(alpha: 0.4)),
+                      ),
+                      child: Text(
+                        _result!,
+                        style: TextStyle(
+                          color: theme.textTheme.bodyLarge?.color,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ],
-            onChanged: (value) {
-              if (value != null) setState(() => _category = value);
-            },
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _locationController,
-            decoration: const InputDecoration(
-              labelText: 'Location (important for Local News)',
-              hintText: 'e.g. Pune',
-              prefixIcon: Icon(Icons.location_on_rounded),
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _tagsController,
-            decoration: const InputDecoration(
-              labelText: 'Tags (comma separated)',
-              hintText: 'pune, traffic, alert',
-              prefixIcon: Icon(Icons.tag_rounded),
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _submitting ? null : _submit,
-            icon: _submitting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.publish_rounded),
-            label: Text(
-              _submitting
-                  ? 'Checking & publishing…'
-                  : AppStrings(widget.state.language).postNewsTitle,
-            ),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
-          ),
-          if (_result != null) ...[
-            const SizedBox(height: 16),
-            Builder(
-              builder: (context) {
-                final ok = _result!.startsWith('Published');
-                final tint = ok ? Colors.green : PulseColors.primary;
-                return Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: tint.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: tint.withValues(alpha: 0.4)),
-                  ),
-                  child: Text(
-                    _result!,
-                    style: TextStyle(
-                      color: theme.textTheme.bodyLarge?.color,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ],
-        ],
+        ),
       ),
-    ),
-  ),
-);
+    );
   }
 }

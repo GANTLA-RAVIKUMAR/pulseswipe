@@ -15,11 +15,13 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, PostgresChangeEvent, RealtimeChannel;
 
 import 'app_state.dart';
+import 'card_photo.dart';
 import 'chat_pages.dart';
 import 'feed_drawer.dart';
 import 'feed_page.dart';
 import 'models.dart';
 import 'post_page.dart';
+import 'recommendation.dart';
 import 'services/news_repository.dart';
 import 'services/install_service.dart';
 import 'services/supabase_client.dart';
@@ -103,7 +105,17 @@ Future<void> main() async {
     debugPrint('Supabase cards fetch failed, using demo data: $e');
   }
 
-  await fontsReady;
+  // The splash is still up: have the first story's photo ready behind it.
+  final opening = rankFeed(
+    (initialPage?.items ?? const []).where(isFeedFresh).toList(),
+    InterestProfile(),
+    seenIds: const {},
+  );
+  final firstPhoto = opening.isEmpty ? '' : opening.first.imageUrl ?? '';
+  await Future.wait([
+    fontsReady,
+    if (firstPhoto.isNotEmpty) warmCardPhoto(firstPhoto),
+  ]);
   runApp(
     PulseSwipeApp(
       initialCards: initialPage?.items,
@@ -1655,11 +1667,7 @@ class ProfilePage extends StatelessWidget {
   /// view count overlaid. Likes/comments live inside the detail page.
   Widget _postGridCell(BuildContext context, AppState state, NewsCard post) {
     final cover = (post.imageUrl ?? '').isNotEmpty
-        ? Image.network(
-            post.imageUrl!,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) => _coverFallback(post),
-          )
+        ? CardPhoto(url: post.imageUrl!, fallback: _coverFallback(post))
         : _coverFallback(post);
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
