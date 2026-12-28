@@ -598,6 +598,21 @@ def supabase_recent_cards(url, secret_key, days=14):
     return resp.json()
 
 
+def minutes_since_last_card(url, secret_key):
+    """Minutes since the newsroom last added a story, or None."""
+    resp = requests.get(
+        f"{url.rstrip('/')}/rest/v1/news_cards",
+        params={"select": "added_at", "id": "like.auto-*", "order": "added_at.desc", "limit": "1"},
+        headers=supabase_headers(secret_key),
+        timeout=30,
+    )
+    resp.raise_for_status()
+    rows = resp.json()
+    if not rows:
+        return None
+    return (datetime.now(timezone.utc) - datetime.fromisoformat(rows[0]["added_at"])).total_seconds() / 60
+
+
 def feed_counts(url, secret_key):
     """Stories per category young enough for the app's three-day feed."""
     since = (datetime.now(timezone.utc) - FEED_MAX_AGE).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -620,6 +635,7 @@ def feed_counts(url, secret_key):
 def main() -> int:
     parser = argparse.ArgumentParser(description="PulseSwipe daily newsroom automation")
     parser.add_argument("--per-category", type=int, default=PER_CATEGORY, help="stories to publish per category")
+    parser.add_argument("--min-gap", type=int, default=0, help="do nothing if stories were added less than this many minutes ago")
     parser.add_argument("--dry-run", action="store_true", help="no Gemini, no Supabase; mock summaries + local JSON only")
     parser.add_argument("--search", action="store_true", help="discover trending stories via Gemini google_search tool instead of RSS")
     parser.add_argument("--instagram", action="store_true", help="also fetch Instagram Reels captions via Apify (needs APIFY_TOKEN)")
@@ -640,6 +656,12 @@ def main() -> int:
     model = config_value("GEMINI_MODEL", local_env) or "gemini-3.5-flash-lite"
     supabase_url = config_value("SUPABASE_URL", local_env)
     supabase_secret = config_value("SUPABASE_SECRET_KEY", local_env)
+
+    if args.min_gap and supabase_url and supabase_secret:
+        gap = minutes_since_last_card(supabase_url, supabase_secret)
+        if gap is not None and gap < args.min_gap:
+            print(f"Up to date: stories were added {gap:.0f} minutes ago.")
+            return 0
 
     users = load_dummy_users()
     if not users:
@@ -873,9 +895,12 @@ def main() -> int:
         active = feed_counts(supabase_url, supabase_secret)
         print("Live in the app: " + ", ".join(f"{c}={active[c]}" for c in CATEGORIES))
         thin = [c for c in CATEGORIES if active[c] < PER_CATEGORY]
-        if thin or not rows:
+        # A quiet hour without new stories is normal; half a day is not.
+        gap = minutes_since_last_card(supabase_url, supabase_secret)
+        stalled = gap is None or gap > 12 * 60
+        if thin or stalled:
             # Fail visibly: GitHub emails the owner about failed runs.
-            print(f"ERROR: nothing new or too few stories: {', '.join(thin) or 'no new cards'}", file=sys.stderr)
+            print(f"ERROR: too few stories: {', '.join(thin) or 'nothing new for 12 hours'}", file=sys.stderr)
             return 1
     else:
         print("Supabase not configured (SUPABASE_URL/SUPABASE_SECRET_KEY missing) — local JSON only.")

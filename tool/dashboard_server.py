@@ -325,7 +325,7 @@ def check_automation(env):
     return result(
         "Daily automation",
         "ok",
-        f"Last local output {latest.name} · {cards} cards · runs about 05:47 and 16:47 IST in GitHub Actions",
+        f"Last local output {latest.name} · {cards} cards · runs every hour in GitHub Actions",
     )
 
 
