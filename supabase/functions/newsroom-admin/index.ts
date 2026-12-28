@@ -1,7 +1,7 @@
 // Backend of admin.instanews.live/admin and of phone notifications.
 //
 // Public actions:   login, subscribe, unsubscribe
-// Admin session:    status, fetch-news, notify
+// Admin session:    status, fetch-news, publish, discard, notify
 // Database cron:    tick (x-cron-secret), when an hour has passed since the
 //                   last update, whether that one was manual or automatic
 //
@@ -128,19 +128,24 @@ async function startNewsroom(perCategory: number, trigger: "manual" | "auto") {
   if (!started) throw new Refusal(409, "An update was started just now. Give it a minute.");
   await github(`workflows/${WORKFLOW}/dispatches`, {
     ref: "main",
-    inputs: { per_category: String(perCategory) },
+    // By hand: wait for the admin to publish. Timer: straight to readers.
+    inputs: { per_category: String(perCategory), draft: String(trigger === "manual") },
   });
 }
 
 async function status() {
   const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
-  const [state, recent, feed, phones, runs] = await Promise.all([
+  const [state, recent, waiting, feed, phones, runs] = await Promise.all([
     db.from("newsroom_state").select("last_started_at,last_trigger,next_due_at").single(),
     db.from("news_cards")
       .select("id,headline,summary,category,added_at,image_url")
-      .like("id", "auto-%").is("archived_at", null)
+      .like("id", "auto-%").is("archived_at", null).eq("draft", false)
       .order("added_at", { ascending: false }).order("v_score", { ascending: false }).limit(25),
-    db.from("news_cards").select("category").is("archived_at", null).gte("created_at", weekAgo).limit(1000),
+    db.from("news_cards")
+      .select("id,headline,summary,category,added_at,image_url,source_url")
+      .eq("draft", true).is("archived_at", null)
+      .order("added_at", { ascending: false }).order("v_score", { ascending: false }).limit(100),
+    db.from("news_cards").select("category").is("archived_at", null).eq("draft", false).gte("created_at", weekAgo).limit(1000),
     db.from("push_subscriptions").select("endpoint", { count: "exact", head: true }),
     github(`workflows/${WORKFLOW}/runs?per_page=6`).catch(() => null),
   ]);
@@ -160,6 +165,7 @@ async function status() {
     feed: Object.fromEntries(CATEGORIES.map((c) => [c, inFeed.filter((r) => r.category === c).length])),
     phones: phones.count ?? 0,
     stories,
+    drafts: must(waiting),
     // deno-lint-ignore no-explicit-any
     runs: (runs?.workflow_runs ?? []).map((r: any) => ({
       status: r.status,
@@ -168,6 +174,20 @@ async function status() {
       finishedAt: r.updated_at,
     })),
   };
+}
+
+/** Publishes or throws away waiting stories; returns how many. */
+async function settleDrafts(ids: unknown, publish: boolean): Promise<number> {
+  const list = Array.isArray(ids) ? ids.map(String).slice(0, 100) : [];
+  if (!list.length) throw new Refusal(400, "Choose at least one story.");
+  const now = new Date().toISOString();
+  const changed = must(
+    await db.from("news_cards")
+      // Thrown away stories stay archived, so they are never fetched again.
+      .update(publish ? { draft: false, added_at: now } : { archived_at: now })
+      .in("id", list).eq("draft", true).is("archived_at", null).select("id"),
+  ) as unknown[];
+  return changed.length;
 }
 
 // -- Notifications ----------------------------------------------------------
@@ -287,6 +307,10 @@ async function handle(req: Request, body: any): Promise<unknown> {
       await startNewsroom(count, "manual");
       return { ok: true };
     }
+    case "publish":
+      return { count: await settleDrafts(body.ids, true) };
+    case "discard":
+      return { count: await settleDrafts(body.ids, false) };
     case "notify":
       return await notify(
         String(body.title ?? ""),

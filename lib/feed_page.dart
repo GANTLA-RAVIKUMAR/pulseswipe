@@ -1015,8 +1015,17 @@ class _FeedPageState extends State<FeedPage> {
               }
               if (payload.eventType == PostgresChangeEvent.update) {
                 // Mostly like/view counters: refresh that one card in place.
-                state.applyRemoteCard(payload.newRecord);
-                return;
+                final row = payload.newRecord;
+                final added = DateTime.tryParse('${row['added_at']}');
+                final justPublished =
+                    state.cardById('${row['id']}') == null &&
+                    row['archived_at'] == null &&
+                    added != null &&
+                    DateTime.now().difference(added).inMinutes < 5;
+                if (!justPublished) {
+                  state.applyRemoteCard(row);
+                  return;
+                }
               }
               // The newsroom publishes a batch: fetch once when it settles.
               _insertDebounce?.cancel();

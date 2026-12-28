@@ -621,6 +621,7 @@ def feed_counts(url, secret_key):
         params={
             "select": "category",
             "archived_at": "is.null",
+            "draft": "is.false",
             "created_at": f"gte.{since}",
             "limit": "1000",
         },
@@ -636,6 +637,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="PulseSwipe daily newsroom automation")
     parser.add_argument("--per-category", type=int, default=PER_CATEGORY, help="stories to publish per category")
     parser.add_argument("--min-gap", type=int, default=0, help="do nothing if stories were added less than this many minutes ago")
+    parser.add_argument("--draft", action="store_true", help="hold the stories for review on the admin site instead of publishing")
     parser.add_argument("--dry-run", action="store_true", help="no Gemini, no Supabase; mock summaries + local JSON only")
     parser.add_argument("--search", action="store_true", help="discover trending stories via Gemini google_search tool instead of RSS")
     parser.add_argument("--instagram", action="store_true", help="also fetch Instagram Reels captions via Apify (needs APIFY_TOKEN)")
@@ -885,7 +887,7 @@ def main() -> int:
         if supabase_secret.startswith("sb_publishable_"):
             print("ERROR: SUPABASE_SECRET_KEY looks like a publishable key; server inserts need the secret key.", file=sys.stderr)
             return 2
-        rows = [{k: v for k, v in card.items() if not k.startswith("_")} for card in cards]
+        rows = [{**{k: v for k, v in card.items() if not k.startswith("_")}, "draft": args.draft} for card in cards]
         if rows:
             resp = supabase_insert(rows, supabase_url, supabase_secret)
             if resp.status_code >= 300:
