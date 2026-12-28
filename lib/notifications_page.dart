@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'app_state.dart';
 import 'chat_pages.dart';
 import 'models.dart';
+import 'services/push_service.dart';
 import 'services/news_repository.dart';
 import 'services/supabase_client.dart';
 import 'theme.dart';
@@ -86,7 +87,10 @@ class NotificationsPage extends StatelessWidget {
     }
   }
 
-  void _openNotification(BuildContext context, AppNotification item) {
+  Future<void> _openNotification(
+    BuildContext context,
+    AppNotification item,
+  ) async {
     state.markNotificationRead(item.id);
     final targetId = item.targetId;
     if (targetId == null || targetId.isEmpty) return;
@@ -107,11 +111,25 @@ class NotificationsPage extends StatelessWidget {
 
     if (item.kind == NotificationKind.comment ||
         item.kind == NotificationKind.news) {
-      final card = state.cardById(targetId);
-      if (card != null) {
+      var card = state.cardById(targetId);
+      final client = PulseSupabase.client;
+      if (card == null && client != null) {
+        // Older than what the feed has loaded.
+        try {
+          state.addCards(
+            await SupabaseNewsRepository(client).fetchByIds([targetId]),
+          );
+          card = state.cardById(targetId);
+        } catch (e) {
+          debugPrint('Notification story fetch failed: $e');
+        }
+        if (!context.mounted) return;
+      }
+      final story = card;
+      if (story != null) {
         Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (_) => NewsDetailPage(state: state, card: card),
+            builder: (_) => NewsDetailPage(state: state, card: story),
           ),
         );
       } else if (onOpenFeed != null) {
@@ -143,121 +161,207 @@ class NotificationsPage extends StatelessWidget {
                 ),
             ],
           ),
-          body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: RefreshIndicator(
-                onRefresh: _refresh,
-                child: items.isEmpty
-                    ? ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(32, 96, 32, 32),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.notifications_none_rounded,
-                                  size: 56,
-                                  color: sub ?? PulseColors.mutedForeground,
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'You are all caught up',
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: ink,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Live alerts for incoming messages, comments, and '
-                                  'new stories appear here in real time.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
+          body: Column(
+            children: [
+              const NewsAlertsTile(),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _refresh,
+                  child: items.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                32,
+                                96,
+                                32,
+                                32,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.notifications_none_rounded,
+                                    size: 56,
                                     color: sub ?? PulseColors.mutedForeground,
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      )
-                    : ListView.separated(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        itemCount: items.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final item = items[index];
-                          final accent = _notificationColor(item.kind);
-                          final unreadBg = accent.withValues(alpha: 0.08);
-                          return Material(
-                            color: item.isRead ? Colors.transparent : unreadBg,
-                            child: ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: accent,
-                                child: Icon(
-                                  _notificationIcon(item.kind),
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
-                              ),
-                              title: Text(
-                                item.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: item.isRead
-                                      ? FontWeight.w500
-                                      : FontWeight.bold,
-                                  color: ink,
-                                ),
-                              ),
-                              subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (item.body.isNotEmpty)
-                                    Text(
-                                      item.body,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: sub),
-                                    ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: 12),
                                   Text(
-                                    [
-                                      if ((item.actorHandle ?? '').isNotEmpty)
-                                        item.actorHandle!,
-                                      item.displayTime,
-                                    ].join(' • '),
+                                    'You are all caught up',
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                          color: ink,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Live alerts for incoming messages, comments, and '
+                                    'new stories appear here in real time.',
+                                    textAlign: TextAlign.center,
                                     style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: sub,
+                                      color: sub ?? PulseColors.mutedForeground,
                                     ),
                                   ),
                                 ],
                               ),
-                              trailing: item.isRead
-                                  ? null
-                                  : Container(
-                                      width: 9,
-                                      height: 9,
-                                      decoration: BoxDecoration(
-                                        color: accent,
-                                        shape: BoxShape.circle,
+                            ),
+                          ],
+                        )
+                      : ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: items.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final item = items[index];
+                            final accent = _notificationColor(item.kind);
+                            final unreadBg = accent.withValues(alpha: 0.08);
+                            return Material(
+                              color: item.isRead
+                                  ? Colors.transparent
+                                  : unreadBg,
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: accent,
+                                  child: Icon(
+                                    _notificationIcon(item.kind),
+                                    color: Colors.white,
+                                    size: 20,
+                                  ),
+                                ),
+                                title: Text(
+                                  item.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: item.isRead
+                                        ? FontWeight.w500
+                                        : FontWeight.bold,
+                                    color: ink,
+                                  ),
+                                ),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (item.body.isNotEmpty)
+                                      Text(
+                                        item.body,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: sub),
+                                      ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      [
+                                        if ((item.actorHandle ?? '').isNotEmpty)
+                                          item.actorHandle!,
+                                        item.displayTime,
+                                      ].join(' • '),
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: sub,
                                       ),
                                     ),
-                              onTap: () => _openNotification(context, item),
-                            ),
-                          );
-                        },
-                      ),
+                                  ],
+                                ),
+                                trailing: item.isRead
+                                    ? null
+                                    : Container(
+                                        width: 9,
+                                        height: 9,
+                                        decoration: BoxDecoration(
+                                          color: accent,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                onTap: () => _openNotification(context, item),
+                              ),
+                            );
+                          },
+                        ),
+                ),
               ),
-            ),
+            ],
           ),
         );
       },
+    );
+  }
+}
+
+/// Switch for phone notifications; hidden where the browser has none.
+class NewsAlertsTile extends StatefulWidget {
+  const NewsAlertsTile({super.key});
+
+  @override
+  State<NewsAlertsTile> createState() => _NewsAlertsTileState();
+}
+
+class _NewsAlertsTileState extends State<NewsAlertsTile> {
+  PushStatus? _status;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _apply(PushService.status, quiet: true);
+  }
+
+  Future<void> _apply(
+    Future<PushStatus> Function() change, {
+    bool quiet = false,
+  }) async {
+    if (!quiet) setState(() => _busy = true);
+    PushStatus? result;
+    try {
+      result = await change();
+    } catch (e) {
+      debugPrint('News alerts: $e');
+      if (!quiet && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not change news alerts. Please try again.'),
+          ),
+        );
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _status = result ?? _status;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = _status;
+    if (status == null || status == PushStatus.unsupported) {
+      return const SizedBox.shrink();
+    }
+    final canSwitch = status == PushStatus.on || status == PushStatus.off;
+    return Column(
+      children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.notifications_active_outlined),
+          title: const Text('News alerts on this phone'),
+          subtitle: Text(switch (status) {
+            PushStatus.install =>
+              'Add Instanews to your home screen first, then turn this on.',
+            PushStatus.denied =>
+              'Blocked. Allow notifications for Instanews in your browser '
+                  'settings.',
+            PushStatus.on =>
+              'Big stories reach you even when the app is closed.',
+            _ => 'Get big stories even when the app is closed.',
+          }),
+          value: status == PushStatus.on,
+          onChanged: canSwitch && !_busy
+              ? (on) => _apply(on ? PushService.enable : PushService.disable)
+              : null,
+        ),
+        const Divider(height: 1),
+      ],
     );
   }
 }

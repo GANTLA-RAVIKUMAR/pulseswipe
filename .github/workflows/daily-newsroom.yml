@@ -1,9 +1,10 @@
 name: Hourly newsroom
 
 # Publishes Gemini-written news cards (by the 100 dummy users, in their
-# favourite categories) into Supabase every hour: 1 fresh story per
-# category. GitHub starts schedules late or drops them, so there are three
-# chances an hour; --min-gap ends the extra ones within seconds.
+# favourite categories) into Supabase. A timer in the database starts it one
+# hour after the last update, by hand (admin site) or automatic: see
+# supabase/functions/newsroom-admin. The schedule below is only a backup for
+# when that timer fails; --min-gap ends it within seconds otherwise.
 # Until the secrets below exist, runs fail with a clear message by design.
 on:
   schedule:
@@ -45,7 +46,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
-          python -u automation/run_newsroom.py --per-category "${{ inputs.per_category || '1' }}" --min-gap "${{ github.event_name == 'schedule' && '50' || '0' }}" ${{ inputs.dry_run && '--dry-run' || '' }}
+          python -u automation/run_newsroom.py --per-category "${{ inputs.per_category || '1' }}" --min-gap "${{ github.event_name == 'schedule' && '75' || '0' }}" ${{ inputs.dry_run && '--dry-run' || '' }}
       - name: Upload today's output JSON
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

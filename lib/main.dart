@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, PostgresChangeEvent, RealtimeChannel;
 
@@ -28,6 +29,7 @@ import 'services/supabase_client.dart';
 import 'login_page.dart';
 import 'services/auth_service.dart';
 import 'services/profile_service.dart';
+import 'services/push_service.dart';
 import 'services/username_rules.dart';
 import 'social.dart';
 import 'localization.dart';
@@ -316,6 +318,7 @@ class _ShellPageState extends State<_ShellPage> {
 
   void _onStateChanged() {
     if (!mounted) return;
+    unawaited(_offerNewsAlerts());
     final err = _state.syncError;
     if (err != null && err != _lastShownSyncError) {
       _lastShownSyncError = err;
@@ -368,14 +371,7 @@ class _ShellPageState extends State<_ShellPage> {
       }
       return;
     }
-    final card = _state.cardById(targetId);
-    if (card != null) {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => NewsDetailPage(state: _state, card: card),
-        ),
-      );
-    }
+    unawaited(_openStory(targetId));
   }
 
   @override
@@ -396,10 +392,48 @@ class _ShellPageState extends State<_ShellPage> {
     super.dispose();
   }
 
+  static const String _prefAlertsOffered = 'pulseswipe_alerts_offered';
+  bool _alertsOffered = false;
+
+  /// After a few stories, offers phone notifications once, ever.
+  Future<void> _offerNewsAlerts() async {
+    if (_alertsOffered || _state.seenCount < 5) return;
+    _alertsOffered = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_prefAlertsOffered) ?? false) return;
+      if (await PushService.status() != PushStatus.off || !mounted) return;
+      await prefs.setBool(_prefAlertsOffered, true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 10),
+          content: const Text('Get big stories even when the app is closed?'),
+          action: SnackBarAction(
+            label: 'Turn on',
+            onPressed: () => unawaited(
+              PushService.enable().then<void>(
+                (_) {},
+                onError: (Object e) {
+                  debugPrint('News alerts: $e');
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('News alerts offer skipped: $e');
+    }
+  }
+
   /// Opens the story from a shared link on top of the feed, however old.
   Future<void> _openSharedStory() async {
     final id = storyIdFromLink(Uri.base);
-    if (id == null) return;
+    if (id != null) await _openStory(id);
+  }
+
+  Future<void> _openStory(String id) async {
     var card = _state.cardById(id);
     final client = PulseSupabase.client;
     if (card == null && client != null) {
