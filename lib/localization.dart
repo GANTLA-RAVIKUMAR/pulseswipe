@@ -849,6 +849,7 @@ class TranslationService {
   TranslationService._();
 
   static final Map<String, String> _cache = {};
+  static final Map<String, Future<String>> _inFlight = {};
 
   static String _key(String code, String text) =>
       '$code|${text.length}|${text.hashCode}';
@@ -861,7 +862,13 @@ class TranslationService {
     final key = _key(code, text);
     final hit = _cache[key];
     if (hit != null) return hit;
+    // The same text is often on screen more than once: ask only once.
+    return _inFlight[key] ??= _fetch(code, text, key).whenComplete(() {
+      _inFlight.remove(key);
+    });
+  }
 
+  static Future<String> _fetch(String code, String text, String key) async {
     try {
       final uri = Uri.parse(
         'https://translate.googleapis.com/translate_a/single'

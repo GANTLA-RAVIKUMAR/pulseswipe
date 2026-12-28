@@ -22,6 +22,7 @@ import 'localization.dart';
 import 'models.dart';
 import 'notifications_page.dart';
 import 'recommendation.dart';
+import 'story_flip.dart';
 import 'theme.dart';
 import 'user_profile_page.dart';
 
@@ -124,6 +125,7 @@ class NewsCardView extends StatelessWidget {
     required this.state,
     this.showActions = true,
     this.showHint = false,
+    this.textScroll,
   });
 
   final NewsCard card;
@@ -132,6 +134,10 @@ class NewsCardView extends StatelessWidget {
 
   /// Shows the gesture hint inside the dock (first feed card only).
   final bool showHint;
+
+  /// Set by the feed deck, which scrolls long text itself so one swipe can
+  /// both finish the text and turn the page. Null: scrolls normally.
+  final ScrollController? textScroll;
 
   // Editorial duotone covers from the PulseSwipe palette
   // (breaking red / link blue / ink) — Swiss, minimal, geometric.
@@ -602,9 +608,10 @@ class NewsCardView extends StatelessWidget {
                           ],
                         ).createShader(rect),
                         child: SingleChildScrollView(
-                          // Clamping reports overscroll, which the feed turns
-                          // into a card change.
-                          physics: const ClampingScrollPhysics(),
+                          controller: textScroll,
+                          physics: textScroll == null
+                              ? const ClampingScrollPhysics()
+                              : const NeverScrollableScrollPhysics(),
                           padding: const EdgeInsets.only(bottom: 16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -761,7 +768,7 @@ class FeedPage extends StatefulWidget {
 
 class _FeedPageState extends State<FeedPage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-  final PageController _pageController = PageController();
+  final StoryFlipController _deck = StoryFlipController();
   final FocusNode _feedFocusNode = FocusNode(debugLabel: 'feed-deck');
 
   NewsCategory _filter = NewsCategory.all;
@@ -796,8 +803,7 @@ class _FeedPageState extends State<FeedPage> {
   DateTime _wheelLastEvent = DateTime(0);
   DateTime _wheelLastTurn = DateTime(0);
 
-  /// Claims the wheel before the PageView does: its own handling scrolls
-  /// by raw pixels and stops between cards.
+  /// A wheel notch scrolls long text first, then turns one page.
   void _onPointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
     GestureBinding.instance.pointerSignalResolver.register(
@@ -817,32 +823,15 @@ class _FeedPageState extends State<FeedPage> {
         const Duration(milliseconds: 700)) {
       return; // Trackpad inertia from the previous turn.
     }
+    if (_deck.scrollText(delta)) {
+      _wheelAccum = 0;
+      return;
+    }
     _wheelAccum += delta;
     if (_wheelAccum.abs() < 40) return;
     _stepPage(_wheelAccum > 0 ? 1 : -1);
     _wheelAccum = 0;
     _wheelLastTurn = now;
-  }
-
-  double _overscroll = 0;
-  bool _overscrollTurned = false;
-
-  /// A long story scrolls inside its card; dragging past its end moves to
-  /// the neighbouring card so the swipe never gets stuck.
-  bool _onCardScroll(ScrollNotification notification) {
-    if (notification is ScrollStartNotification) {
-      _overscroll = 0;
-      _overscrollTurned = false;
-    } else if (notification is OverscrollNotification &&
-        notification.dragDetails != null &&
-        !_overscrollTurned) {
-      _overscroll += notification.overscroll;
-      if (_overscroll.abs() > 32) {
-        _overscrollTurned = true;
-        _stepPage(_overscroll > 0 ? 1 : -1);
-      }
-    }
-    return true;
   }
 
   @override
@@ -855,7 +844,6 @@ class _FeedPageState extends State<FeedPage> {
       unawaited(client.removeChannel(channel));
     }
     _feedFocusNode.dispose();
-    _pageController.dispose();
     super.dispose();
   }
 
@@ -955,18 +943,7 @@ class _FeedPageState extends State<FeedPage> {
     }
   }
 
-  void _stepPage(int delta) {
-    if (_display.isEmpty || !_pageController.hasClients) return;
-    final target = (_currentPage + delta).clamp(0, _display.length - 1);
-    if (target == _currentPage) return;
-    unawaited(
-      _pageController.animateToPage(
-        target,
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-      ),
-    );
-  }
+  void _stepPage(int delta) => _deck.flipTo(_deck.target + delta);
 
   void _toggleLikeCurrent() {
     if (_currentPage < 0 || _currentPage >= _display.length) return;
@@ -1145,7 +1122,7 @@ class _FeedPageState extends State<FeedPage> {
     if (jumpToFirst) {
       _currentPage = 0;
       _furthestPage = 0;
-      if (_pageController.hasClients) _pageController.jumpToPage(0);
+      _deck.jumpTo(0);
     } else if (_currentPage >= _display.length) {
       _currentPage = _display.isEmpty ? 0 : _display.length - 1;
     }
@@ -1254,11 +1231,11 @@ class _FeedPageState extends State<FeedPage> {
                   else if (_display.isEmpty)
                     _buildEmpty()
                   else
-                    PageView.builder(
-                      controller: _pageController,
-                      scrollDirection: Axis.vertical,
+                    StoryFlip(
+                      controller: _deck,
                       itemCount: _display.length,
-                      onPageChanged: (index) {
+                      idOf: (index) => _display[index].id,
+                      onSettled: (index) {
                         _currentPage = index;
                         if (index > _furthestPage) _furthestPage = index;
                         _preloadPhotos();
@@ -1268,107 +1245,79 @@ class _FeedPageState extends State<FeedPage> {
                         }
                         unawaited(_loadMoreIfNeeded(index));
                       },
-                      itemBuilder: (context, index) {
+                      faceBuilder: (context, index, textScroll) => NewsCardView(
+                        card: _display[index],
+                        state: state,
+                        showHint: index == 0,
+                        textScroll: textScroll,
+                      ),
+                      pageBuilder: (context, index, textScroll) {
                         final card = _display[index];
-                        // RepaintBoundary per card (Flutter stack guideline).
-                        return RepaintBoundary(
-                          key: ValueKey(card.id),
-                          child: AnimatedBuilder(
-                            animation: _pageController,
-                            builder: (context, child) {
-                              // Way2News-style transition: neighbouring
-                              // cards scale down + fade while swiping.
-                              final page = _pageController.hasClients
-                                  ? (_pageController.page ?? index.toDouble())
-                                  : index.toDouble();
-                              final delta = (index - page).abs().clamp(
-                                0.0,
-                                1.0,
-                              );
-                              return Opacity(
-                                opacity: 1 - delta * 0.35,
-                                child: Transform.scale(
-                                  scale: 1 - delta * 0.06,
-                                  child: child,
-                                ),
-                              );
-                            },
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                Listener(
-                                  onPointerSignal: _onPointerSignal,
-                                  child:
-                                      NotificationListener<ScrollNotification>(
-                                        onNotification: _onCardScroll,
-                                        child: GestureDetector(
-                                          onDoubleTap: () =>
-                                              _onDoubleTapCard(index),
-                                          onHorizontalDragEnd: (details) {
-                                            final velocity =
-                                                details.primaryVelocity ?? 0;
-                                            if (velocity < -350) {
-                                              Navigator.of(context).push(
-                                                MaterialPageRoute<void>(
-                                                  builder: (_) => SourcePage(
-                                                    card: card,
-                                                    language: state.language,
-                                                  ),
-                                                ),
-                                              );
-                                            } else if (velocity > 350) {
-                                              _drawerKey.currentState
-                                                  ?.openDrawer();
-                                            }
-                                          },
-                                          child: NewsCardView(
-                                            card: card,
-                                            state: state,
-                                            showHint: index == 0,
-                                          ),
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Listener(
+                              onPointerSignal: _onPointerSignal,
+                              child: GestureDetector(
+                                onDoubleTap: () => _onDoubleTapCard(index),
+                                onHorizontalDragEnd: (details) {
+                                  final velocity = details.primaryVelocity ?? 0;
+                                  if (velocity < -350) {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => SourcePage(
+                                          card: card,
+                                          language: state.language,
                                         ),
                                       ),
+                                    );
+                                  } else if (velocity > 350) {
+                                    _drawerKey.currentState?.openDrawer();
+                                  }
+                                },
+                                child: NewsCardView(
+                                  card: card,
+                                  state: state,
+                                  showHint: index == 0,
+                                  textScroll: textScroll,
                                 ),
-                                if (_heartBurstIndex == index &&
-                                    _heartBurstKey > 0)
-                                  Positioned.fill(
-                                    child: IgnorePointer(
-                                      child: Center(
-                                        child: TweenAnimationBuilder<double>(
-                                          key: ValueKey(_heartBurstKey),
-                                          tween: Tween(begin: 0, end: 1),
-                                          duration: const Duration(
-                                            milliseconds: 650,
-                                          ),
-                                          builder: (context, t, _) {
-                                            final scale =
-                                                0.6 +
-                                                Curves.easeOutBack.transform(
-                                                      t,
-                                                    ) *
-                                                    0.5;
-                                            final opacity = t < 0.6
-                                                ? t / 0.6
-                                                : 1 - (t - 0.6) / 0.4;
-                                            return Opacity(
-                                              opacity: opacity.clamp(0.0, 1.0),
-                                              child: Transform.scale(
-                                                scale: scale,
-                                                child: const Icon(
-                                                  Icons.favorite_rounded,
-                                                  size: 110,
-                                                  color: PulseColors.primary,
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                        ),
+                              ),
+                            ),
+                            if (_heartBurstIndex == index && _heartBurstKey > 0)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: Center(
+                                    child: TweenAnimationBuilder<double>(
+                                      key: ValueKey(_heartBurstKey),
+                                      tween: Tween(begin: 0, end: 1),
+                                      duration: const Duration(
+                                        milliseconds: 650,
                                       ),
+                                      builder: (context, t, _) {
+                                        final scale =
+                                            0.6 +
+                                            Curves.easeOutBack.transform(t) *
+                                                0.5;
+                                        final opacity = t < 0.6
+                                            ? t / 0.6
+                                            : 1 - (t - 0.6) / 0.4;
+                                        return Opacity(
+                                          opacity: opacity.clamp(0.0, 1.0),
+                                          child: Transform.scale(
+                                            scale: scale,
+                                            child: const Icon(
+                                              Icons.favorite_rounded,
+                                              size: 110,
+                                              color: PulseColors.primary,
+                                            ),
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ),
-                              ],
-                            ),
-                          ),
+                                ),
+                              ),
+                          ],
                         );
                       },
                     ),

@@ -312,7 +312,7 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 600));
 
       expect(state.seenCount, greaterThanOrEqualTo(1));
       expect(tester.takeException(), isNull);

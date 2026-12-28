@@ -9,6 +9,7 @@ import 'package:pulseswipe/search_page.dart';
 import 'package:pulseswipe/localization.dart';
 import 'package:pulseswipe/services/auth_service.dart';
 import 'package:pulseswipe/services/username_rules.dart';
+import 'package:pulseswipe/story_flip.dart';
 import 'package:pulseswipe/theme.dart';
 import 'package:pulseswipe/feed_page.dart';
 import 'package:pulseswipe/main.dart';
@@ -517,7 +518,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.fling(find.byType(PageView), const Offset(0, -500), 1500);
+    await tester.fling(find.byType(StoryFlip), const Offset(0, -500), 1500);
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
@@ -540,7 +541,7 @@ void main() {
 
     // Swiping back and forth meets the same neighbours as before.
     Future<void> swipe(double dy) async {
-      await tester.fling(find.byType(PageView), Offset(0, dy), 1500);
+      await tester.fling(find.byType(StoryFlip), Offset(0, dy), 1500);
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 200));
       }
@@ -554,6 +555,63 @@ void main() {
     expect(find.text('Story c').hitTestable(), findsOneWidget);
     await swipe(-500);
     expect(find.text('Story breaking').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('the page flip follows the finger and settles correctly', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump(const Duration(milliseconds: 300));
+    final deck = find.byType(StoryFlip);
+    final flip = tester.widget<StoryFlip>(deck).controller;
+    final height = tester.getSize(deck).height;
+    // From the photo, where a drag always turns the page.
+    final from = tester.getTopLeft(deck) + const Offset(150, 300);
+
+    Future<void> drag(double share) async {
+      final gesture = await tester.startGesture(from);
+      for (var i = 0; i < 20; i++) {
+        await gesture.moveBy(Offset(0, -height * share / 20));
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      // Held still, so only the distance decides.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 150)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await gesture.moveBy(Offset.zero, timeStamp: const Duration(seconds: 2));
+      final held = flip.page;
+      expect(held, isNot(held.roundToDouble()));
+      expect(tester.takeException(), isNull);
+      await gesture.up(timeStamp: const Duration(seconds: 2));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await drag(0.2);
+    expect(flip.page, 0, reason: 'released early');
+    await drag(0.4);
+    expect(flip.page, 1, reason: 'past halfway');
+    await drag(-0.2);
+    expect(flip.page, 1, reason: 'back released early');
+    await drag(-0.4);
+    expect(flip.page, 0, reason: 'back past halfway');
+
+    // Quick flicks need little distance, also while a page is still moving.
+    await tester.flingFrom(from, const Offset(0, -90), 1500);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.flingFrom(from, const Offset(0, -90), 1500);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(flip.page, 2);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('drawer category filters the feed', (tester) async {
@@ -586,19 +644,20 @@ void main() {
 
     await tester.pumpWidget(const PulseSwipeApp());
     await tester.pump(const Duration(milliseconds: 300));
-    final pageView = find.byType(PageView);
-    expect(tester.getSize(pageView).width, 520);
-    expect(tester.getSize(pageView).height, greaterThan(700));
+    final deck = find.byType(StoryFlip);
+    expect(tester.getSize(deck).width, 520);
+    expect(tester.getSize(deck).height, greaterThan(700));
 
     await tester.sendEventToBinding(
       PointerScrollEvent(
-        position: tester.getTopLeft(pageView) + const Offset(200, 200),
+        position: tester.getTopLeft(deck) + const Offset(200, 200),
         scrollDelta: const Offset(0, 100),
       ),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(tester.widget<PageView>(pageView).controller!.page, 1.0);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(tester.widget<StoryFlip>(deck).controller.page, 1.0);
   });
 
   test('comment count matches the listed comments', () {
