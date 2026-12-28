@@ -16,8 +16,8 @@ Pipeline (PRD section B, prototype edition):
   4. Publish: insert into Supabase `news_cards` with the SECRET key
      (server-side only — never in the app) when configured; otherwise
      (or in --dry-run) just write automation/output/news-<date>.json.
-  5. Archive: hide stories older than 48 hours from the feed, always
-     keeping at least PER_CATEGORY per category so none is ever empty.
+  5. Nothing is deleted: the app's feed only shows the last 3 days,
+     while publisher profiles keep every story with its likes/comments.
 
 Config comes from the environment or PulseSwipe/.env.local:
   GEMINI_API_KEY (required unless --dry-run), GEMINI_MODEL (default
@@ -63,7 +63,8 @@ PER_CATEGORY = 5
 # Give up on a category after this many candidates (bounds Gemini use).
 MAX_ATTEMPTS_PER_CATEGORY = 15
 MAX_STORY_AGE = timedelta(hours=36)
-KEEP_ACTIVE_FOR = timedelta(hours=48)
+# Same limit as feedMaxAge in lib/models.dart.
+FEED_MAX_AGE = timedelta(days=3)
 
 FEEDS = [
     {"name": "The Hindu India", "url": "https://www.thehindu.com/news/national/feeder/default.rss", "category": "local"},
@@ -492,43 +493,23 @@ def supabase_recent_cards(url, secret_key, days=14):
     return resp.json()
 
 
-def archive_old_cards(url, secret_key):
-    """Hides old newsroom cards; returns active card counts per category."""
-    endpoint = f"{url.rstrip('/')}/rest/v1/news_cards"
-    headers = supabase_headers(secret_key)
+def feed_counts(url, secret_key):
+    """Stories per category young enough for the app's three-day feed."""
+    since = (datetime.now(timezone.utc) - FEED_MAX_AGE).strftime("%Y-%m-%dT%H:%M:%SZ")
     resp = requests.get(
-        endpoint,
+        f"{url.rstrip('/')}/rest/v1/news_cards",
         params={
-            "select": "id,category,created_at",
-            "id": "like.auto-*",
+            "select": "category",
             "archived_at": "is.null",
-            "order": "created_at.desc",
+            "created_at": f"gte.{since}",
             "limit": "1000",
         },
-        headers=headers,
+        headers=supabase_headers(secret_key),
         timeout=30,
     )
     resp.raise_for_status()
-    now = datetime.now(timezone.utc)
-    active = {category: 0 for category in CATEGORIES}
-    stale = []
-    for row in resp.json():
-        age = now - datetime.fromisoformat(row["created_at"])
-        if age <= KEEP_ACTIVE_FOR or active[row["category"]] < PER_CATEGORY:
-            active[row["category"]] += 1
-        else:
-            stale.append(row["id"])
-    for start in range(0, len(stale), 100):
-        ids = ",".join(stale[start:start + 100])
-        requests.patch(
-            endpoint,
-            params={"id": f"in.({ids})"},
-            headers={**headers, "Prefer": "return=minimal"},
-            json={"archived_at": now.isoformat()},
-            timeout=30,
-        ).raise_for_status()
-    print(f"Archived {len(stale)} old cards.")
-    return active
+    found = [row["category"] for row in resp.json()]
+    return {category: found.count(category) for category in CATEGORIES}
 
 
 def main() -> int:
@@ -776,7 +757,7 @@ def main() -> int:
                 print(f"SUPABASE INSERT FAILED HTTP {resp.status_code}: {resp.text[:300]}", file=sys.stderr)
                 return 1
             print(f"Supabase insert OK (HTTP {resp.status_code}, {len(rows)} rows; duplicates ignored).")
-        active = archive_old_cards(supabase_url, supabase_secret)
+        active = feed_counts(supabase_url, supabase_secret)
         print("Live in the app: " + ", ".join(f"{c}={active[c]}" for c in CATEGORIES))
         thin = [c for c in CATEGORIES if active[c] < PER_CATEGORY]
         if thin or not rows:

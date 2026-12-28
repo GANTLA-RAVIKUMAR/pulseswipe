@@ -103,7 +103,7 @@ class _FeedDrawerState extends State<FeedDrawer> {
     state.setGoal(prompt);
     final strings = AppStrings(state.language);
     final matchedCount = state.cards
-        .where((c) => matchesGoal(c, state.goalInterests))
+        .where((c) => isFeedFresh(c) && matchesGoal(c, state.goalInterests))
         .length;
     _goalController.text = prompt;
     Navigator.of(context).pop();

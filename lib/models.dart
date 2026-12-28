@@ -35,6 +35,17 @@ String formatRelativeTime(DateTime timestamp, {DateTime? now}) {
   return '${local.day} $month';
 }
 
+/// The feed never shows a story older than this. Older ones stay in the
+/// database, on their publisher's profile and in readers' saved lists.
+const Duration feedMaxAge = Duration(days: 3);
+
+/// Whether [card] still belongs in the feed (undated demo cards always do).
+bool isFeedFresh(NewsCard card, {DateTime? now}) {
+  final created = card.createdAt;
+  if (created == null) return true;
+  return (now ?? DateTime.now()).difference(created) <= feedMaxAge;
+}
+
 enum NewsCategory { all, local, stock, sports, movies, tech, following }
 
 extension NewsCategoryLabel on NewsCategory {
@@ -308,4 +319,3 @@ class AppNotification {
     isRead: isRead ?? this.isRead,
   );
 }
-

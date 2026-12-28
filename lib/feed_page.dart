@@ -1065,12 +1065,13 @@ class _FeedPageState extends State<FeedPage> {
   }
 
   List<NewsCard> _filteredCards() {
+    final fresh = state.cards.where(isFeedFresh).toList();
     final List<NewsCard> base;
     if (_filter == NewsCategory.all) {
-      base = state.cards;
+      base = fresh;
     } else if (_filter == NewsCategory.following) {
       // Following = cards by people you follow + your saved cards.
-      base = state.cards
+      base = fresh
           .where(
             (c) =>
                 state.isSaved(c.id) ||
@@ -1078,7 +1079,7 @@ class _FeedPageState extends State<FeedPage> {
           )
           .toList();
     } else {
-      base = state.cards.where((c) => c.category == _filter).toList();
+      base = fresh.where((c) => c.category == _filter).toList();
     }
     // Goal mode: only content matching your goal interests — no
     // distractions from other categories/topics.

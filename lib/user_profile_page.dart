@@ -1,6 +1,8 @@
 // Visit-anyone profiles: published-news counts (total + per category
 // tabs), followers/following lists, and a Follow toggle.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'app_state.dart';
@@ -8,14 +10,42 @@ import 'chat_pages.dart' show NewsDetailPage;
 import 'feed_page.dart';
 import 'localization.dart';
 import 'models.dart';
+import 'services/news_repository.dart';
+import 'services/supabase_client.dart';
 import 'social.dart';
 import 'theme.dart';
 
-class UserProfilePage extends StatelessWidget {
+class UserProfilePage extends StatefulWidget {
   const UserProfilePage({super.key, required this.handle, required this.state});
 
   final String handle;
   final AppState state;
+
+  @override
+  State<UserProfilePage> createState() => _UserProfilePageState();
+}
+
+class _UserProfilePageState extends State<UserProfilePage> {
+  String get handle => widget.handle;
+  AppState get state => widget.state;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadHistory());
+  }
+
+  /// The feed only holds three days; a profile shows everything published.
+  Future<void> _loadHistory() async {
+    final client = PulseSupabase.client;
+    if (client == null) return;
+    try {
+      final posts = await SupabaseNewsRepository(client).fetchByAuthor(handle);
+      if (mounted) state.addCards(posts);
+    } catch (e) {
+      debugPrint('Profile posts fetch failed: $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

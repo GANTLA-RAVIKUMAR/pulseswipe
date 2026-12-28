@@ -46,7 +46,7 @@ class _SearchPageState extends State<SearchPage> {
 
   List<String> _popularTags() {
     final counts = <String, int>{};
-    for (final card in state.cards) {
+    for (final card in state.cards.where(isFeedFresh)) {
       for (final tag in card.tags) {
         counts[tag] = (counts[tag] ?? 0) + 1;
       }
@@ -58,7 +58,10 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final results = searchCards(state.cards, _query);
+    final results = searchCards(
+      state.cards.where(isFeedFresh).toList(),
+      _query,
+    );
     final strings = AppStrings(state.language);
     return Scaffold(
       appBar: AppBar(title: Text(strings.searchNews)),

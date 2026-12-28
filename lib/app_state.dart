@@ -169,6 +169,25 @@ class AppState extends ChangeNotifier {
     if (added > 0) notifyListeners();
   }
 
+  /// Adds older cards needed outside the feed (profiles, saved, chats)
+  /// without touching the feed's pagination.
+  void addCards(List<NewsCard> older) {
+    final existingIds = _cards.map((c) => c.id).toSet();
+    final added = older.where((c) => existingIds.add(c.id)).toList();
+    if (added.isEmpty) return;
+    _cards.addAll(added);
+    notifyListeners();
+  }
+
+  /// Cards the reader still refers to that are not loaded yet.
+  Set<String> get missingCardIds => {
+    ..._likedIds,
+    ..._savedIds,
+    ..._commentedIds,
+    for (final thread in _threads.values)
+      for (final message in thread) ?message.newsId,
+  }.difference(_cards.map((c) => c.id).toSet());
+
   /// Number of newly arrived stories (from Supabase realtime / refresh)
   /// since the user last viewed the News tab.
   int get newNewsCount => _newNewsCount;

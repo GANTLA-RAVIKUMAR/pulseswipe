@@ -96,7 +96,7 @@ Future<void> main() async {
     if (client != null) {
       final page = await SupabaseNewsRepository(client)
           .fetchPage(limit: SupabaseNewsRepository.defaultPageSize, offset: 0);
-      if (page.items.isNotEmpty) initialPage = page;
+      initialPage = page;
     }
   } catch (e) {
     debugPrint('Supabase cards fetch failed, using demo data: $e');
@@ -259,6 +259,7 @@ class _ShellPageState extends State<_ShellPage> {
       _loadAndSubscribeComments(),
       _loadAndSubscribeNotifications(),
     ]);
+    await _loadKeptCards();
   }
 
   void _onFilterChanged(NewsCategory category) =>
@@ -356,9 +357,32 @@ class _ShellPageState extends State<_ShellPage> {
     super.dispose();
   }
 
+  /// Saved, liked, commented and chat-shared stories stay reachable after
+  /// they leave the three-day feed.
+  Future<void> _loadKeptCards() async {
+    final client = PulseSupabase.client;
+    final ids = _state.missingCardIds;
+    if (client == null || ids.isEmpty) return;
+    try {
+      _state.addCards(await SupabaseNewsRepository(client).fetchByIds(ids));
+    } catch (e) {
+      debugPrint('Saved stories fetch failed: $e');
+    }
+  }
+
   Future<void> _loadOwnProfile() async {
     final profile = await ProfileService.ensureProfile();
-    if (profile != null) _state.applyOwnProfile(profile);
+    if (profile == null) return;
+    _state.applyOwnProfile(profile);
+    final client = PulseSupabase.client;
+    if (client == null) return;
+    try {
+      _state.addCards(
+        await SupabaseNewsRepository(client).fetchByAuthor(profile.handle),
+      );
+    } catch (e) {
+      debugPrint('Own posts fetch failed: $e');
+    }
   }
 
   Future<void> _loadAndSubscribeDms() async {
@@ -696,9 +720,7 @@ class ProfilePage extends StatelessWidget {
         final sub = theme.textTheme.bodySmall!.color!;
         final border = theme.dividerColor;
         final surface = theme.colorScheme.surface;
-        final myPosts = state.cards
-            .where((c) => c.authorHandle == state.currentHandle)
-            .toList();
+        final myPosts = publishedBy(state.currentHandle, state.cards);
         final myViews = myPosts.fold<int>(
           0,
           (sum, c) => sum + state.viewsFor(c),

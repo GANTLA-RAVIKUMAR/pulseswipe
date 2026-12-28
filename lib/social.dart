@@ -109,6 +109,11 @@ List<UserProfileData> followingOf(
   ].take(12).toList();
 }
 
-/// Cards published by [handle], newest feed order preserved.
-List<NewsCard> publishedBy(String handle, List<NewsCard> cards) =>
-    cards.where((c) => c.authorHandle == handle).toList();
+/// Cards published by [handle], newest first.
+List<NewsCard> publishedBy(String handle, List<NewsCard> cards) {
+  final posts = cards.where((c) => c.authorHandle == handle).toList();
+  final undated = DateTime.fromMillisecondsSinceEpoch(0);
+  return posts..sort(
+    (a, b) => (b.createdAt ?? undated).compareTo(a.createdAt ?? undated),
+  );
+}

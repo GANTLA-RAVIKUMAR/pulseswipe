@@ -396,6 +396,51 @@ void main() {
       expect(ranked.first.id, 'fresh');
     });
 
+    test('stories older than three days leave the feed', () {
+      final now = DateTime(2026, 12, 28, 12);
+      final base = byId('tech-gemini');
+      NewsCard aged(Duration age) => NewsCard(
+        id: 'aged-${age.inHours}',
+        category: base.category,
+        headline: base.headline,
+        summary: base.summary,
+        sourceTag: base.sourceTag,
+        authorHandle: '@publisher',
+        authorName: base.authorName,
+        timeLabel: 'now',
+        vScore: 80,
+        tags: base.tags,
+        createdAt: now.subtract(age),
+      );
+      final fresh = aged(const Duration(hours: 71));
+      final old = aged(const Duration(hours: 73));
+      expect(isFeedFresh(fresh, now: now), isTrue);
+      expect(isFeedFresh(old, now: now), isFalse);
+      // The publisher's profile still lists both, newest first.
+      expect(publishedBy('@publisher', [old, fresh]), [fresh, old]);
+    });
+
+    testWidgets('an old story never shows in the feed', (tester) async {
+      final base = byId('tech-gemini');
+      final old = NewsCard(
+        id: 'old-story',
+        category: base.category,
+        headline: 'Old story headline',
+        summary: base.summary,
+        sourceTag: base.sourceTag,
+        authorHandle: '@publisher',
+        authorName: base.authorName,
+        timeLabel: 'now',
+        vScore: 99,
+        tags: base.tags,
+        createdAt: DateTime.now().subtract(const Duration(days: 4)),
+      );
+      await tester.pumpWidget(PulseSwipeApp(initialCards: [old]));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(NewsCardView), findsNothing);
+      expect(find.text('Nothing here yet'), findsOneWidget);
+    });
+
     test('seen cards get a penalty', () {
       final profile = InterestProfile();
       final card = byId('tech-gemini');

@@ -64,7 +64,7 @@ class DemoNewsRepository implements NewsRepository {
 class SupabaseNewsRepository implements NewsRepository {
   SupabaseNewsRepository(this._client);
 
-  /// Covers every active story (about two days), so no category looks empty.
+  /// Covers every active story (three days), so no category looks empty.
   static const int defaultPageSize = 150;
 
   final SupabaseClient _client;
@@ -87,6 +87,10 @@ class SupabaseNewsRepository implements NewsRepository {
         .from('news_cards')
         .select()
         .isFilter('archived_at', null)
+        .gte(
+          'created_at',
+          DateTime.now().toUtc().subtract(feedMaxAge).toIso8601String(),
+        )
         .order('created_at', ascending: false)
         .order('v_score', ascending: false)
         .range(safeOffset, safeOffset + safeLimit);
@@ -98,6 +102,33 @@ class SupabaseNewsRepository implements NewsRepository {
       hasMore: hasMore,
       nextOffset: safeOffset + items.length,
     );
+  }
+
+  /// Everything [handle] ever published, newest first, however old.
+  Future<List<NewsCard>> fetchByAuthor(String handle) async {
+    final rows = await _client
+        .from('news_cards')
+        .select()
+        .eq('author_handle', handle)
+        .isFilter('archived_at', null)
+        .order('created_at', ascending: false)
+        .limit(300);
+    return rows.map(cardFromRow).toList();
+  }
+
+  /// Specific cards by id, however old (saved, liked, shared in chats).
+  Future<List<NewsCard>> fetchByIds(Iterable<String> ids) async {
+    final all = ids.toList();
+    final cards = <NewsCard>[];
+    for (var i = 0; i < all.length; i += 100) {
+      final end = i + 100 < all.length ? i + 100 : all.length;
+      final rows = await _client
+          .from('news_cards')
+          .select()
+          .inFilter('id', all.sublist(i, end));
+      cards.addAll(rows.map(cardFromRow));
+    }
+    return cards;
   }
 
   /// Inserts a citizen-submitted card into `public.news_cards`
