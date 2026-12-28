@@ -35,6 +35,21 @@ String formatRelativeTime(DateTime timestamp, {DateTime? now}) {
   return '${local.day} $month';
 }
 
+/// Link that opens one story. A query on the root page, because the static
+/// host answers any other path with "not found".
+String storyLink(String cardId) =>
+    Uri.https('instanews.live', '/', {'news': cardId}).toString();
+
+/// Story id in a link the app was opened with, or null. Also understands the
+/// older `/news/<id>` form.
+String? storyIdFromLink(Uri uri) {
+  final segments = uri.pathSegments;
+  final id =
+      uri.queryParameters['news'] ??
+      (segments.length == 2 && segments.first == 'news' ? segments[1] : null);
+  return id == null || id.isEmpty ? null : id;
+}
+
 /// The feed never shows a story older than this. Older ones stay in the
 /// database, on their publisher's profile and in readers' saved lists.
 const Duration feedMaxAge = Duration(days: 3);

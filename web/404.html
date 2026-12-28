@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Instanews</title>
+  <script>
+    // GitHub Pages serves this for unknown paths. Links shared as
+    // /news/<id> continue to their story; anything else goes home.
+    var match = location.pathname.match(/^\/news\/([^\/]+)\/?$/);
+    location.replace(match ? '/?news=' + match[1] : '/');
+  </script>
+</head>
+<body><p><a href="/">Open Instanews</a></p></body>
+</html>

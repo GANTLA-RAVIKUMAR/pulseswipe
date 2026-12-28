@@ -475,6 +475,17 @@ void main() {
     expect(find.text('Priya Nair'), findsOneWidget);
   });
 
+  test('shared story links round-trip, including the old form', () {
+    final link = Uri.parse(storyLink('auto-2026-12-28-cd0b2662'));
+    expect(link.path, '/');
+    expect(storyIdFromLink(link), 'auto-2026-12-28-cd0b2662');
+    expect(
+      storyIdFromLink(Uri.parse('https://instanews.live/news/abc')),
+      'abc',
+    );
+    expect(storyIdFromLink(Uri.parse('https://instanews.live/')), isNull);
+  });
+
   testWidgets('drawer category filters the feed', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3.0;

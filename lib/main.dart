@@ -236,6 +236,7 @@ class _ShellPageState extends State<_ShellPage> {
       (_) => _state.tickClock(),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_openSharedStory());
       unawaited(_bootstrapAsync());
     });
     _authSub = PulseAuth.authStateChanges.listen((event) {
@@ -355,6 +356,38 @@ class _ShellPageState extends State<_ShellPage> {
       }
     }
     super.dispose();
+  }
+
+  /// Opens the story from a shared link on top of the feed, however old.
+  Future<void> _openSharedStory() async {
+    final id = storyIdFromLink(Uri.base);
+    if (id == null) return;
+    var card = _state.cardById(id);
+    final client = PulseSupabase.client;
+    if (card == null && client != null) {
+      try {
+        final found = await SupabaseNewsRepository(client).fetchByIds([id]);
+        _state.addCards(found);
+        card = found.isEmpty ? null : found.first;
+      } catch (e) {
+        debugPrint('Shared story fetch failed: $e');
+      }
+    }
+    if (!mounted) return;
+    if (card == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This story is no longer available')),
+      );
+      return;
+    }
+    final story = card;
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => NewsDetailPage(state: _state, card: story),
+        ),
+      ),
+    );
   }
 
   /// Saved, liked, commented and chat-shared stories stay reachable after

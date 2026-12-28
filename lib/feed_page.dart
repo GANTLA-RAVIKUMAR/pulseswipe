@@ -1818,9 +1818,7 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
                     TextButton.icon(
                       onPressed: () {
                         Clipboard.setData(
-                          ClipboardData(
-                            text: 'https://instanews.live/news/${card.id}',
-                          ),
+                          ClipboardData(text: storyLink(card.id)),
                         );
                         messenger.showSnackBar(
                           const SnackBar(content: Text('Link copied')),
@@ -1832,7 +1830,7 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
                     TextButton.icon(
                       onPressed: () async {
                         final text = Uri.encodeComponent(
-                          '${card.headline}\nhttps://instanews.live/news/${card.id}',
+                          '${card.headline}\n${storyLink(card.id)}',
                         );
                         final ok = await launchUrlString(
                           'https://wa.me/?text=$text',
@@ -1853,8 +1851,7 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
                       onPressed: () async {
                         await Clipboard.setData(
                           ClipboardData(
-                            text:
-                                '${card.headline}\nhttps://instanews.live/news/${card.id}',
+                            text: '${card.headline}\n${storyLink(card.id)}',
                           ),
                         );
                         await launchUrlString(
