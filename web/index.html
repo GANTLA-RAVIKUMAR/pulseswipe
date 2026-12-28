@@ -50,7 +50,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <!-- Phone bar colour. The id makes Flutter update this tag; browsers only
        read the first theme-color, so a second one would be ignored. -->
-  <meta name="theme-color" id="flutterweb-theme" content="#FAFAF9">
+  <meta name="theme-color" id="flutterweb-theme" content="#1C1917">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Instanews">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
@@ -79,10 +79,11 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #FAFAF9;
+      /* Same as the manifest colours: Android paints its own splash and the
+         bar below the installed app with those, fixed for day and night. */
+      background: #1C1917;
       transition: opacity 250ms ease-out;
     }
-    #splash.night { background: #0C0A09; }
     #splash.done { opacity: 0; pointer-events: none; }
     #splash img { width: min(44vw, 200px); height: auto; aspect-ratio: 1; }
   </style>
@@ -98,14 +99,6 @@
   <script>
     (function () {
       var splash = document.getElementById('splash');
-      try {
-        // Written by shared_preferences (see loadThemeMode in theme.dart).
-        if ((localStorage.getItem('flutter.pulseswipe_theme_mode') || '').indexOf('dark') >= 0) {
-          splash.classList.add('night');
-          document.querySelector('meta[name=theme-color]').content = '#0C0A09';
-        }
-      } catch (e) {}
-
       // The installed app always finishes the animation. In a browser tab it
       // only covers the loading time and never delays reading.
       var installed = window.matchMedia('(display-mode: standalone)').matches ||
