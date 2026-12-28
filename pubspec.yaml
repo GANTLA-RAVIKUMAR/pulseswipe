@@ -36,9 +36,7 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.18.5
-  google_fonts: ^6.2.1
   web: ^1.1.1
-  audioplayers: ^6.4.0
   url_launcher: ^6.3.1
   image_picker: ^1.2.4
   http: ^1.2.0
@@ -70,7 +68,25 @@ flutter:
   assets:
     - assets/branding/logo.png
     - assets/branding/google_logo.jpg
-    - assets/sounds/page_turn.wav
+    # Loaded when their language is chosen (lib/language_fonts.dart).
+    - assets/fonts/SansTelugu-400.ttf
+    - assets/fonts/SansTelugu-600.ttf
+    - assets/fonts/SerifTelugu-600.ttf
+    - assets/fonts/SansDevanagari-400.ttf
+    - assets/fonts/SansDevanagari-600.ttf
+    - assets/fonts/SerifDevanagari-600.ttf
+    - assets/fonts/SansTamil-400.ttf
+    - assets/fonts/SansTamil-600.ttf
+    - assets/fonts/SerifTamil-600.ttf
+    - assets/fonts/SansKannada-400.ttf
+    - assets/fonts/SansKannada-600.ttf
+    - assets/fonts/SerifKannada-600.ttf
+    - assets/fonts/SansMalayalam-400.ttf
+    - assets/fonts/SansMalayalam-600.ttf
+    - assets/fonts/SerifMalayalam-600.ttf
+    - assets/fonts/SansBengali-400.ttf
+    - assets/fonts/SansBengali-600.ttf
+    - assets/fonts/SerifBengali-600.ttf
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
@@ -78,25 +94,41 @@ flutter:
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
 
-  # To add custom fonts to your application, add a fonts section here,
-  # in this "flutter" section. Each entry in this list should have a
-  # "family" key with the font family name, and a "fonts" key with a
-  # list giving the asset and other descriptors for the font. For
-  # example:
-  # fonts:
-  #   - family: Schyler
-  #     fonts:
-  #       - asset: fonts/Schyler-Regular.ttf
-  #       - asset: fonts/Schyler-Italic.ttf
-  #         style: italic
-  #   - family: Trajan Pro
-  #     fonts:
-  #       - asset: fonts/TrajanPro.ttf
-  #       - asset: fonts/TrajanPro_Bold.ttf
-  #         weight: 700
-  #
-  # For details regarding fonts from package dependencies,
-  # see https://flutter.dev/to/font-from-package
+  fonts:
+    # In every page from the first frame (small, Latin only).
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-400.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-500.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-600.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-700.ttf
+          weight: 700
+    - family: Newsreader
+      fonts:
+        - asset: assets/fonts/Newsreader-600.ttf
+          weight: 600
+    # Just the letters of each language's own name, for the picker.
+    - family: NameTelugu
+      fonts:
+        - asset: assets/fonts/NameTelugu.ttf
+    - family: NameDevanagari
+      fonts:
+        - asset: assets/fonts/NameDevanagari.ttf
+    - family: NameTamil
+      fonts:
+        - asset: assets/fonts/NameTamil.ttf
+    - family: NameKannada
+      fonts:
+        - asset: assets/fonts/NameKannada.ttf
+    - family: NameMalayalam
+      fonts:
+        - asset: assets/fonts/NameMalayalam.ttf
+    - family: NameBengali
+      fonts:
+        - asset: assets/fonts/NameBengali.ttf
 
 # App icons generated from assets/icon/icon.png (Instanews logo).
 # Regenerate after changing the logo: dart run flutter_launcher_icons

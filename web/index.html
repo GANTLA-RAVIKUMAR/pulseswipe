@@ -60,6 +60,15 @@
 
   <title>Instanews</title>
   <link rel="manifest" href="manifest.json">
+  <!-- Stories and photos come from here: connect while the app loads. -->
+  <link rel="preconnect" href="https://tabbqnjagvddphmlvmut.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <!-- The app asks for these only once its code has started. -->
+  <link rel="preload" as="script" href="main.dart.js">
+  <link rel="preload" as="fetch" crossorigin="anonymous" href="assets/FontManifest.json">
+  <link rel="preload" as="fetch" crossorigin="anonymous" href="assets/assets/fonts/Inter-400.ttf">
+  <link rel="preload" as="fetch" crossorigin="anonymous" href="assets/assets/fonts/Inter-600.ttf">
+  <link rel="preload" as="fetch" crossorigin="anonymous" href="assets/assets/fonts/Newsreader-600.ttf">
   <link rel="preload" as="image" href="splash.webp" type="image/webp">
   <style>
     body { margin: 0; }

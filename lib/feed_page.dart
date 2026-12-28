@@ -4,6 +4,7 @@
 // swipe left = open source page, swipe right = category drawer.
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -125,7 +126,6 @@ class NewsCardView extends StatelessWidget {
     required this.state,
     this.showActions = true,
     this.showHint = false,
-    this.textScroll,
   });
 
   final NewsCard card;
@@ -134,10 +134,6 @@ class NewsCardView extends StatelessWidget {
 
   /// Shows the gesture hint inside the dock (first feed card only).
   final bool showHint;
-
-  /// Set by the feed deck, which scrolls long text itself so one swipe can
-  /// both finish the text and turn the page. Null: scrolls normally.
-  final ScrollController? textScroll;
 
   // Editorial duotone covers from the PulseSwipe palette
   // (breaking red / link blue / ink) — Swiss, minimal, geometric.
@@ -290,7 +286,7 @@ class NewsCardView extends StatelessWidget {
                   ? Icons.bookmark_rounded
                   : Icons.bookmark_border_rounded,
               semanticLabel: 'Save',
-              underLabel: 'Save',
+              underLabel: AppStrings(state.language).saveAction,
               labelColor: ink,
               iconColor: ink,
               active: state.isSaved(current.id),
@@ -335,8 +331,9 @@ class NewsCardView extends StatelessWidget {
         // Tall screens: vertical rail over the cover. Short screens:
         // compact horizontal dock (the rail would overflow there).
         final useRail = totalH >= 640;
-        // The rail needs a 352px cover; below that the text scrolls.
-        final maxTextHeight = useRail ? totalH - 352 : totalH * 0.55;
+        // The whole story fits without scrolling: the cover gives way down
+        // to 320px (what the action rail needs), then the text shrinks.
+        final maxTextHeight = useRail ? totalH - 320 : totalH * 0.55;
         return Column(
           children: [
             // ---- Visual (smaller share: text gets more room) -------------
@@ -446,8 +443,8 @@ class NewsCardView extends StatelessWidget {
                               color: Colors.white,
                             ),
                             const SizedBox(width: 4),
-                            const Text(
-                              'Swipe up/down \u2022 Left: source',
+                            Text(
+                              AppStrings(state.language).swipeHint,
                               style: TextStyle(
                                 fontSize: 11,
                                 color: Colors.white,
@@ -491,10 +488,12 @@ class NewsCardView extends StatelessWidget {
                             final h = constraints.maxHeight.isFinite
                                 ? constraints.maxHeight
                                 : 400.0;
-                            final size = h >= 324
-                                ? 48.0
-                                : (h >= 308 ? 44.0 : 40.0);
-                            final gap = h >= 308 ? 10.0 : 6.0;
+                            final (size, gap) = switch (h) {
+                              >= 324 => (48.0, 10.0),
+                              >= 308 => (44.0, 10.0),
+                              >= 278 => (40.0, 6.0),
+                              _ => (36.0, 1.0),
+                            };
                             return Column(
                               mainAxisSize: MainAxisSize.min,
                               mainAxisAlignment: MainAxisAlignment.end,
@@ -536,7 +535,8 @@ class NewsCardView extends StatelessWidget {
                                       ? Icons.bookmark_rounded
                                       : Icons.bookmark_border_rounded,
                                   semanticLabel: 'Save',
-                                  underLabel: 'Save',
+                                  underLabel: AppStrings(state.language)
+                                      .saveAction,
                                   iconColor: Colors.white,
                                   active: state.isSaved(current.id),
                                   size: size,
@@ -583,154 +583,195 @@ class NewsCardView extends StatelessWidget {
             ),
 
             // ---- Headline + summary ----------------------------------------
-            // Natural height, so short stories leave no blank gap; long
-            // ones scroll instead of clipping.
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxTextHeight),
-              child: Container(
-                width: double.infinity,
-                color: Theme.of(context).colorScheme.surface,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: ShaderMask(
-                        // Fades a line cut by the edge, hinting that the story scrolls.
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (rect) => LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: const [Colors.black, Colors.transparent],
-                          stops: [
-                            rect.height > 20 ? 1 - 20 / rect.height : 1,
-                            1,
-                          ],
-                        ).createShader(rect),
-                        child: SingleChildScrollView(
-                          controller: textScroll,
-                          physics: textScroll == null
-                              ? const ClampingScrollPhysics()
-                              : const NeverScrollableScrollPhysics(),
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              InkWell(
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => UserProfilePage(
-                                      handle: current.authorHandle,
-                                      state: state,
-                                    ),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    ContactAvatar(
-                                      name: current.authorName,
-                                      colorSeed: current.coverIndex + 2,
-                                      radius: 16,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        '${current.authorName}  ${current.authorHandle}',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13,
-                                          color: Theme.of(context)
-                                              .textTheme
-                                              .bodyLarge!
-                                              .color,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    Text(
-                                      current.displayTime,
-                                      style: TextStyle(
-                                        color: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall!
-                                            .color,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if ((current.imageCredit ?? '').isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    '${AppStrings(state.language).photoPrefix}: ${current.imageCredit}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 9.5,
-                                      color: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall!
-                                          .color,
-                                    ),
-                                  ),
-                                ),
-                              const SizedBox(height: 8),
-                              TranslatedText(
-                                current.headline,
-                                language: state.language,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 8),
-                              TranslatedText(
-                                current.summary,
-                                language: state.language,
-                                style: Theme.of(context).textTheme.bodyLarge,
-                              ),
-                            ],
-                          ),
+            Container(
+              width: double.infinity,
+              color: Theme.of(context).colorScheme.surface,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => UserProfilePage(
+                          handle: current.authorHandle,
+                          state: state,
                         ),
                       ),
                     ),
-                    // Always visible way into the source (touch also swipes left).
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => SourcePage(
-                              card: current,
-                              language: state.language,
+                    child: Row(
+                      children: [
+                        ContactAvatar(
+                          name: current.authorName,
+                          colorSeed: current.coverIndex + 2,
+                          radius: 16,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${current.authorName}  ${current.authorHandle}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                              color: Theme.of(context)
+                                  .textTheme
+                                  .bodyLarge!
+                                  .color,
                             ),
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                        label: const Text('Read source'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Theme.of(context)
-                              .colorScheme
-                              .onSurface,
-                          side: BorderSide(
-                            color: Theme.of(context).colorScheme.outline,
+                        Text(
+                          current.displayTime,
+                          style: TextStyle(
+                            color: Theme.of(context).textTheme.bodySmall!.color,
+                            fontSize: 12,
                           ),
-                          visualDensity: VisualDensity.compact,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _StoryText(
+                    card: current,
+                    language: state.language,
+                    // Padding, author row, gaps and the button below.
+                    maxHeight: maxTextHeight - 24 - 32 - 8 - 10 - 40,
+                    comfortable: useRail
+                        ? totalH - 352 - 24 - 32 - 8 - 10 - 40
+                        : 0,
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => SourcePage(
+                            card: current,
+                            language: state.language,
+                          ),
                         ),
                       ),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                      label: Text(AppStrings(state.language).readSource),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Theme.of(context)
+                            .colorScheme
+                            .onSurface,
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.outline,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
             if (!useRail && showActions) _miniDock(context, current),
           ],
         );
       },
+    );
+  }
+}
+
+/// Headline and summary, complete on one screen. Picks the largest text size
+/// at which everything fits; only if even the smallest does not (rare), the
+/// summary ends in an ellipsis and "Read source" shows the rest.
+class _StoryText extends StatelessWidget {
+  const _StoryText({
+    required this.card,
+    required this.language,
+    required this.maxHeight,
+    required this.comfortable,
+  });
+
+  final NewsCard card;
+  final String language;
+
+  /// Most room the text may take, with the cover at its smallest.
+  final double maxHeight;
+
+  /// Room that leaves the cover its normal size; larger text sizes must fit
+  /// in this before the cover gives way.
+  final double comfortable;
+
+  static const double _gap = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    final latin = languageCodeForDisplay(language) == 'en';
+    // Marks above and below Indian letters need taller lines.
+    final headlineBase = theme.headlineMedium!.copyWith(
+      height: latin ? 1.25 : 1.4,
+      letterSpacing: latin ? null : 0,
+    );
+    final summaryBase = theme.bodyLarge!.copyWith(height: latin ? 1.45 : 1.5);
+
+    return TranslatedBuilder(
+      texts: [card.headline, card.summary],
+      language: language,
+      builder: (context, texts) => LayoutBuilder(
+        builder: (context, constraints) {
+          TextPainter measure(String text, TextStyle style, {int? maxLines}) =>
+              TextPainter(
+                text: TextSpan(text: text, style: style),
+                textDirection: TextDirection.ltr,
+                textScaler: scaler,
+                maxLines: maxLines,
+                ellipsis: maxLines == null ? null : '\u2026',
+              )..layout(maxWidth: constraints.maxWidth);
+
+          late TextStyle headline;
+          late TextStyle summary;
+          var summaryRoom = maxHeight;
+          var fits = false;
+          for (final (headlineSize, summarySize, room) in [
+            (22.0, 15.5, comfortable),
+            (21.0, 15.0, comfortable),
+            (20.0, 14.5, comfortable),
+            (20.0, 14.5, maxHeight),
+            (19.0, 14.0, maxHeight),
+            (18.0, 13.5, maxHeight),
+            (17.0, 13.0, maxHeight),
+          ]) {
+            headline = headlineBase.copyWith(fontSize: headlineSize);
+            summary = summaryBase.copyWith(fontSize: summarySize);
+            final head = measure(texts[0], headline, maxLines: 3);
+            final body = measure(texts[1], summary);
+            summaryRoom = maxHeight - head.height - _gap;
+            fits = head.height + _gap + body.height <= room;
+            head.dispose();
+            body.dispose();
+            if (fits) break;
+          }
+          final line = scaler.scale(summary.fontSize!) * summary.height!;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                texts[0],
+                style: headline,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: _gap),
+              Text(
+                texts[1],
+                style: summary,
+                maxLines: fits ? null : math.max(1, summaryRoom ~/ line),
+                overflow: fits ? null : TextOverflow.ellipsis,
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -803,7 +844,7 @@ class _FeedPageState extends State<FeedPage> {
   DateTime _wheelLastEvent = DateTime(0);
   DateTime _wheelLastTurn = DateTime(0);
 
-  /// A wheel notch scrolls long text first, then turns one page.
+  /// One wheel notch turns one page.
   void _onPointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
     GestureBinding.instance.pointerSignalResolver.register(
@@ -823,10 +864,6 @@ class _FeedPageState extends State<FeedPage> {
         const Duration(milliseconds: 700)) {
       return; // Trackpad inertia from the previous turn.
     }
-    if (_deck.scrollText(delta)) {
-      _wheelAccum = 0;
-      return;
-    }
     _wheelAccum += delta;
     if (_wheelAccum.abs() < 40) return;
     _stepPage(_wheelAccum > 0 ? 1 : -1);
@@ -837,6 +874,7 @@ class _FeedPageState extends State<FeedPage> {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    state.upcomingCards = null;
     _insertDebounce?.cancel();
     final client = PulseSupabase.client;
     final channel = _realtimeChannel;
@@ -850,6 +888,7 @@ class _FeedPageState extends State<FeedPage> {
   @override
   void initState() {
     super.initState();
+    state.upcomingCards = () => _display.skip(_currentPage);
     _refresh();
     _subscribeRealtime();
     if (PulseSupabase.client != null) {
@@ -1081,10 +1120,17 @@ class _FeedPageState extends State<FeedPage> {
   /// Fetches the photos around the current card ahead of the swipe, nearest
   /// first, so the next stories appear with their photo already there.
   void _preloadPhotos() {
-    for (final offset in const [0, 1, 2, -1, 3, 4]) {
+    for (final offset in const [0, 1, 2, 3, -1, 4, 5, 6]) {
       final index = _currentPage + offset;
       if (index < 0 || index >= _display.length) continue;
-      final url = _display[index].imageUrl ?? '';
+      final card = _display[index];
+      unawaited(
+        TranslationService.prepare(state.language, [
+          card.headline,
+          card.summary,
+        ]),
+      );
+      final url = card.imageUrl ?? '';
       if (url.isEmpty) continue;
       unawaited(precacheImage(cardPhoto(url), context, onError: (_, _) {}));
     }
@@ -1245,13 +1291,12 @@ class _FeedPageState extends State<FeedPage> {
                         }
                         unawaited(_loadMoreIfNeeded(index));
                       },
-                      faceBuilder: (context, index, textScroll) => NewsCardView(
+                      faceBuilder: (context, index) => NewsCardView(
                         card: _display[index],
                         state: state,
                         showHint: index == 0,
-                        textScroll: textScroll,
                       ),
-                      pageBuilder: (context, index, textScroll) {
+                      pageBuilder: (context, index) {
                         final card = _display[index];
                         return Stack(
                           fit: StackFit.expand,
@@ -1279,7 +1324,6 @@ class _FeedPageState extends State<FeedPage> {
                                   card: card,
                                   state: state,
                                   showHint: index == 0,
-                                  textScroll: textScroll,
                                 ),
                               ),
                             ),
@@ -1518,6 +1562,15 @@ class SourcePage extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           _SourceCover(card: card),
+          if ((card.imageCredit ?? '').isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '${AppStrings(language).photoPrefix}: ${card.imageCredit}',
+                style: Theme.of(context).textTheme.bodySmall!
+                    .copyWith(fontSize: 10.5),
+              ),
+            ),
           const SizedBox(height: 12),
           Card(
             child: Padding(

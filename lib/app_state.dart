@@ -14,6 +14,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'demo_data.dart';
 import 'demo_data_generated.dart';
+import 'language_fonts.dart';
+import 'localization.dart';
 import 'models.dart';
 import 'recommendation.dart';
 import 'services/news_repository.dart';
@@ -22,8 +24,11 @@ import 'services/supabase_client.dart';
 import 'services/username_rules.dart';
 
 class AppState extends ChangeNotifier {
-  AppState({List<NewsCard>? initialCards, bool? isLiveMode})
-    : _isLiveMode = isLiveMode ?? (initialCards != null) {
+  AppState({
+    List<NewsCard>? initialCards,
+    bool? isLiveMode,
+    String? initialLanguage,
+  }) : _isLiveMode = isLiveMode ?? (initialCards != null) {
     _cards = initialCards != null
         ? [...initialCards]
         : [...seedCards, ...seedUploadCards];
@@ -35,6 +40,7 @@ class AppState extends ChangeNotifier {
           card.copyWith(commentCount: commentsFor(card).length),
       ];
     }
+    if (initialLanguage != null) _language = initialLanguage;
     _threads = seedDmThreads();
   }
 
@@ -441,6 +447,35 @@ class AppState extends ChangeNotifier {
 
   String get language => _language;
   String get location => _location;
+
+  /// The stories on screen now and next, set by the feed.
+  Iterable<NewsCard> Function()? upcomingCards;
+
+  /// Loads the fonts and the translations about to be seen, then switches,
+  /// so the whole screen changes at once. A slow network cannot hold it up
+  /// for more than a few seconds.
+  Future<void> switchLanguage(String value) async {
+    if (value == _language) return;
+    await Future.wait([
+      loadLanguageFonts(languageCodeForDisplay(value)),
+      TranslationService.prepare(value, [
+        for (final card in (upcomingCards?.call() ?? const <NewsCard>[]).take(
+          2,
+        )) ...[card.headline, card.summary],
+      ]),
+    ]).timeout(const Duration(seconds: 4), onTimeout: () => const []);
+    setLanguage(value);
+  }
+
+  /// Language chosen in an earlier visit, or null.
+  static Future<String?> savedLanguage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_prefLanguage);
+    } catch (_) {
+      return null;
+    }
+  }
 
   void setLanguage(String value) {
     _language = value;

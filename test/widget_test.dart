@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:pulseswipe/demo_data.dart';
 import 'package:pulseswipe/demo_data_generated.dart';
 import 'package:pulseswipe/app_state.dart';
@@ -39,7 +39,6 @@ Future<void> _dragDrawerUntil(WidgetTester tester, Finder finder) async {
 
 void main() {
   // google_fonts would fetch over HTTP in tests; use fallback fonts there.
-  GoogleFonts.config.allowRuntimeFetching = false;
   group('seed data follows PRD copy rules', () {
     test('every headline is max 10 words', () {
       for (final card in seedCards) {
@@ -570,7 +569,6 @@ void main() {
     final deck = find.byType(StoryFlip);
     final flip = tester.widget<StoryFlip>(deck).controller;
     final height = tester.getSize(deck).height;
-    // From the photo, where a drag always turns the page.
     final from = tester.getTopLeft(deck) + const Offset(150, 300);
 
     Future<void> drag(double share) async {
@@ -612,6 +610,65 @@ void main() {
     }
     expect(flip.page, 2);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a full-length story fits a phone without scrolling', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2340); // 360x780 logical
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // Real letter widths; the default test font draws every letter square.
+    await tester.runAsync(() async {
+      for (final (family, file) in const [
+        ('Inter', 'Inter-400'),
+        ('Newsreader', 'Newsreader-600'),
+      ]) {
+        final font = FontLoader(family)
+          ..addFont(rootBundle.load('assets/fonts/$file.ttf'));
+        await font.load();
+      }
+    });
+    final summary = List.filled(65, 'reports').join(' ');
+    final state = AppState(
+      initialCards: [
+        NewsCard(
+          id: 'long',
+          category: NewsCategory.local,
+          headline:
+              'Kashmir valley receives heaviest snowfall in a decade today',
+          summary: summary,
+          sourceTag: 'AI Digest',
+          authorHandle: '@publisher',
+          authorName: 'Publisher',
+          timeLabel: 'now',
+          vScore: 80,
+          tags: const ['weather'],
+          imageCredit: 'Kashmir (file photo) by Someone (CC0)',
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PulseTheme.data(),
+        home: Scaffold(
+          body: FeedPage(state: state),
+          bottomNavigationBar: const SizedBox(height: 80),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+    final page = find.byType(NewsCardView).hitTestable().first;
+    expect(
+      find.descendant(of: page, matching: find.byType(Scrollable)),
+      findsNothing,
+    );
+    final text = tester.widget<Text>(find.text(summary).first);
+    expect(text.maxLines, isNull, reason: 'shown completely');
+    expect(find.textContaining('file photo'), findsNothing);
   });
 
   testWidgets('drawer category filters the feed', (tester) async {
@@ -846,6 +903,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('తెలుగు'));
+    // The switch waits for the language's fonts, which load in real time.
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+    }
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('తెలుగు'), findsWidgets);

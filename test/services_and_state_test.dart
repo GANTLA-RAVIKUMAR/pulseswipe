@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:pulseswipe/app_state.dart';
 import 'package:pulseswipe/demo_data.dart';
 import 'package:pulseswipe/feed_page.dart';
@@ -13,8 +12,6 @@ import 'package:pulseswipe/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  GoogleFonts.config.allowRuntimeFetching = false;
-
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
@@ -33,7 +30,10 @@ void main() {
       expect(pLast.hasMore, isFalse);
       expect(pLast.nextOffset, seedCards.length);
 
-      final beyond = await repo.fetchPage(limit: 5, offset: seedCards.length + 5);
+      final beyond = await repo.fetchPage(
+        limit: 5,
+        offset: seedCards.length + 5,
+      );
       expect(beyond.items, isEmpty);
       expect(beyond.hasMore, isFalse);
     });
@@ -90,43 +90,42 @@ void main() {
   });
 
   group('AppState local persistence and sync helpers', () {
-    test('likes, saves, dislikes, follows, mutes, prefs, and goal persist', () async {
-      final first = AppState();
-      final card = first.cards.first;
+    test(
+      'likes, saves, dislikes, follows, mutes, prefs, and goal persist',
+      () async {
+        final first = AppState();
+        final card = first.cards.first;
 
-      first.toggleLike(card);
-      first.toggleSave(card);
-      first.toggleDislike(card);
-      first.toggleFollowHandle('@priya_moves');
-      first.toggleMute('u-priya');
-      first.setLanguage('हिन्दी');
-      first.setLocation('Bengaluru');
-      first.setGoal('I want to become a Cricketer');
+        first.toggleLike(card);
+        first.toggleSave(card);
+        first.toggleDislike(card);
+        first.toggleFollowHandle('@priya_moves');
+        first.toggleMute('u-priya');
+        first.setLanguage('हिन्दी');
+        first.setLocation('Bengaluru');
+        first.setGoal('I want to become a Cricketer');
 
-      // Allow fire-and-forget SharedPreferences writes to settle.
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+        // Allow fire-and-forget SharedPreferences writes to settle.
+        await Future<void>.delayed(const Duration(milliseconds: 20));
 
-      final restored = AppState();
-      await restored.loadLocalState();
+        final restored = AppState();
+        await restored.loadLocalState();
 
-      expect(restored.isLiked(card.id), isTrue);
-      expect(restored.isSaved(card.id), isTrue);
-      expect(restored.isDisliked(card.id), isTrue);
-      expect(restored.isFollowingHandle('@priya_moves'), isTrue);
-      expect(restored.isMuted('u-priya'), isTrue);
-      expect(restored.language, 'हिन्दी');
-      expect(restored.location, 'Bengaluru');
-      expect(restored.goalPrompt, 'I want to become a Cricketer');
-      expect(restored.hasGoal, isTrue);
-    });
+        expect(restored.isLiked(card.id), isTrue);
+        expect(restored.isSaved(card.id), isTrue);
+        expect(restored.isDisliked(card.id), isTrue);
+        expect(restored.isFollowingHandle('@priya_moves'), isTrue);
+        expect(restored.isMuted('u-priya'), isTrue);
+        expect(restored.language, 'हिन्दी');
+        expect(restored.location, 'Bengaluru');
+        expect(restored.goalPrompt, 'I want to become a Cricketer');
+        expect(restored.hasGoal, isTrue);
+      },
+    );
 
     test('appendCards dedupes by id and updates pagination metadata', () {
       final s = AppState(initialCards: [seedCards[0], seedCards[1]]);
-      s.appendCards(
-        [seedCards[1], seedCards[2]],
-        hasMore: true,
-        nextOffset: 3,
-      );
+      s.appendCards([seedCards[1], seedCards[2]], hasMore: true, nextOffset: 3);
       expect(s.cards.length, 3);
       expect(s.hasMoreRemote, isTrue);
       expect(s.nextRemoteOffset, 3);
@@ -155,7 +154,9 @@ void main() {
 
     test('toggleDislike off clears 24h category suppression', () {
       final s = AppState();
-      final card = seedCards.firstWhere((c) => c.category == NewsCategory.sports);
+      final card = seedCards.firstWhere(
+        (c) => c.category == NewsCategory.sports,
+      );
       s.toggleDislike(card);
       expect(s.profile.categoryScore(NewsCategory.sports), -1.5);
       s.toggleDislike(card);
@@ -174,74 +175,75 @@ void main() {
   });
 
   group('PostNewsPage local rule check', () {
-    testWidgets('validates headline length, rejects banned words, publishes locally', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(1170, 4200);
-      tester.view.devicePixelRatio = 3.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'validates headline length, rejects banned words, publishes locally',
+      (tester) async {
+        tester.view.physicalSize = const Size(1170, 4200);
+        tester.view.devicePixelRatio = 3.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final state = AppState(initialCards: []);
-      var published = false;
+        final state = AppState(initialCards: []);
+        var published = false;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: PulseTheme.data(),
-          home: PostNewsPage(
-            state: state,
-            onPublished: () => published = true,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: PulseTheme.data(),
+            home: PostNewsPage(
+              state: state,
+              onPublished: () => published = true,
+            ),
           ),
-        ),
-      );
+        );
 
-      const validSummary =
-          'Local residents gathered at the community park this morning to '
-          'launch a new weekend clean-up and tree planting initiative aimed '
-          'at improving shade and drainage ahead of the summer heat.';
+        const validSummary =
+            'Local residents gathered at the community park this morning to '
+            'launch a new weekend clean-up and tree planting initiative aimed '
+            'at improving shade and drainage ahead of the summer heat.';
 
-      final headlineField = find.widgetWithText(
-        TextField,
-        'Headline (max 10 words)',
-      );
-      final summaryField = find.widgetWithText(
-        TextField,
-        'Summary (aim 55–65 words)',
-      );
-      final submitButton = find.byIcon(Icons.publish_rounded);
+        final headlineField = find.widgetWithText(
+          TextField,
+          'Headline (max 10 words)',
+        );
+        final summaryField = find.widgetWithText(
+          TextField,
+          'Summary (aim 55–65 words)',
+        );
+        final submitButton = find.byIcon(Icons.publish_rounded);
 
-      // >10 word headline rejected.
-      await tester.enterText(
-        headlineField,
-        'one two three four five six seven eight nine ten eleven twelve',
-      );
-      await tester.enterText(summaryField, validSummary);
-      await tester.tap(submitButton);
-      await tester.pump();
-      expect(find.textContaining('10 words or fewer'), findsOneWidget);
-      expect(published, isFalse);
+        // >10 word headline rejected.
+        await tester.enterText(
+          headlineField,
+          'one two three four five six seven eight nine ten eleven twelve',
+        );
+        await tester.enterText(summaryField, validSummary);
+        await tester.tap(submitButton);
+        await tester.pump();
+        expect(find.textContaining('10 words or fewer'), findsOneWidget);
+        expect(published, isFalse);
 
-      // Banned word rejected by local rule check.
-      await tester.enterText(
-        headlineField,
-        'Click here to win free tickets today',
-      );
-      await tester.tap(submitButton);
-      await tester.pump();
-      expect(find.textContaining('Rule check:'), findsOneWidget);
-      expect(published, isFalse);
+        // Banned word rejected by local rule check.
+        await tester.enterText(
+          headlineField,
+          'Click here to win free tickets today',
+        );
+        await tester.tap(submitButton);
+        await tester.pump();
+        expect(find.textContaining('Rule check:'), findsOneWidget);
+        expect(published, isFalse);
 
-      // Valid post publishes immediately with no fake delay.
-      await tester.enterText(
-        headlineField,
-        'Community park launches weekend clean-up drive',
-      );
-      await tester.tap(submitButton);
-      await tester.pump();
-      expect(published, isTrue);
-      expect(state.cards.length, 1);
-      expect(state.cards.first.sourceTag, 'User Submitted');
-    });
+        // Valid post publishes immediately with no fake delay.
+        await tester.enterText(
+          headlineField,
+          'Community park launches weekend clean-up drive',
+        );
+        await tester.tap(submitButton);
+        await tester.pump();
+        expect(published, isTrue);
+        expect(state.cards.length, 1);
+        expect(state.cards.first.sourceTag, 'User Submitted');
+      },
+    );
   });
 
   group('FeedPage accessibility and undo UX', () {
@@ -254,11 +256,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final state = AppState(initialCards: seedCards);
-      final topCard = rankFeed(
-        seedCards,
-        state.profile,
-        seenIds: {},
-      ).first;
+      final topCard = rankFeed(seedCards, state.profile, seenIds: {}).first;
       state.toggleSave(topCard);
       expect(state.isSaved(topCard.id), isTrue);
 

@@ -16,8 +16,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'language_fonts.dart';
 
 class PulseColors {
   PulseColors._();
@@ -170,7 +171,8 @@ class PulseTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
-      fontFamily: GoogleFonts.inter().fontFamily,
+      fontFamily: 'Inter',
+      fontFamilyFallback: sansFallback,
       scaffoldBackgroundColor: bg,
       colorScheme: ColorScheme(
         brightness: brightness,
@@ -192,45 +194,59 @@ class PulseTheme {
       textTheme: TextTheme(
         // Editorial serif headlines (Newsreader, semibold — quieter than
         // bold) + Inter for all UI/body text (Google Fonts).
-        headlineMedium: GoogleFonts.newsreader(
+        headlineMedium: TextStyle(
+          fontFamily: 'Newsreader',
+          fontFamilyFallback: serifFallback,
           fontSize: 22,
           fontWeight: FontWeight.w600,
           height: 1.25,
           color: fg,
           letterSpacing: -0.3,
         ),
-        titleLarge: GoogleFonts.newsreader(
+        titleLarge: TextStyle(
+          fontFamily: 'Newsreader',
+          fontFamilyFallback: serifFallback,
           fontSize: 20,
           fontWeight: FontWeight.w600,
           height: 1.2,
           color: fg,
           letterSpacing: -0.2,
         ),
-        titleMedium: GoogleFonts.inter(
+        titleMedium: TextStyle(
+          fontFamily: 'Inter',
+          fontFamilyFallback: sansFallback,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           color: fg,
           letterSpacing: -0.1,
         ),
-        bodyLarge: GoogleFonts.inter(
+        bodyLarge: TextStyle(
+          fontFamily: 'Inter',
+          fontFamilyFallback: sansFallback,
           fontSize: 15.5,
           height: 1.45,
           letterSpacing: 0,
           color: body,
         ),
-        bodyMedium: GoogleFonts.inter(
+        bodyMedium: TextStyle(
+          fontFamily: 'Inter',
+          fontFamilyFallback: sansFallback,
           fontSize: 14,
           height: 1.45,
           letterSpacing: 0,
           color: body,
         ),
-        bodySmall: GoogleFonts.inter(
+        bodySmall: TextStyle(
+          fontFamily: 'Inter',
+          fontFamilyFallback: sansFallback,
           fontSize: 12.5,
           height: 1.4,
           letterSpacing: 0,
           color: mutedFg,
         ),
-        labelMedium: GoogleFonts.inter(
+        labelMedium: TextStyle(
+          fontFamily: 'Inter',
+          fontFamilyFallback: sansFallback,
           fontSize: 11,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.9,
@@ -243,7 +259,9 @@ class PulseTheme {
         foregroundColor: fg,
         elevation: 0,
         scrolledUnderElevation: 0,
-        titleTextStyle: GoogleFonts.inter(
+        titleTextStyle: TextStyle(
+          fontFamily: 'Inter',
+          fontFamilyFallback: sansFallback,
           fontSize: 17,
           fontWeight: FontWeight.w600,
           color: fg,
@@ -268,7 +286,9 @@ class PulseTheme {
       ),
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-        labelStyle: GoogleFonts.inter(
+        labelStyle: TextStyle(
+          fontFamily: 'Inter',
+          fontFamilyFallback: sansFallback,
           fontSize: 12.5,
           fontWeight: FontWeight.w500,
           color: body,

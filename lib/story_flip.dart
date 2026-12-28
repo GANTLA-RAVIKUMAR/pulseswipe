@@ -9,13 +9,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// Builds one full-size story. [textScroll] drives the story's own text
-/// when it is too long for the screen.
-typedef StoryBuilder = Widget Function(
-  BuildContext context,
-  int index,
-  ScrollController textScroll,
-);
+/// Builds one full-size story.
+typedef StoryBuilder = Widget Function(BuildContext context, int index);
 
 class StoryFlipController {
   _StoryFlipState? _deck;
@@ -33,10 +28,6 @@ class StoryFlipController {
 
   /// Shows [index] immediately.
   void jumpTo(int index) => _deck?._jumpTo(index);
-
-  /// Scrolls the current story's text by [delta]; false when it is already
-  /// at that end (or fits the screen).
-  bool scrollText(double delta) => _deck?._scrollText(delta) ?? false;
 }
 
 class StoryFlip extends StatefulWidget {
@@ -69,8 +60,6 @@ class StoryFlip extends StatefulWidget {
   State<StoryFlip> createState() => _StoryFlipState();
 }
 
-enum _Drag { none, text, flip }
-
 class _StoryFlipState extends State<StoryFlip>
     with SingleTickerProviderStateMixin {
   /// Share of the deck height a finger travels for one whole page.
@@ -82,12 +71,11 @@ class _StoryFlipState extends State<StoryFlip>
   late final AnimationController _position = AnimationController.unbounded(
     vsync: this,
   );
-  final Map<String, ScrollController> _textScrolls = {};
 
   int _settled = 0;
   int _target = 0;
   double _height = 1;
-  _Drag _drag = _Drag.none;
+  bool _dragging = false;
 
   /// The current touch took over a page that was still turning.
   bool _caughtMidAir = false;
@@ -115,7 +103,7 @@ class _StoryFlipState extends State<StoryFlip>
       _position.stop();
       _target = _settled = last;
       _position.value = last.toDouble();
-      _drag = _Drag.none;
+      _dragging = false;
     }
   }
 
@@ -123,65 +111,7 @@ class _StoryFlipState extends State<StoryFlip>
   void dispose() {
     if (widget.controller._deck == this) widget.controller._deck = null;
     _position.dispose();
-    for (final scroll in _textScrolls.values) {
-      scroll.dispose();
-    }
     super.dispose();
-  }
-
-  // -- Text of the current story ---------------------------------------------
-
-  ScrollController _textScroll(int index, String part) {
-    final id = widget.idOf(index);
-    return _textScrolls.putIfAbsent('$part|$id', () {
-      // A page that comes to rest continues from the offset its faces show.
-      final face = _textScrolls['top|$id'];
-      final offset = part == 'page' && face != null && face.hasClients
-          ? face.offset
-          : 0.0;
-      return ScrollController(initialScrollOffset: offset);
-    });
-  }
-
-  ScrollPosition? get _pageText {
-    if (_settled >= widget.itemCount) return null;
-    final scroll = _textScrolls['page|${widget.idOf(_settled)}'];
-    return scroll != null && scroll.hasClients ? scroll.position : null;
-  }
-
-  bool _scrollText(double delta) {
-    final text = _pageText;
-    if (text == null || _position.isAnimating) return false;
-    final to = (text.pixels + delta).clamp(
-      text.minScrollExtent,
-      text.maxScrollExtent,
-    );
-    if ((to - text.pixels).abs() < 1) return false;
-    text.jumpTo(to);
-    return true;
-  }
-
-  /// The turning halves must show the text exactly as the reader left it.
-  void _matchFacesToPage() {
-    final text = _pageText;
-    if (text == null) return;
-    for (final part in const ['top', 'bottom']) {
-      final face = _textScrolls['$part|${widget.idOf(_settled)}'];
-      if (face != null && face.hasClients) face.jumpTo(text.pixels);
-    }
-  }
-
-  void _dropUnusedScrolls(Set<String> used) {
-    final unused = _textScrolls.keys.where((k) => !used.contains(k)).toList();
-    if (unused.isEmpty) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      for (final key in unused) {
-        final scroll = _textScrolls[key];
-        if (scroll == null || scroll.hasClients) continue;
-        _textScrolls.remove(key);
-        scroll.dispose();
-      }
-    });
   }
 
   // -- Movement --------------------------------------------------------------
@@ -197,7 +127,7 @@ class _StoryFlipState extends State<StoryFlip>
 
   void _jumpTo(int index) {
     _position.stop();
-    _drag = _Drag.none;
+    _dragging = false;
     final to = _validIndex(index);
     _position.value = to.toDouble();
     if (_settled == to && _target == to) return;
@@ -206,7 +136,6 @@ class _StoryFlipState extends State<StoryFlip>
 
   void _flipTo(int index) {
     final to = _validIndex(index);
-    if (!_position.isAnimating && _drag != _Drag.flip) _matchFacesToPage();
     _target = to;
     final distance = (to - _position.value).abs();
     if (distance == 0) return _settle();
@@ -252,40 +181,15 @@ class _StoryFlipState extends State<StoryFlip>
       // Catch the page mid-air; the turn already decided on counts.
       _position.stop();
       _settle();
-      _drag = _Drag.flip;
-      return;
     }
-    _drag = _Drag.none;
-    final text = _pageText;
-    final box = text?.context.storageContext.findRenderObject();
-    if (text != null && box is RenderBox && box.attached) {
-      final area = box.localToGlobal(Offset.zero) & box.size;
-      if (text.maxScrollExtent > 1 && area.contains(details.globalPosition)) {
-        _drag = _Drag.text;
-      }
-    }
+    _dragging = true;
   }
 
   void _onDragUpdate(DragUpdateDetails details) {
-    var delta = details.primaryDelta ?? 0;
+    if (!_dragging) return;
+    final delta = details.primaryDelta ?? 0;
     if (delta != 0) _lastMove = _touch.elapsed;
     _moved += delta;
-    if (_drag == _Drag.text) {
-      final text = _pageText;
-      if (text != null) {
-        final wanted = text.pixels - delta;
-        final to = wanted.clamp(text.minScrollExtent, text.maxScrollExtent);
-        if (to != text.pixels) text.jumpTo(to);
-        if (wanted == to) return;
-        // The text has ended: the rest of the movement turns the page.
-        delta = to - wanted;
-      }
-      _drag = _Drag.none;
-    }
-    if (_drag == _Drag.none) {
-      _matchFacesToPage();
-      _drag = _Drag.flip;
-    }
     final lowest = math.max(0, _settled - 1);
     final highest = math.min(widget.itemCount - 1, _settled + 1);
     _position.value = (_position.value - delta / (_height * _travel)).clamp(
@@ -296,19 +200,7 @@ class _StoryFlipState extends State<StoryFlip>
 
   void _onDragEnd(DragEndDetails details) {
     final velocity = _releaseVelocity(details);
-    if (_drag == _Drag.text) {
-      final text = _pageText;
-      if (text != null && velocity.abs() > 50) {
-        text.animateTo(
-          (text.pixels - velocity * 0.25).clamp(
-            text.minScrollExtent,
-            text.maxScrollExtent,
-          ),
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.decelerate,
-        );
-      }
-    } else if (_drag == _Drag.flip) {
+    if (_dragging) {
       final moved = _position.value - _settled;
       final direction = moved.sign.toInt();
       final along = -velocity * direction;
@@ -322,12 +214,12 @@ class _StoryFlipState extends State<StoryFlip>
         _flipTo(turn ? _settled + direction : _settled);
       }
     }
-    _drag = _Drag.none;
+    _dragging = false;
   }
 
   void _onDragCancel() {
-    if (_drag == _Drag.flip) _flipTo(_settled);
-    _drag = _Drag.none;
+    if (_dragging) _flipTo(_settled);
+    _dragging = false;
   }
 
   // -- Painting --------------------------------------------------------------
@@ -338,12 +230,6 @@ class _StoryFlipState extends State<StoryFlip>
       builder: (context, constraints) {
         _height = constraints.maxHeight;
         final half = (_height / 2).roundToDouble();
-        final used = <String>{};
-        ScrollController scrollFor(int index, String part) {
-          used.add('$part|${widget.idOf(index)}');
-          return _textScroll(index, part);
-        }
-
         // Neighbours are built ahead of the touch, so a turn starts without
         // a hitch and never uncovers an empty page.
         final faces = <int, (Widget, Widget)>{
@@ -353,26 +239,19 @@ class _StoryFlipState extends State<StoryFlip>
                 _Half(
                   top: true,
                   fullHeight: _height,
-                  child: widget.faceBuilder(context, i, scrollFor(i, 'top')),
+                  child: widget.faceBuilder(context, i),
                 ),
                 _Half(
                   top: false,
                   fullHeight: _height,
-                  child: widget.faceBuilder(context, i, scrollFor(i, 'bottom')),
+                  child: widget.faceBuilder(context, i),
                 ),
               ),
         };
         final page = KeyedSubtree(
           key: ValueKey('page|${widget.idOf(_settled)}'),
-          child: RepaintBoundary(
-            child: widget.pageBuilder(
-              context,
-              _settled,
-              scrollFor(_settled, 'page'),
-            ),
-          ),
+          child: RepaintBoundary(child: widget.pageBuilder(context, _settled)),
         );
-        _dropUnusedScrolls(used);
 
         return GestureDetector(
           behavior: HitTestBehavior.opaque,

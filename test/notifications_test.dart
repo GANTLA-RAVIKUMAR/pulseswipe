@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:pulseswipe/app_state.dart';
 import 'package:pulseswipe/chat_pages.dart';
 import 'package:pulseswipe/demo_data.dart';
@@ -13,8 +12,6 @@ import 'package:pulseswipe/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  GoogleFonts.config.allowRuntimeFetching = false;
-
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
@@ -45,41 +42,47 @@ void main() {
       expect(s.totalUnread, 0);
     });
 
-    test('incoming DM while chat is already open auto-marks read with no toast', () {
-      final s = AppState();
-      final priya = seedContacts.firstWhere((c) => c.id == 'u-priya');
-      s.setActiveContact(priya.id);
+    test(
+      'incoming DM while chat is already open auto-marks read with no toast',
+      () {
+        final s = AppState();
+        final priya = seedContacts.firstWhere((c) => c.id == 'u-priya');
+        s.setActiveContact(priya.id);
 
-      s.ingestRemoteDm(
-        priya.id,
-        DmMessage(
-          id: 'dm-open-1',
-          fromMe: false,
-          text: 'Reading live right now',
-          createdAt: DateTime.now().toUtc(),
-        ),
-      );
+        s.ingestRemoteDm(
+          priya.id,
+          DmMessage(
+            id: 'dm-open-1',
+            fromMe: false,
+            text: 'Reading live right now',
+            createdAt: DateTime.now().toUtc(),
+          ),
+        );
 
-      expect(s.unreadFor(priya), 0);
-      expect(s.totalUnread, 0);
-      expect(s.unreadNotificationCount, 0);
-      expect(s.consumePendingAlert(), isNull);
-    });
+        expect(s.unreadFor(priya), 0);
+        expect(s.totalUnread, 0);
+        expect(s.unreadNotificationCount, 0);
+        expect(s.consumePendingAlert(), isNull);
+      },
+    );
 
-    test('new story arriving while Feed tab is active skips stale nav badge', () {
-      final s = AppState();
-      s.setFeedTabActive(true);
-      s.noteNewNewsArrived(2, latestCard: seedCards.first);
-      expect(s.newNewsCount, 0);
-      // Notification center records it already read because user is on Feed.
-      expect(s.notifications.length, 1);
-      expect(s.notifications.first.isRead, isTrue);
+    test(
+      'new story arriving while Feed tab is active skips stale nav badge',
+      () {
+        final s = AppState();
+        s.setFeedTabActive(true);
+        s.noteNewNewsArrived(2, latestCard: seedCards.first);
+        expect(s.newNewsCount, 0);
+        // Notification center records it already read because user is on Feed.
+        expect(s.notifications.length, 1);
+        expect(s.notifications.first.isRead, isTrue);
 
-      s.setFeedTabActive(false);
-      s.noteNewNewsArrived(1, latestCard: seedCards[1]);
-      expect(s.newNewsCount, 1);
-      expect(s.unreadNotificationCount, 1);
-    });
+        s.setFeedTabActive(false);
+        s.noteNewNewsArrived(1, latestCard: seedCards[1]);
+        expect(s.newNewsCount, 1);
+        expect(s.unreadNotificationCount, 1);
+      },
+    );
 
     test('ingestRemoteDm sorts by createdAt and dedupes by id', () {
       final s = AppState();
@@ -240,38 +243,39 @@ void main() {
       expect(find.text('Mark all read'), findsNothing);
     });
 
-    testWidgets('DmListPage displays mute icon and unread badge for community user', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(1170, 2532);
-      tester.view.devicePixelRatio = 3.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'DmListPage displays mute icon and unread badge for community user',
+      (tester) async {
+        tester.view.physicalSize = const Size(1170, 2532);
+        tester.view.devicePixelRatio = 3.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final s = AppState();
-      final priya = seedContacts.firstWhere((c) => c.id == 'u-priya');
-      s.toggleMute(priya.id);
-      s.ingestRemoteDm(
-        seedDummyUsers.first.id,
-        DmMessage(
-          id: 'dm-ui-dummy',
-          fromMe: false,
-          text: 'Hello!',
-          createdAt: DateTime.now().toUtc(),
-        ),
-      );
+        final s = AppState();
+        final priya = seedContacts.firstWhere((c) => c.id == 'u-priya');
+        s.toggleMute(priya.id);
+        s.ingestRemoteDm(
+          seedDummyUsers.first.id,
+          DmMessage(
+            id: 'dm-ui-dummy',
+            fromMe: false,
+            text: 'Hello!',
+            createdAt: DateTime.now().toUtc(),
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: PulseTheme.data(),
-          home: DmListPage(state: s),
-        ),
-      );
-      await tester.pump();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: PulseTheme.data(),
+            home: DmListPage(state: s),
+          ),
+        );
+        await tester.pump();
 
-      expect(find.byIcon(Icons.notifications_off_outlined), findsWidgets);
-      expect(find.text('1'), findsWidgets);
-    });
+        expect(find.byIcon(Icons.notifications_off_outlined), findsWidgets);
+        expect(find.text('1'), findsWidgets);
+      },
+    );
 
     testWidgets('Feed shows notification bell without overflow at 320x568', (
       tester,

@@ -48,10 +48,8 @@ class NotificationBellButton extends StatelessWidget {
               : 'Notifications',
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => NotificationsPage(
-                state: state,
-                onOpenFeed: onOpenFeed,
-              ),
+              builder: (_) =>
+                  NotificationsPage(state: state, onOpenFeed: onOpenFeed),
             ),
           ),
           icon: Badge(
@@ -72,11 +70,7 @@ class NotificationBellButton extends StatelessWidget {
 
 /// Real-time notification inbox synced from Supabase + local read state.
 class NotificationsPage extends StatelessWidget {
-  const NotificationsPage({
-    super.key,
-    required this.state,
-    this.onOpenFeed,
-  });
+  const NotificationsPage({super.key, required this.state, this.onOpenFeed});
 
   final AppState state;
   final VoidCallback? onOpenFeed;

@@ -10,7 +10,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, PostgresChangeEvent, RealtimeChannel;
 
@@ -19,6 +18,7 @@ import 'card_photo.dart';
 import 'chat_pages.dart';
 import 'feed_drawer.dart';
 import 'feed_page.dart';
+import 'language_fonts.dart';
 import 'models.dart';
 import 'post_page.dart';
 import 'recommendation.dart';
@@ -87,7 +87,7 @@ Future<void> main() async {
   _installErrorBoundary();
   InstallService.instance.init();
   await loadThemeMode();
-  final fontsReady = _preloadFonts();
+  final languageReady = _prepareLanguage();
 
   // Connect APIs: Supabase first (publishable key via --dart-define),
   // demo seed data as fallback so the app always runs. Key values are
@@ -111,30 +111,39 @@ Future<void> main() async {
     InterestProfile(),
     seenIds: const {},
   );
-  final firstPhoto = opening.isEmpty ? '' : opening.first.imageUrl ?? '';
-  await Future.wait([
-    fontsReady,
-    if (firstPhoto.isNotEmpty) warmCardPhoto(firstPhoto),
-  ]);
+  final language = await languageReady;
+  if (opening.isNotEmpty) {
+    final first = opening.first;
+    final photo = first.imageUrl ?? '';
+    await Future.wait([
+      if (photo.isNotEmpty) warmCardPhoto(photo),
+      if (language != null)
+        TranslationService.prepare(language, [
+          first.headline,
+          first.summary,
+        ]).timeout(const Duration(seconds: 2), onTimeout: () {}),
+    ]);
+  }
   runApp(
     PulseSwipeApp(
       initialCards: initialPage?.items,
+      initialLanguage: language,
       initialHasMore: initialPage?.hasMore ?? false,
       initialNextOffset: initialPage?.nextOffset ?? 0,
     ),
   );
 }
 
-/// Loads the theme's fonts before the first frame so text does not
-/// flicker from a fallback font. Building the theme is what requests
-/// them; a slow or offline network never blocks startup for long.
-Future<void> _preloadFonts() async {
-  try {
-    PulseTheme.data();
-    await GoogleFonts.pendingFonts().timeout(const Duration(seconds: 3));
-  } catch (_) {
-    // Fallback fonts are fine.
+/// The reader's language, with its fonts and saved translations ready.
+Future<String?> _prepareLanguage() async {
+  final language = await AppState.savedLanguage();
+  if (language == null) return null;
+  final code = languageCodeForDisplay(language);
+  if (code != 'en') {
+    await Future.wait([loadLanguageFonts(code), TranslationService.restore()])
+        .timeout(const Duration(seconds: 3), onTimeout: () => const []);
   }
+  return language;
 }
 
 // Theme mode (Day/Night only, no System) lives in theme.dart:
@@ -144,9 +153,13 @@ class PulseSwipeApp extends StatelessWidget {
   const PulseSwipeApp({
     super.key,
     this.initialCards,
+    this.initialLanguage,
     this.initialHasMore = false,
     this.initialNextOffset = 0,
   });
+
+  /// Language chosen in an earlier visit.
+  final String? initialLanguage;
 
   /// Cards loaded from Supabase at startup; null = built-in demo cards.
   final List<NewsCard>? initialCards;
@@ -173,6 +186,7 @@ class PulseSwipeApp extends StatelessWidget {
           ),
           home: _ShellPage(
             initialCards: initialCards,
+            initialLanguage: initialLanguage,
             initialHasMore: initialHasMore,
             initialNextOffset: initialNextOffset,
           ),
@@ -213,11 +227,13 @@ class _AppColumn extends StatelessWidget {
 class _ShellPage extends StatefulWidget {
   const _ShellPage({
     this.initialCards,
+    this.initialLanguage,
     this.initialHasMore = false,
     this.initialNextOffset = 0,
   });
 
   final List<NewsCard>? initialCards;
+  final String? initialLanguage;
   final bool initialHasMore;
   final int initialNextOffset;
 
@@ -226,11 +242,14 @@ class _ShellPage extends StatefulWidget {
 }
 
 class _ShellPageState extends State<_ShellPage> {
-  late final AppState _state = AppState(initialCards: widget.initialCards)
-    ..configurePagination(
-      hasMore: widget.initialHasMore,
-      nextOffset: widget.initialNextOffset,
-    );
+  late final AppState _state =
+      AppState(
+        initialCards: widget.initialCards,
+        initialLanguage: widget.initialLanguage,
+      )..configurePagination(
+        hasMore: widget.initialHasMore,
+        nextOffset: widget.initialNextOffset,
+      );
   final GlobalKey<ScaffoldState> _rootScaffoldKey = GlobalKey<ScaffoldState>();
   NewsCategory _feedFilter = NewsCategory.all;
   int _index = 0;
@@ -900,7 +919,7 @@ class ProfilePage extends StatelessWidget {
                                 icon: Icons.language_rounded,
                                 options: _languages,
                                 current: state.language,
-                                onSelected: state.setLanguage,
+                                onSelected: state.switchLanguage,
                               ),
                             ),
                             _prefChip(
@@ -1609,57 +1628,77 @@ class ProfilePage extends StatelessWidget {
     required IconData icon,
     required List<String> options,
     required String current,
-    required ValueChanged<String> onSelected,
+    required FutureOr<void> Function(String) onSelected,
   }) async {
+    String? busy;
     await showModalBottomSheet<void>(
       context: context,
-      builder: (sheetContext) {
-        final theme = Theme.of(sheetContext);
-        final ink = theme.textTheme.bodyLarge!.color!;
-        final sub = theme.textTheme.bodySmall!.color!;
-        return SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.7,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                  child: Row(
-                    children: [
-                      Icon(icon, size: 20, color: sub),
-                      const SizedBox(width: 10),
-                      Text(title, style: theme.textTheme.titleMedium),
-                    ],
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheet) {
+          final theme = Theme.of(sheetContext);
+          final ink = theme.textTheme.bodyLarge!.color!;
+          final sub = theme.textTheme.bodySmall!.color!;
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.7,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    child: Row(
+                      children: [
+                        Icon(icon, size: 20, color: sub),
+                        const SizedBox(width: 10),
+                        Text(title, style: theme.textTheme.titleMedium),
+                      ],
+                    ),
                   ),
-                ),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final option in options)
-                        ListTile(
-                          title: Text(option, style: TextStyle(color: ink)),
-                          trailing: option == current
-                              ? Icon(Icons.check_rounded, color: ink)
-                              : null,
-                          onTap: () {
-                            onSelected(option);
-                            Navigator.of(sheetContext).pop();
-                          },
-                        ),
-                    ],
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final option in options)
+                          ListTile(
+                            title: Text(
+                              option,
+                              style: languageNameStyle.copyWith(color: ink),
+                            ),
+                            trailing: option == busy
+                                ? const SizedBox.square(
+                                    dimension: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : option == current
+                                ? Icon(Icons.check_rounded, color: ink)
+                                : null,
+                            enabled: busy == null,
+                            onTap: () async {
+                              final change = onSelected(option);
+                              if (change is Future) {
+                                setSheet(() => busy = option);
+                                await change;
+                              }
+                              if (sheetContext.mounted) {
+                                Navigator.of(sheetContext).pop();
+                              }
+                            },
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-              ],
+                  const SizedBox(height: 8),
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 

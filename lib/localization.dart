@@ -9,10 +9,14 @@
 //     (Google gtx first, MyMemory fallback), cached in memory per
 //     language+text. On any failure the source (English) text shows.
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
 
@@ -32,6 +36,9 @@ String languageCodeForDisplay(String display) =>
     _languageCodes[display] ?? 'en';
 
 const Map<String, String> _en = {
+  'read_source': 'Read source',
+  'save_action': 'Save',
+  'swipe_hint': 'Swipe up/down \u2022 Left: source',
   'nav_news': 'News',
   'nav_chats': 'Chats',
   'nav_post': 'Post',
@@ -135,6 +142,9 @@ const Map<String, String> _en = {
 
 const Map<String, Map<String, String>> _localized = {
   'te': {
+    'read_source': 'పూర్తి వార్త',
+    'save_action': 'సేవ్',
+    'swipe_hint': 'పైకి/కిందికి స్వైప్ చేయండి',
     'nav_news': 'వార్తలు',
     'nav_chats': 'చాట్స్',
     'nav_post': 'పోస్ట్',
@@ -218,6 +228,9 @@ const Map<String, Map<String, String>> _localized = {
     'post_news_title': 'వార్త పోస్ట్ చేయండి',
   },
   'hi': {
+    'read_source': 'पूरी खबर पढ़ें',
+    'save_action': 'सेव',
+    'swipe_hint': 'ऊपर/नीचे स्वाइप करें',
     'nav_news': 'समाचार',
     'nav_chats': 'चैट',
     'nav_post': 'पोस्ट',
@@ -301,6 +314,9 @@ const Map<String, Map<String, String>> _localized = {
     'post_news_title': 'समाचार पोस्ट करें',
   },
   'ta': {
+    'read_source': 'முழு செய்தி',
+    'save_action': 'சேமி',
+    'swipe_hint': 'மேலே/கீழே ஸ்வைப் செய்யவும்',
     'nav_news': 'செய்திகள்',
     'nav_chats': 'அரட்டை',
     'nav_post': 'இடுகை',
@@ -385,6 +401,9 @@ const Map<String, Map<String, String>> _localized = {
     'post_news_title': 'செய்தியை இடுகையிடவும்',
   },
   'kn': {
+    'read_source': 'ಪೂರ್ಣ ಸುದ್ದಿ',
+    'save_action': 'ಉಳಿಸಿ',
+    'swipe_hint': 'ಮೇಲೆ/ಕೆಳಗೆ ಸ್ವೈಪ್ ಮಾಡಿ',
     'nav_news': 'ಸುದ್ದಿಗಳು',
     'nav_chats': 'ಚಾಟ್‌ಗಳು',
     'nav_post': 'ಪೋಸ್ಟ್',
@@ -470,6 +489,9 @@ const Map<String, Map<String, String>> _localized = {
     'post_news_title': 'ಸುದ್ದಿ ಪೋಸ್ಟ್ ಮಾಡಿ',
   },
   'ml': {
+    'read_source': 'മുഴുവൻ വാർത്ത',
+    'save_action': 'സേവ്',
+    'swipe_hint': 'മുകളിലേക്ക്/താഴേക്ക് സ്വൈപ്പ് ചെയ്യുക',
     'nav_news': 'വാർത്തകൾ',
     'nav_chats': 'ചാറ്റുകൾ',
     'nav_post': 'പോസ്റ്റ്',
@@ -553,6 +575,9 @@ const Map<String, Map<String, String>> _localized = {
     'post_news_title': 'വാർത്ത പോസ്റ്റ് ചെയ്യുക',
   },
   'mr': {
+    'read_source': 'पूर्ण बातमी',
+    'save_action': 'सेव्ह',
+    'swipe_hint': 'वर/खाली स्वाइप करा',
     'nav_news': 'बातम्या',
     'nav_chats': 'चॅट',
     'nav_post': 'पोस्ट',
@@ -637,6 +662,9 @@ const Map<String, Map<String, String>> _localized = {
     'post_news_title': 'बातमी पोस्ट करा',
   },
   'bn': {
+    'read_source': 'পুরো খবর',
+    'save_action': 'সেভ',
+    'swipe_hint': 'উপরে/নিচে সোয়াইপ করুন',
     'nav_news': 'খবর',
     'nav_chats': 'চ্যাট',
     'nav_post': 'পোস্ট',
@@ -737,6 +765,9 @@ class AppStrings {
   String get navChats => t('nav_chats');
   String get navPost => t('nav_post');
   String get navSaved => t('nav_saved');
+  String get readSource => t('read_source');
+  String get saveAction => t('save_action');
+  String get swipeHint => t('swipe_hint');
   String get navMe => t('nav_me');
   String get searchNews => t('search_news');
   String get searchTopicsSub => t('search_topics_sub');
@@ -851,8 +882,44 @@ class TranslationService {
   static final Map<String, String> _cache = {};
   static final Map<String, Future<String>> _inFlight = {};
 
-  static String _key(String code, String text) =>
-      '$code|${text.length}|${text.hashCode}';
+  static const String _prefTranslations = 'pulseswipe_translations';
+  static const int _keep = 240;
+  static Timer? _saveTimer;
+
+  static String _key(String code, String text) => '$code|$text';
+
+  /// Restores recent translations so the first story opens translated.
+  static Future<void> restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_prefTranslations);
+      if (saved == null) return;
+      (jsonDecode(saved) as Map<String, dynamic>).forEach((key, value) {
+        _cache.putIfAbsent(key, () => value as String);
+      });
+    } catch (e) {
+      debugPrint('Saved translations unavailable: $e');
+    }
+  }
+
+  static void _remember(String key, String translated) {
+    _cache[key] = translated;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(seconds: 2), () async {
+      try {
+        final recent = _cache.entries.skip(math.max(0, _cache.length - _keep));
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          _prefTranslations,
+          jsonEncode(Map.fromEntries(recent)),
+        );
+      } catch (_) {}
+    });
+  }
+
+  /// Translates [texts] before they are shown.
+  static Future<void> prepare(String displayLanguage, Iterable<String> texts) =>
+      Future.wait([for (final t in texts) translateTo(displayLanguage, t)]);
 
   static String? cached(String code, String text) => _cache[_key(code, text)];
 
@@ -878,7 +945,7 @@ class TranslationService {
       if (resp.statusCode == 200) {
         final parsed = parseGoogleTranslateBody(resp.body);
         if (parsed.trim().isNotEmpty) {
-          _cache[key] = parsed;
+          _remember(key, parsed);
           return parsed;
         }
       }
@@ -896,7 +963,7 @@ class TranslationService {
         final parsed = parseMyMemoryBody(resp.body);
         if (parsed.trim().isNotEmpty &&
             !parsed.toUpperCase().contains('MYMEMORY WARNING')) {
-          _cache[key] = parsed;
+          _remember(key, parsed);
           return parsed;
         }
       }
@@ -977,12 +1044,80 @@ class _TranslatedTextState extends State<TranslatedText> {
 
   @override
   Widget build(BuildContext context) {
+    // Indian scripts stack marks above and below the letters: give them
+    // more air than the tight Latin headlines have.
+    var style = widget.style;
+    if (languageCodeForDisplay(widget.language) != 'en') {
+      style = (style ?? const TextStyle()).copyWith(
+        height: math.max(style?.height ?? 0, 1.5),
+        letterSpacing: 0,
+      );
+    }
     return Text(
       _shown,
-      style: widget.style,
+      style: style,
       maxLines: widget.maxLines,
       overflow: widget.overflow,
       textAlign: widget.textAlign,
+    );
+  }
+}
+
+/// Builds with [texts] in [language]: at once when their translations are
+/// known (the feed prepares them ahead), otherwise in English until they
+/// arrive, all together.
+class TranslatedBuilder extends StatefulWidget {
+  const TranslatedBuilder({
+    super.key,
+    required this.texts,
+    required this.language,
+    required this.builder,
+  });
+
+  final List<String> texts;
+  final String language;
+  final Widget Function(BuildContext context, List<String> texts) builder;
+
+  @override
+  State<TranslatedBuilder> createState() => _TranslatedBuilderState();
+}
+
+class _TranslatedBuilderState extends State<TranslatedBuilder> {
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  @override
+  void didUpdateWidget(TranslatedBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.language != widget.language ||
+        !listEquals(oldWidget.texts, widget.texts)) {
+      _prepare();
+    }
+  }
+
+  List<String?> get _known {
+    final code = languageCodeForDisplay(widget.language);
+    return [
+      for (final text in widget.texts)
+        code == 'en' ? text : TranslationService.cached(code, text),
+    ];
+  }
+
+  Future<void> _prepare() async {
+    if (!_known.contains(null)) return;
+    await TranslationService.prepare(widget.language, widget.texts);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final known = _known;
+    return widget.builder(
+      context,
+      known.contains(null) ? widget.texts : known.cast<String>(),
     );
   }
 }
