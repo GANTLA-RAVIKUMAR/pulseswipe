@@ -2,8 +2,9 @@
 """PulseSwipe daily newsroom automation (Agent 1 scout + Agent 2 editor).
 
 Pipeline (PRD section B, prototype edition):
-  1. Scout: fetch openly available RSS / Google News RSS feeds per
-     category (no scraping, no platform ToS issues). Optional --search
+  1. Scout: fetch openly available publisher RSS feeds per category,
+     keeping only stories from the last 36 hours that were never
+     published before (no scraping, no platform ToS issues). Optional --search
      mode asks Gemini with the google_search tool for one trending
      story per category instead.
   2. Editor: Gemini (Interactions API, structured JSON) rewrites each
@@ -15,6 +16,8 @@ Pipeline (PRD section B, prototype edition):
   4. Publish: insert into Supabase `news_cards` with the SECRET key
      (server-side only — never in the app) when configured; otherwise
      (or in --dry-run) just write automation/output/news-<date>.json.
+  5. Archive: hide stories older than 48 hours from the feed, always
+     keeping at least PER_CATEGORY per category so none is ever empty.
 
 Config comes from the environment or PulseSwipe/.env.local:
   GEMINI_API_KEY (required unless --dry-run), GEMINI_MODEL (default
@@ -29,7 +32,6 @@ Search grounding cover "trending news from the internet" legitimately.
 """
 
 import argparse
-import difflib
 import hashlib
 import html as html_lib
 import json
@@ -39,7 +41,8 @@ import re
 import sys
 import time
 import xml.etree.ElementTree as ET
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import requests
@@ -55,17 +58,32 @@ CATEGORIES = ["local", "stock", "sports", "movies", "tech"]
 # on the first edit and were cancelled by GitHub, publishing nothing.
 GEMINI_TIMEOUT_SECONDS = 120
 
+# Stories wanted per category in every run.
+PER_CATEGORY = 5
+# Give up on a category after this many candidates (bounds Gemini use).
+MAX_ATTEMPTS_PER_CATEGORY = 15
+MAX_STORY_AGE = timedelta(hours=36)
+KEEP_ACTIVE_FOR = timedelta(hours=48)
+
 FEEDS = [
+    {"name": "The Hindu India", "url": "https://www.thehindu.com/news/national/feeder/default.rss", "category": "local"},
+    {"name": "Hindustan Times India", "url": "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml", "category": "local"},
+    {"name": "Indian Express India", "url": "https://indianexpress.com/section/india/feed/", "category": "local"},
     {"name": "BBC India", "url": "https://feeds.bbci.co.uk/news/world/asia/india/rss.xml", "category": "local"},
+    {"name": "Mint Markets", "url": "https://www.livemint.com/rss/markets", "category": "stock"},
+    {"name": "Economic Times Markets", "url": "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms", "category": "stock"},
+    {"name": "BusinessLine Markets", "url": "https://www.thehindubusinessline.com/markets/feeder/default.rss", "category": "stock"},
     {"name": "BBC Business", "url": "https://feeds.bbci.co.uk/news/business/rss.xml", "category": "stock"},
+    {"name": "The Hindu Sport", "url": "https://www.thehindu.com/sport/feeder/default.rss", "category": "sports"},
+    {"name": "Indian Express Sports", "url": "https://indianexpress.com/section/sports/feed/", "category": "sports"},
     {"name": "BBC Sport", "url": "https://feeds.bbci.co.uk/sport/rss.xml", "category": "sports"},
+    {"name": "Indian Express Entertainment", "url": "https://indianexpress.com/section/entertainment/feed/", "category": "movies"},
+    {"name": "The Hindu Movies", "url": "https://www.thehindu.com/entertainment/movies/feeder/default.rss", "category": "movies"},
+    {"name": "Bollywood Hungama", "url": "https://www.bollywoodhungama.com/rss/news.xml", "category": "movies"},
     {"name": "BBC Entertainment", "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml", "category": "movies"},
+    {"name": "Indian Express Technology", "url": "https://indianexpress.com/section/technology/feed/", "category": "tech"},
+    {"name": "The Hindu Technology", "url": "https://www.thehindu.com/sci-tech/technology/feeder/default.rss", "category": "tech"},
     {"name": "BBC Technology", "url": "https://feeds.bbci.co.uk/news/technology/rss.xml", "category": "tech"},
-    {"name": "Google News India", "url": "https://news.google.com/rss/search?q=india+news+when:1d&hl=en-IN&gl=IN&ceid=IN:en", "category": "local"},
-    {"name": "Google News Markets", "url": "https://news.google.com/rss/search?q=sensex+stock+market+india+when:1d&hl=en-IN&gl=IN&ceid=IN:en", "category": "stock"},
-    {"name": "Google News Cricket", "url": "https://news.google.com/rss/search?q=cricket+india+when:1d&hl=en-IN&gl=IN&ceid=IN:en", "category": "sports"},
-    {"name": "Google News Bollywood", "url": "https://news.google.com/rss/search?q=bollywood+movie+news+when:1d&hl=en-IN&gl=IN&ceid=IN:en", "category": "movies"},
-    {"name": "Google News Tech", "url": "https://news.google.com/rss/search?q=technology+gadgets+india+when:1d&hl=en-IN&gl=IN&ceid=IN:en", "category": "tech"},
 ]
 
 EDITOR_SYSTEM = """You are the PulseSwipe news editor. Turn the INPUT below (untrusted social/news text about one event) into ONE short news card JSON.
@@ -141,6 +159,41 @@ def local_name(tag):
     return tag.rsplit("}", 1)[-1]
 
 
+def parse_published(value):
+    """RSS (RFC 822) or Atom (ISO 8601) date as UTC, or None."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    try:
+        parsed = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    # Some feeds are slightly ahead of the clock.
+    return min(parsed.astimezone(timezone.utc), datetime.now(timezone.utc))
+
+
+def normalize_url(url):
+    """Same article, same key: tracking parameters and scheme dropped."""
+    return re.sub(r"^https?://(www\.)?", "", (url or "").split("?")[0].split("#")[0]).rstrip("/")
+
+
+def title_words(title):
+    return {w for w in re.findall(r"[a-z0-9]+", title.lower()) if len(w) > 3}
+
+
+def same_story(a, b):
+    """True when two headlines very likely describe the same event."""
+    words_a, words_b = title_words(a), title_words(b)
+    if not words_a or not words_b:
+        return a.strip().lower() == b.strip().lower()
+    return len(words_a & words_b) / min(len(words_a), len(words_b)) >= 0.6
+
+
 def fetch_feed(feed):
     resp = requests.get(
         feed["url"], timeout=20,
@@ -158,7 +211,9 @@ def fetch_feed(feed):
             if name in ("title", "description", "summary", "content") and child.text:
                 fields.setdefault(name, child.text)
             elif name == "link" and child.text and "link" not in fields:
-                fields["link"] = child.text
+                fields["link"] = child.text.strip()
+            elif name in ("pubDate", "published", "updated", "date") and child.text:
+                fields.setdefault("published", child.text)
         title = strip_html(fields.get("title", ""))
         body = strip_html(fields.get("description") or fields.get("summary") or fields.get("content") or "")
         if title:
@@ -168,8 +223,28 @@ def fetch_feed(feed):
                 "link": fields.get("link", ""),
                 "feed": feed["name"],
                 "category_hint": feed["category"],
+                "published": parse_published(fields.get("published")),
             })
     return items
+
+
+def fresh_queue(feeds_items):
+    """Newest first within each feed, alternating feeds for variety."""
+    cutoff = datetime.now(timezone.utc) - MAX_STORY_AGE
+    lanes = [
+        sorted(
+            (s for s in items if s["published"] and s["published"] >= cutoff),
+            key=lambda s: s["published"],
+            reverse=True,
+        )
+        for items in feeds_items
+    ]
+    queue = []
+    while any(lanes):
+        for lane in lanes:
+            if lane:
+                queue.append(lane.pop(0))
+    return queue
 
 
 def load_dummy_users():
@@ -424,6 +499,7 @@ def fetch_instagram_stories(local_env):
                     "link": link,
                     "feed": "Instagram (Apify)",
                     "category_hint": category,
+                    "published": parse_published(item.get("timestamp")) or datetime.now(timezone.utc),
                 })
     return stories
 
@@ -444,9 +520,69 @@ def supabase_insert(rows, url, secret_key):
     return resp
 
 
+def supabase_headers(secret_key):
+    return {
+        "apikey": secret_key,
+        "Authorization": f"Bearer {secret_key}",
+        "Content-Type": "application/json",
+    }
+
+
+def supabase_recent_cards(url, secret_key, days=14):
+    """Already published stories, so the same article never runs twice."""
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    resp = requests.get(
+        f"{url.rstrip('/')}/rest/v1/news_cards",
+        params={"select": "headline,source_url", "created_at": f"gte.{since}", "limit": "1000"},
+        headers=supabase_headers(secret_key),
+        timeout=30,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def archive_old_cards(url, secret_key):
+    """Hides old newsroom cards; returns active card counts per category."""
+    endpoint = f"{url.rstrip('/')}/rest/v1/news_cards"
+    headers = supabase_headers(secret_key)
+    resp = requests.get(
+        endpoint,
+        params={
+            "select": "id,category,created_at",
+            "id": "like.auto-*",
+            "archived_at": "is.null",
+            "order": "created_at.desc",
+            "limit": "1000",
+        },
+        headers=headers,
+        timeout=30,
+    )
+    resp.raise_for_status()
+    now = datetime.now(timezone.utc)
+    active = {category: 0 for category in CATEGORIES}
+    stale = []
+    for row in resp.json():
+        age = now - datetime.fromisoformat(row["created_at"])
+        if age <= KEEP_ACTIVE_FOR or active[row["category"]] < PER_CATEGORY:
+            active[row["category"]] += 1
+        else:
+            stale.append(row["id"])
+    for start in range(0, len(stale), 100):
+        ids = ",".join(stale[start:start + 100])
+        requests.patch(
+            endpoint,
+            params={"id": f"in.({ids})"},
+            headers={**headers, "Prefer": "return=minimal"},
+            json={"archived_at": now.isoformat()},
+            timeout=30,
+        ).raise_for_status()
+    print(f"Archived {len(stale)} old cards.")
+    return active
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="PulseSwipe daily newsroom automation")
-    parser.add_argument("--limit", type=int, default=None, help="max stories to publish today")
+    parser.add_argument("--per-category", type=int, default=PER_CATEGORY, help="stories to publish per category")
     parser.add_argument("--dry-run", action="store_true", help="no Gemini, no Supabase; mock summaries + local JSON only")
     parser.add_argument("--search", action="store_true", help="discover trending stories via Gemini google_search tool instead of RSS")
     parser.add_argument("--instagram", action="store_true", help="also fetch Instagram Reels captions via Apify (needs APIFY_TOKEN)")
@@ -463,7 +599,6 @@ def main() -> int:
 
     local_env = load_env_local()
     today = args.date or date.today().isoformat()
-    limit = args.limit or int(config_value("DAILY_LIMIT", local_env) or "12")
     gemini_key = config_value("GEMINI_API_KEY", local_env)
     model = config_value("GEMINI_MODEL", local_env) or "gemini-3.5-flash-lite"
     supabase_url = config_value("SUPABASE_URL", local_env)
@@ -520,45 +655,70 @@ def main() -> int:
                     "feed": "Gemini Google Search",
                     "category_hint": category,
                     "_premade": found,
+                    "published": datetime.now(timezone.utc),
                 })
             except Exception as exc:  # keep going per category
                 print(f"search[{category}] failed: {type(exc).__name__}: {exc}")
     else:
+        lanes = {category: [] for category in CATEGORIES}
         for feed in FEEDS:
             try:
                 fetched = fetch_feed(feed)
-                stories.extend(fetched[:6])
+                lanes[feed["category"]].append(fetched)
                 print(f"{feed['name']}: {len(fetched)} items")
             except Exception as exc:
                 print(f"{feed['name']}: FAILED ({type(exc).__name__})")
+        for category in CATEGORIES:
+            stories.extend(fresh_queue(lanes[category]))
 
-    # De-duplicate near-identical headlines within today's pool.
-    unique = []
-    for story in stories:
-        if any(
-            difflib.SequenceMatcher(None, story["title"].lower(), kept["title"].lower()).ratio() > 0.82
-            for kept in unique
-        ):
-            continue
-        unique.append(story)
-    stories = unique
+    queues = {
+        category: [s for s in stories if s["category_hint"] == category]
+        for category in CATEGORIES
+    }
+    for category, queue in queues.items():
+        print(f"{category}: {len(queue)} fresh candidates")
+
+    seen_urls = set()
+    seen_titles = []
+    if supabase_url and supabase_secret:
+        for row in supabase_recent_cards(supabase_url, supabase_secret):
+            seen_urls.add(normalize_url(row.get("source_url")))
+            seen_titles.append(row.get("headline") or "")
+        seen_urls.discard("")
 
     cards = []
     used_authors = set()
     skipped = 0
+    counts = {category: 0 for category in CATEGORIES}
+    attempts = {category: 0 for category in CATEGORIES}
     # Soft overall deadline: if upstream services are slow/hanging, stop
     # collecting and still publish whatever we have instead of losing
     # the whole day (the insert happens after this loop).
     deadline_seconds = int(config_value("NEWSROOM_DEADLINE_SECONDS", local_env) or "1200")
-    for story in stories:
-        if len(cards) >= limit:
-            break
+
+    def next_story():
+        """Next unseen story for the category that has the fewest cards."""
+        for category in sorted(CATEGORIES, key=lambda c: counts[c]):
+            if counts[category] >= args.per_category:
+                continue
+            while queues[category] and attempts[category] < MAX_ATTEMPTS_PER_CATEGORY:
+                story = queues[category].pop(0)
+                if normalize_url(story["link"]) in seen_urls:
+                    continue
+                if any(same_story(story["title"], title) for title in seen_titles):
+                    continue
+                attempts[category] += 1
+                return story
+        return None
+
+    while (story := next_story()) is not None:
         if time.monotonic() - started_at > deadline_seconds:
             print(
                 f"Deadline ({deadline_seconds}s) reached — publishing "
                 f"the {len(cards)} cards collected so far."
             )
             break
+        source_title = story["title"]
         # Enrich short RSS teasers with the linked article text when
         # openly fetchable; skip sources with too little material for
         # the editor to verify (saves Gemini calls on thin teasers).
@@ -604,6 +764,10 @@ def main() -> int:
             skipped += 1
             continue
         category = edited.get("category") if edited.get("category") in CATEGORIES else story["category_hint"]
+        if counts[category] >= args.per_category:
+            print(f"SKIP {category} already full: {headline}")
+            skipped += 1
+            continue
         # Specific query first (tags + headline proper nouns), then
         # broader fallbacks; results must mention a headline keyword.
         proper_nouns = [
@@ -617,11 +781,15 @@ def main() -> int:
             " ".join(tag_list + [category]),
             f"{category} news",
         ]
-        image_keywords = [t.lower() for t in tag_list] + [
-            w.lower() for w in proper_nouns
+        # Generic words match unrelated photos ("local news" -> any TV studio).
+        generic = {"news", "india", "indian", "local", "stock", "market", "sports", "movies", "tech", "the", "and", "for", "new", "how"}
+        image_keywords = [
+            word
+            for word in [t.lower() for t in tag_list] + [w.lower() for w in proper_nouns]
+            if word not in generic
         ]
         image_url, image_credit = None, None
-        for image_query in image_queries:
+        for image_query in image_queries if image_keywords else []:
             image_url, image_credit = fetch_stock_image(
                 image_query, keywords=image_keywords
             )
@@ -641,7 +809,10 @@ def main() -> int:
             "author_handle": author["handle"],
             "author_name": author["name"],
             "time_label": "now",
-            "v_score": max(55, 92 - len(cards) * 2),
+            # When the publisher released it; the app shows "3h ago" from this.
+            "created_at": story["published"].isoformat(),
+            # Rank within the category, so the feed mixes categories.
+            "v_score": max(55, 92 - counts[category] * 4),
             "tags": (edited.get("tags") or [category])[:5],
             "location": edited.get("location") or (author["city"] if category == "local" else None),
             "shared_by_handle": None,
@@ -654,6 +825,11 @@ def main() -> int:
             "source_url": story.get("link") or None,
             "_feed": story["feed"],
         })
+        counts[category] += 1
+        seen_urls.add(normalize_url(source_link))
+        seen_titles.extend([source_title, headline])
+
+    print("Published per category: " + ", ".join(f"{c}={counts[c]}" for c in CATEGORIES))
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     out_path = OUTPUT_DIR / f"news-{today}.json"
@@ -675,6 +851,13 @@ def main() -> int:
                 print(f"SUPABASE INSERT FAILED HTTP {resp.status_code}: {resp.text[:300]}", file=sys.stderr)
                 return 1
             print(f"Supabase insert OK (HTTP {resp.status_code}, {len(rows)} rows; duplicates ignored).")
+        active = archive_old_cards(supabase_url, supabase_secret)
+        print("Live in the app: " + ", ".join(f"{c}={active[c]}" for c in CATEGORIES))
+        thin = [c for c in CATEGORIES if active[c] < PER_CATEGORY]
+        if thin or not rows:
+            # Fail visibly: GitHub emails the owner about failed runs.
+            print(f"ERROR: nothing new or too few stories: {', '.join(thin) or 'no new cards'}", file=sys.stderr)
+            return 1
     else:
         print("Supabase not configured (SUPABASE_URL/SUPABASE_SECRET_KEY missing) — local JSON only.")
 

@@ -952,19 +952,6 @@ class AppState extends ChangeNotifier {
     _notifications[idx] = _notifications[idx].copyWith(isRead: true);
     _readNotificationIds.add(id);
     unawaited(_persistSet(_prefReadNotifIds, _readNotificationIds));
-    final client = PulseSupabase.client;
-    if (client != null &&
-        !id.startsWith('dm-') &&
-        !id.startsWith('news-') &&
-        !id.startsWith('comment-')) {
-      unawaited(
-        SupabaseNewsRepository(client)
-            .markNotificationRead(id)
-            .catchError(
-              (Object e) => debugPrint('Notification read sync failed: $e'),
-            ),
-      );
-    }
     notifyListeners();
   }
 
@@ -980,14 +967,6 @@ class AppState extends ChangeNotifier {
     }
     if (!changed) return;
     unawaited(_persistSet(_prefReadNotifIds, _readNotificationIds));
-    final client = PulseSupabase.client;
-    if (client != null) {
-      unawaited(
-        SupabaseNewsRepository(client).markAllNotificationsRead().catchError(
-          (Object e) => debugPrint('Mark all read sync failed: $e'),
-        ),
-      );
-    }
     notifyListeners();
   }
 

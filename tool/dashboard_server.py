@@ -313,7 +313,7 @@ def check_automation(env):
         return result(
             "Daily automation",
             "warn",
-            f"Workflow file present={workflow} · no local output yet (run: python automation/run_newsroom.py --dry-run --limit 3)",
+            f"Workflow file present={workflow} · no local output yet (run: python automation/run_newsroom.py --dry-run)",
         )
     latest = files[-1]
     try:

@@ -1,16 +1,18 @@
 name: Daily newsroom automation
 
 # Publishes Gemini-written news cards (by the 100 dummy users, in their
-# favourite categories) into Supabase every day at 06:00 IST (00:30 UTC).
+# favourite categories) into Supabase every morning and evening: 5 fresh
+# stories per category per run. GitHub often starts schedules late.
 # Until the secrets below exist, runs fail with a clear message by design.
 on:
   schedule:
-    - cron: "30 0 * * *"
+    - cron: "17 0 * * *" # 05:47 IST
+    - cron: "17 11 * * *" # 16:47 IST
   workflow_dispatch:
     inputs:
-      limit:
-        description: "Max stories to publish"
-        default: "12"
+      per_category:
+        description: "Stories per category"
+        default: "5"
       dry_run:
         description: "Dry run (no Gemini / no Supabase writes)"
         type: boolean
@@ -38,7 +40,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
-          python -u automation/run_newsroom.py --limit "${{ inputs.limit || '12' }}" ${{ inputs.dry_run && '--dry-run' || '' }}
+          python -u automation/run_newsroom.py --per-category "${{ inputs.per_category || '5' }}" ${{ inputs.dry_run && '--dry-run' || '' }}
       - name: Upload today's output JSON
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

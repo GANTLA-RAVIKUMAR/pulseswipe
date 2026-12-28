@@ -11,6 +11,7 @@
 //                 + 0.35 * Vscore(a)
 //                 + SocialBoost(friends shared it)
 //                 - SeenPenalty
+//                 - AgePenalty(12 per day, so today's stories lead)
 // Plus a 15% discovery slot so the feed does not become an echo chamber.
 
 import 'models.dart';
@@ -89,7 +90,17 @@ double feedScore(
   final viralityPart = 0.35 * card.vScore;
   final socialBoost = card.sharedByHandle != null ? 5 : 0;
   final seenPenalty = seenIds.contains(card.id) ? 8 : 0;
-  return categoryPart + tagPart + viralityPart + socialBoost - seenPenalty;
+  final created = card.createdAt;
+  final ageDays = created == null
+      ? 0.0
+      : (now ?? DateTime.now()).difference(created).inMinutes / (24 * 60);
+  final agePenalty = 12 * ageDays.clamp(0.0, 5.0);
+  return categoryPart +
+      tagPart +
+      viralityPart +
+      socialBoost -
+      seenPenalty -
+      agePenalty;
 }
 
 /// Ranked feed with a discovery slot: the best unseen trending card from

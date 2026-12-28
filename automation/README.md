@@ -26,8 +26,8 @@ legitimate way to follow "trending on the internet".
 cd PulseSwipe
 pip install -r automation\requirements.txt
 python automation\run_newsroom.py --dry-run            # no keys: fetch + dedupe + mock cards
-python automation\run_newsroom.py --limit 12           # RSS mode (needs GEMINI_API_KEY)
-python automation\run_newsroom.py --search --limit 5   # trending via Gemini search per category
+python automation\run_newsroom.py --per-category 5         # RSS mode (needs GEMINI_API_KEY)
+python automation\run_newsroom.py --search   # trending via Gemini search per category
 ```
 
 Keys (never commit, never paste in chat):

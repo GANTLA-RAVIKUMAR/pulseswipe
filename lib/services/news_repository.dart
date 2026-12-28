@@ -45,7 +45,11 @@ class DemoNewsRepository implements NewsRepository {
   Future<NewsPage> fetchPage({int limit = 30, int offset = 0}) async {
     final source = _source;
     if (offset >= source.length || limit <= 0) {
-      return NewsPage(items: const [], hasMore: false, nextOffset: source.length);
+      return NewsPage(
+        items: const [],
+        hasMore: false,
+        nextOffset: source.length,
+      );
     }
     final end = (offset + limit).clamp(0, source.length);
     return NewsPage(
@@ -60,7 +64,8 @@ class DemoNewsRepository implements NewsRepository {
 class SupabaseNewsRepository implements NewsRepository {
   SupabaseNewsRepository(this._client);
 
-  static const int defaultPageSize = 30;
+  /// Covers every active story (about two days), so no category looks empty.
+  static const int defaultPageSize = 150;
 
   final SupabaseClient _client;
 
@@ -81,6 +86,7 @@ class SupabaseNewsRepository implements NewsRepository {
     final rows = await _client
         .from('news_cards')
         .select()
+        .isFilter('archived_at', null)
         .order('created_at', ascending: false)
         .order('v_score', ascending: false)
         .range(safeOffset, safeOffset + safeLimit);
@@ -167,7 +173,9 @@ class SupabaseNewsRepository implements NewsRepository {
   }
 
   /// Loads the latest [limit] DM messages grouped by `contact_id` (oldest → newest).
-  Future<Map<String, List<DmMessage>>> fetchDmMessages({int limit = 300}) async {
+  Future<Map<String, List<DmMessage>>> fetchDmMessages({
+    int limit = 300,
+  }) async {
     final rows = await _client
         .from('dm_messages')
         .select()
@@ -205,11 +213,7 @@ class SupabaseNewsRepository implements NewsRepository {
     try {
       final res = await _client.rpc(
         'toggle_dm_reaction',
-        params: {
-          'p_message_id': messageId,
-          'p_emoji': emoji,
-          'p_delta': delta,
-        },
+        params: {'p_message_id': messageId, 'p_emoji': emoji, 'p_delta': delta},
       );
       if (res is Map) {
         return {
@@ -251,46 +255,6 @@ class SupabaseNewsRepository implements NewsRepository {
         .order('created_at', ascending: false)
         .limit(limit.clamp(1, 100));
     return rows.map(notificationFromRow).toList();
-  }
-
-  /// Inserts a notification event (Postgres generates UUID id).
-  Future<AppNotification> insertNotification({
-    required NotificationKind kind,
-    required String title,
-    required String body,
-    String? targetId,
-    String? actorHandle,
-  }) async {
-    final safeTitle = title.trim().length > 140
-        ? title.trim().substring(0, 140)
-        : title.trim();
-    final safeBody = body.trim().length > 500
-        ? body.trim().substring(0, 500)
-        : body.trim();
-    final row = await _client
-        .from('notifications')
-        .insert({
-          'kind': kind.name,
-          'title': safeTitle.isEmpty ? 'Update' : safeTitle,
-          'body': safeBody,
-          'target_id': targetId,
-          'actor_handle': actorHandle,
-          'is_read': false,
-        })
-        .select()
-        .single();
-    return notificationFromRow(row);
-  }
-
-  Future<void> markNotificationRead(String id) async {
-    await _client.from('notifications').update({'is_read': true}).eq('id', id);
-  }
-
-  Future<void> markAllNotificationsRead() async {
-    await _client
-        .from('notifications')
-        .update({'is_read': true})
-        .eq('is_read', false);
   }
 
   static AppNotification notificationFromRow(Map<String, dynamic> row) {

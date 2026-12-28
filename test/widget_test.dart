@@ -371,6 +371,31 @@ void main() {
       expect(profile.categoryScore(NewsCategory.sports), -1.5);
     });
 
+    test('a fresh story outranks an older one with a higher score', () {
+      final now = DateTime(2026, 12, 28, 12);
+      final base = byId('tech-gemini');
+      NewsCard aged(String id, double vScore, int hours) => NewsCard(
+        id: id,
+        category: base.category,
+        headline: base.headline,
+        summary: base.summary,
+        sourceTag: base.sourceTag,
+        authorHandle: base.authorHandle,
+        authorName: base.authorName,
+        timeLabel: 'now',
+        vScore: vScore,
+        tags: base.tags,
+        createdAt: now.subtract(Duration(hours: hours)),
+      );
+      final ranked = rankFeed(
+        [aged('old', 92, 48), aged('fresh', 76, 2)],
+        InterestProfile(),
+        seenIds: {},
+        now: now,
+      );
+      expect(ranked.first.id, 'fresh');
+    });
+
     test('seen cards get a penalty', () {
       final profile = InterestProfile();
       final card = byId('tech-gemini');
