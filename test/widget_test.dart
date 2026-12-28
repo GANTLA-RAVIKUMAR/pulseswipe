@@ -396,7 +396,7 @@ void main() {
       expect(ranked.first.id, 'fresh');
     });
 
-    test('stories older than three days leave the feed', () {
+    test('stories older than a week leave the feed', () {
       final now = DateTime(2026, 12, 28, 12);
       final base = byId('tech-gemini');
       NewsCard aged(Duration age) => NewsCard(
@@ -412,8 +412,8 @@ void main() {
         tags: base.tags,
         createdAt: now.subtract(age),
       );
-      final fresh = aged(const Duration(hours: 71));
-      final old = aged(const Duration(hours: 73));
+      final fresh = aged(const Duration(hours: 7 * 24 - 1));
+      final old = aged(const Duration(hours: 7 * 24 + 1));
       expect(isFeedFresh(fresh, now: now), isTrue);
       expect(isFeedFresh(old, now: now), isFalse);
       // The publisher's profile still lists both, newest first.
@@ -433,7 +433,7 @@ void main() {
         timeLabel: 'now',
         vScore: 99,
         tags: base.tags,
-        createdAt: DateTime.now().subtract(const Duration(days: 4)),
+        createdAt: DateTime.now().subtract(const Duration(days: 8)),
       );
       await tester.pumpWidget(PulseSwipeApp(initialCards: [old]));
       await tester.pump(const Duration(milliseconds: 300));

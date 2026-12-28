@@ -52,7 +52,7 @@ String? storyIdFromLink(Uri uri) {
 
 /// The feed never shows a story older than this. Older ones stay in the
 /// database, on their publisher's profile and in readers' saved lists.
-const Duration feedMaxAge = Duration(days: 3);
+const Duration feedMaxAge = Duration(days: 7);
 
 /// Whether [card] still belongs in the feed (undated demo cards always do).
 bool isFeedFresh(NewsCard card, {DateTime? now}) {

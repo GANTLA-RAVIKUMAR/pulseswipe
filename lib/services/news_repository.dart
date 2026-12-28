@@ -64,7 +64,8 @@ class DemoNewsRepository implements NewsRepository {
 class SupabaseNewsRepository implements NewsRepository {
   SupabaseNewsRepository(this._client);
 
-  /// Covers every active story (three days), so no category looks empty.
+  /// More than a day of stories in every category; older ones of the week
+  /// load as the reader gets near the end.
   static const int defaultPageSize = 150;
 
   final SupabaseClient _client;

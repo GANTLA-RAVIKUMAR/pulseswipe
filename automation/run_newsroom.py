@@ -16,7 +16,7 @@ Pipeline (PRD section B, prototype edition):
   4. Publish: insert into Supabase `news_cards` with the SECRET key
      (server-side only — never in the app) when configured; otherwise
      (or in --dry-run) just write automation/output/news-<date>.json.
-  5. Nothing is deleted: the app's feed only shows the last 3 days,
+  5. Nothing is deleted: the app's feed only shows the last 7 days,
      while publisher profiles keep every story with its likes/comments.
 
 Config comes from the environment or PulseSwipe/.env.local:
@@ -65,7 +65,7 @@ PER_CATEGORY = 5
 MAX_ATTEMPTS_PER_CATEGORY = 15
 MAX_STORY_AGE = timedelta(hours=36)
 # Same limit as feedMaxAge in lib/models.dart.
-FEED_MAX_AGE = timedelta(days=3)
+FEED_MAX_AGE = timedelta(days=7)
 
 FEEDS = [
     {"name": "The Hindu India", "url": "https://www.thehindu.com/news/national/feeder/default.rss", "category": "local"},
@@ -614,7 +614,7 @@ def minutes_since_last_card(url, secret_key):
 
 
 def feed_counts(url, secret_key):
-    """Stories per category young enough for the app's three-day feed."""
+    """Stories per category young enough for the app's one-week feed."""
     since = (datetime.now(timezone.utc) - FEED_MAX_AGE).strftime("%Y-%m-%dT%H:%M:%SZ")
     resp = requests.get(
         f"{url.rstrip('/')}/rest/v1/news_cards",

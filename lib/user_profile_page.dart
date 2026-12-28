@@ -35,7 +35,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
     unawaited(_loadHistory());
   }
 
-  /// The feed only holds three days; a profile shows everything published.
+  /// The feed only holds one week; a profile shows everything published.
   Future<void> _loadHistory() async {
     final client = PulseSupabase.client;
     if (client == null) return;

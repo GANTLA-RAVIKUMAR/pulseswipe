@@ -429,7 +429,7 @@ class _ShellPageState extends State<_ShellPage> {
   }
 
   /// Saved, liked, commented and chat-shared stories stay reachable after
-  /// they leave the three-day feed.
+  /// they leave the one-week feed.
   Future<void> _loadKeptCards() async {
     final client = PulseSupabase.client;
     final ids = _state.missingCardIds;

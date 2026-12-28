@@ -94,7 +94,7 @@ double feedScore(
   final ageDays = created == null
       ? 0.0
       : (now ?? DateTime.now()).difference(created).inMinutes / (24 * 60);
-  final agePenalty = 12 * ageDays.clamp(0.0, 5.0);
+  final agePenalty = 12 * ageDays.clamp(0.0, 7.0);
   return categoryPart +
       tagPart +
       viralityPart +
