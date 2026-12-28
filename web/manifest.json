@@ -4,7 +4,7 @@
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FAFAF9",
-    "theme_color": "#DC2626",
+    "theme_color": "#FAFAF9",
     "description": "Instanews — short AI news, swiped in seconds.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,

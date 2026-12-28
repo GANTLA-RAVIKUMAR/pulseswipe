@@ -9,6 +9,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, PostgresChangeEvent, RealtimeChannel;
@@ -151,7 +152,13 @@ class PulseSwipeApp extends StatelessWidget {
           theme: PulseTheme.data(),
           darkTheme: PulseTheme.data(brightness: Brightness.dark),
           themeMode: mode,
-          builder: (context, child) => _AppColumn(child: child!),
+          color: mode == ThemeMode.dark
+              ? PulseColors.surfaceDark
+              : PulseColors.card,
+          builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+            value: PulseTheme.systemBars(Theme.of(context).brightness),
+            child: _AppColumn(child: child!),
+          ),
           home: _ShellPage(
             initialCards: initialCards,
             initialHasMore: initialHasMore,

@@ -48,7 +48,9 @@
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#DC2626">
+  <!-- Phone bar colour. The id makes Flutter update this tag; browsers only
+       read the first theme-color, so a second one would be ignored. -->
+  <meta name="theme-color" id="flutterweb-theme" content="#FAFAF9">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Instanews">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
@@ -91,6 +93,7 @@
         // Written by shared_preferences (see loadThemeMode in theme.dart).
         if ((localStorage.getItem('flutter.pulseswipe_theme_mode') || '').indexOf('dark') >= 0) {
           splash.classList.add('night');
+          document.querySelector('meta[name=theme-color]').content = '#0C0A09';
         }
       } catch (e) {}
 

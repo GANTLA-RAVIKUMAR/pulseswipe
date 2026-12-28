@@ -15,6 +15,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -137,6 +138,21 @@ class PulseSpace {
 class PulseTheme {
   PulseTheme._();
 
+  /// Phone status and navigation bars in the colour of the app's bottom bar.
+  /// The installed web app paints both from `statusBarColor`.
+  static SystemUiOverlayStyle systemBars(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    final color = isDark ? PulseColors.surfaceDark : PulseColors.card;
+    final icons = isDark ? Brightness.light : Brightness.dark;
+    return SystemUiOverlayStyle(
+      statusBarColor: color,
+      statusBarBrightness: brightness,
+      statusBarIconBrightness: icons,
+      systemNavigationBarColor: color,
+      systemNavigationBarIconBrightness: icons,
+    );
+  }
+
   static ThemeData data({Brightness brightness = Brightness.light}) {
     final isDark = brightness == Brightness.dark;
     final bg = isDark ? PulseColors.backgroundDark : PulseColors.background;
@@ -222,6 +238,7 @@ class PulseTheme {
         ),
       ),
       appBarTheme: AppBarTheme(
+        systemOverlayStyle: systemBars(brightness),
         backgroundColor: bg,
         foregroundColor: fg,
         elevation: 0,
