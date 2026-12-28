@@ -58,8 +58,62 @@
 
   <title>Instanews</title>
   <link rel="manifest" href="manifest.json">
+  <link rel="preload" as="image" href="splash.webp" type="image/webp">
+  <style>
+    body { margin: 0; }
+    #splash {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #FAFAF9;
+      transition: opacity 250ms ease-out;
+    }
+    #splash.night { background: #0C0A09; }
+    #splash.done { opacity: 0; pointer-events: none; }
+    #splash img { width: min(44vw, 200px); height: auto; aspect-ratio: 1; }
+  </style>
 </head>
 <body>
+  <!-- Logo animation shown while the app loads (plays once, 2.24s). -->
+  <div id="splash" aria-hidden="true">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="icons/Icon-512.png">
+      <img src="splash.webp" alt="">
+    </picture>
+  </div>
+  <script>
+    (function () {
+      var splash = document.getElementById('splash');
+      try {
+        // Written by shared_preferences (see loadThemeMode in theme.dart).
+        if ((localStorage.getItem('flutter.pulseswipe_theme_mode') || '').indexOf('dark') >= 0) {
+          splash.classList.add('night');
+        }
+      } catch (e) {}
+
+      // The installed app always finishes the animation. In a browser tab it
+      // only covers the loading time and never delays reading.
+      var installed = window.matchMedia('(display-mode: standalone)').matches ||
+          navigator.standalone === true;
+      var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var image = splash.querySelector('img');
+      var animated = !installed || reduced ? Promise.resolve() : new Promise(function (resolve) {
+        function play() { setTimeout(resolve, 2240); }
+        if (image.complete) play();
+        else { image.onload = play; image.onerror = resolve; }
+      });
+      var ready = new Promise(function (resolve) {
+        window.addEventListener('flutter-first-frame', resolve, { once: true });
+      });
+      Promise.all([animated, ready]).then(function () {
+        splash.classList.add('done');
+        setTimeout(function () { splash.remove(); }, 300);
+      });
+    })();
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

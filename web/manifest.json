@@ -3,7 +3,7 @@
     "short_name": "Instanews",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#450A0A",
+    "background_color": "#FAFAF9",
     "theme_color": "#DC2626",
     "description": "Instanews — short AI news, swiped in seconds.",
     "orientation": "portrait-primary",
