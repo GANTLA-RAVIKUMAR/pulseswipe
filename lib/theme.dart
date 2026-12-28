@@ -164,9 +164,14 @@ class PulseTheme {
         onSecondary: Colors.white,
         surface: surface,
         onSurface: fg,
+        onSurfaceVariant: mutedFg,
+        surfaceContainerHighest: isDark
+            ? PulseColors.mutedDark
+            : PulseColors.muted,
         error: PulseColors.primary,
         onError: Colors.white,
         outline: border,
+        outlineVariant: border,
       ),
       textTheme: TextTheme(
         // Editorial serif headlines (Newsreader, semibold — quieter than
@@ -191,11 +196,22 @@ class PulseTheme {
           color: fg,
           letterSpacing: -0.1,
         ),
-        bodyLarge: GoogleFonts.inter(fontSize: 15.5, height: 1.5, color: body),
-        bodyMedium: GoogleFonts.inter(fontSize: 14, height: 1.45, color: body),
+        bodyLarge: GoogleFonts.inter(
+          fontSize: 15.5,
+          height: 1.45,
+          letterSpacing: 0,
+          color: body,
+        ),
+        bodyMedium: GoogleFonts.inter(
+          fontSize: 14,
+          height: 1.45,
+          letterSpacing: 0,
+          color: body,
+        ),
         bodySmall: GoogleFonts.inter(
           fontSize: 12.5,
           height: 1.4,
+          letterSpacing: 0,
           color: mutedFg,
         ),
         labelMedium: GoogleFonts.inter(

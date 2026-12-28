@@ -27,6 +27,14 @@ class AppState extends ChangeNotifier {
     _cards = initialCards != null
         ? [...initialCards]
         : [...seedCards, ...seedUploadCards];
+    if (!this.isLiveMode) {
+      // The number on a card equals the comments its sheet lists. Live
+      // cards get the real count from the database.
+      _cards = [
+        for (final card in _cards)
+          card.copyWith(commentCount: commentsFor(card).length),
+      ];
+    }
     _threads = seedDmThreads();
   }
 
@@ -516,7 +524,9 @@ class AppState extends ChangeNotifier {
     if (_likedIds.contains(card.id)) {
       _likedIds.remove(card.id);
       profile.apply(card, -FeedWeights.like);
-      _replaceCard(card.copyWith(likeCount: (card.likeCount - 1).clamp(0, 1 << 30)));
+      _replaceCard(
+        card.copyWith(likeCount: (card.likeCount - 1).clamp(0, 1 << 30)),
+      );
       _syncMetric(card.id, 'unlike');
     } else {
       _likedIds.add(card.id);
@@ -873,7 +883,9 @@ class AppState extends ChangeNotifier {
     var notifChanged = false;
     for (var i = 0; i < _notifications.length; i++) {
       final n = _notifications[i];
-      if (!n.isRead && n.kind == NotificationKind.dm && n.targetId == contactId) {
+      if (!n.isRead &&
+          n.kind == NotificationKind.dm &&
+          n.targetId == contactId) {
         _notifications[i] = n.copyWith(isRead: true);
         _readNotificationIds.add(n.id);
         notifChanged = true;
@@ -915,7 +927,8 @@ class AppState extends ChangeNotifier {
     final existingIds = _notifications.map((n) => n.id).toSet();
     for (final item in remote) {
       if (existingIds.add(item.id)) {
-        final mergedRead = item.isRead || _readNotificationIds.contains(item.id);
+        final mergedRead =
+            item.isRead || _readNotificationIds.contains(item.id);
         _notifications.add(item.copyWith(isRead: mergedRead));
         changed = true;
       }
@@ -940,11 +953,16 @@ class AppState extends ChangeNotifier {
     _readNotificationIds.add(id);
     unawaited(_persistSet(_prefReadNotifIds, _readNotificationIds));
     final client = PulseSupabase.client;
-    if (client != null && !id.startsWith('dm-') && !id.startsWith('news-') && !id.startsWith('comment-')) {
+    if (client != null &&
+        !id.startsWith('dm-') &&
+        !id.startsWith('news-') &&
+        !id.startsWith('comment-')) {
       unawaited(
         SupabaseNewsRepository(client)
             .markNotificationRead(id)
-            .catchError((Object e) => debugPrint('Notification read sync failed: $e')),
+            .catchError(
+              (Object e) => debugPrint('Notification read sync failed: $e'),
+            ),
       );
     }
     notifyListeners();
@@ -965,9 +983,9 @@ class AppState extends ChangeNotifier {
     final client = PulseSupabase.client;
     if (client != null) {
       unawaited(
-        SupabaseNewsRepository(client)
-            .markAllNotificationsRead()
-            .catchError((Object e) => debugPrint('Mark all read sync failed: $e')),
+        SupabaseNewsRepository(client).markAllNotificationsRead().catchError(
+          (Object e) => debugPrint('Mark all read sync failed: $e'),
+        ),
       );
     }
     notifyListeners();

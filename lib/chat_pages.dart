@@ -17,10 +17,34 @@ import 'user_profile_page.dart';
 // DM list
 // ---------------------------------------------------------------------------
 
-class DmListPage extends StatelessWidget {
+class DmListPage extends StatefulWidget {
   const DmListPage({super.key, required this.state});
 
   final AppState state;
+
+  @override
+  State<DmListPage> createState() => _DmListPageState();
+}
+
+class _DmListPageState extends State<DmListPage> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  AppState get state => widget.state;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _matches(String name, String handle, String city) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return name.toLowerCase().contains(q) ||
+        handle.toLowerCase().contains(q) ||
+        city.toLowerCase().contains(q);
+  }
 
   Widget _contactTile(
     BuildContext context,
@@ -110,6 +134,12 @@ class DmListPage extends StatelessWidget {
     return AnimatedBuilder(
       animation: state,
       builder: (context, _) {
+        final visibleContacts = seedContacts
+            .where((c) => _matches(c.name, c.handle, ''))
+            .toList();
+        final visibleUsers = seedDummyUsers
+            .where((u) => _matches(u.name, u.handle, u.city))
+            .toList();
         return Scaffold(
           appBar: AppBar(
             title: Text(AppStrings(state.language).messagesTitle),
@@ -120,31 +150,64 @@ class DmListPage extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 680),
               child: ListView(
                 children: [
-                  for (final contact in seedContacts)
-                    _contactTile(context, contact),
-                  const Divider(height: 1),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Suggested people',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: ink,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Community profiles (demo directory) — tap to message or search when sharing.',
-                          style: TextStyle(fontSize: 12.5, color: sub),
-                        ),
-                      ],
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        labelText: 'Search people',
+                        hintText: 'Name, @handle or city',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _query.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                icon: const Icon(Icons.clear_rounded),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _query = '');
+                                },
+                              ),
+                      ),
+                      onChanged: (value) => setState(() => _query = value),
                     ),
                   ),
-                  for (final user in seedDummyUsers)
+                  for (final contact in visibleContacts)
+                    _contactTile(context, contact),
+                  if (visibleContacts.isEmpty && visibleUsers.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Text(
+                        'No people match your search.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: sub),
+                      ),
+                    ),
+                  if (visibleUsers.isNotEmpty) ...[
+                    const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Suggested people',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: ink,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Tap to message, or find them when sharing a story.',
+                            style: TextStyle(fontSize: 12.5, color: sub),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  for (final user in visibleUsers)
                     _contactTile(
                       context,
                       user.toContact(),
@@ -331,10 +394,10 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.reply_rounded,
                             size: 16,
-                            color: PulseColors.accent,
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                           const SizedBox(width: 6),
                           Expanded(
@@ -367,9 +430,9 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.send_rounded,
-                              color: PulseColors.accent,
+                              color: Theme.of(context).colorScheme.primary,
                             ),
                             onPressed: _send,
                           ),
@@ -445,7 +508,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                         style: TextStyle(
                           fontSize: 13,
                           color: state.hasReacted(message.id, emoji)
-                              ? PulseColors.accent
+                              ? Theme.of(context).colorScheme.primary
                               : sub,
                           fontWeight: state.hasReacted(message.id, emoji)
                               ? FontWeight.bold
@@ -495,9 +558,9 @@ class _NewsMiniCard extends StatelessWidget {
           child: Container(
             width: 260,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.surface,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.black12),
+              border: Border.all(color: Theme.of(context).colorScheme.outline),
             ),
             child: Row(
               children: [
@@ -582,12 +645,7 @@ class NewsDetailPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('News')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: NewsCardView(card: card, state: state),
-        ),
-      ),
+      body: NewsCardView(card: card, state: state),
     );
   }
 }

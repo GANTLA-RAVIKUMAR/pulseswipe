@@ -9,11 +9,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, PostgresChangeEvent, RealtimeChannel;
 
 import 'app_state.dart';
 import 'chat_pages.dart';
+import 'feed_drawer.dart';
 import 'feed_page.dart';
 import 'models.dart';
 import 'post_page.dart';
@@ -82,6 +84,7 @@ Future<void> main() async {
   _installErrorBoundary();
   InstallService.instance.init();
   await loadThemeMode();
+  final fontsReady = _preloadFonts();
 
   // Connect APIs: Supabase first (publishable key via --dart-define),
   // demo seed data as fallback so the app always runs. Key values are
@@ -91,16 +94,15 @@ Future<void> main() async {
   try {
     final client = await PulseSupabase.init();
     if (client != null) {
-      final page = await SupabaseNewsRepository(client).fetchPage(
-        limit: SupabaseNewsRepository.defaultPageSize,
-        offset: 0,
-      );
+      final page = await SupabaseNewsRepository(client)
+          .fetchPage(limit: SupabaseNewsRepository.defaultPageSize, offset: 0);
       if (page.items.isNotEmpty) initialPage = page;
     }
   } catch (e) {
     debugPrint('Supabase cards fetch failed, using demo data: $e');
   }
 
+  await fontsReady;
   runApp(
     PulseSwipeApp(
       initialCards: initialPage?.items,
@@ -108,6 +110,18 @@ Future<void> main() async {
       initialNextOffset: initialPage?.nextOffset ?? 0,
     ),
   );
+}
+
+/// Loads the theme's fonts before the first frame so text does not
+/// flicker from a fallback font. Building the theme is what requests
+/// them; a slow or offline network never blocks startup for long.
+Future<void> _preloadFonts() async {
+  try {
+    PulseTheme.data();
+    await GoogleFonts.pendingFonts().timeout(const Duration(seconds: 3));
+  } catch (_) {
+    // Fallback fonts are fine.
+  }
 }
 
 // Theme mode (Day/Night only, no System) lives in theme.dart:
@@ -137,6 +151,7 @@ class PulseSwipeApp extends StatelessWidget {
           theme: PulseTheme.data(),
           darkTheme: PulseTheme.data(brightness: Brightness.dark),
           themeMode: mode,
+          builder: (context, child) => _AppColumn(child: child!),
           home: _ShellPage(
             initialCards: initialCards,
             initialHasMore: initialHasMore,
@@ -144,6 +159,34 @@ class PulseSwipeApp extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Keeps every page, sheet and drawer in one phone-width column on wide
+/// screens, and reports that width through MediaQuery.
+class _AppColumn extends StatelessWidget {
+  const _AppColumn({required this.child});
+
+  static const double maxWidth = 520;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    if (media.size.width <= maxWidth) return child;
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: Center(
+        child: SizedBox(
+          width: maxWidth,
+          child: MediaQuery(
+            data: media.copyWith(size: Size(maxWidth, media.size.height)),
+            child: ClipRect(child: child),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -169,7 +212,13 @@ class _ShellPageState extends State<_ShellPage> {
       hasMore: widget.initialHasMore,
       nextOffset: widget.initialNextOffset,
     );
+  final GlobalKey<ScaffoldState> _rootScaffoldKey = GlobalKey<ScaffoldState>();
+  NewsCategory _feedFilter = NewsCategory.all;
   int _index = 0;
+
+  /// Bumped on every drawer choice so the feed re-filters even when the
+  /// category itself did not change (goal set, algorithm reset).
+  int _filterRequest = 0;
   Timer? _clockTimer;
   RealtimeChannel? _dmChannel;
   RealtimeChannel? _commentsChannel;
@@ -212,14 +261,25 @@ class _ShellPageState extends State<_ShellPage> {
     ]);
   }
 
+  void _onFilterChanged(NewsCategory category) =>
+      setState(() => _feedFilter = category);
+
+  void _requestFilter(NewsCategory category) => setState(() {
+    _feedFilter = category;
+    _filterRequest++;
+  });
+
+  void _showFeed() {
+    _state.setFeedTabActive(true);
+    setState(() => _index = 0);
+  }
+
   void _onStateChanged() {
     if (!mounted) return;
     final err = _state.syncError;
     if (err != null && err != _lastShownSyncError) {
       _lastShownSyncError = err;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(err)),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
       _state.setSyncError(null);
       _lastShownSyncError = null;
     }
@@ -231,7 +291,9 @@ class _ShellPageState extends State<_ShellPage> {
         ..showSnackBar(
           SnackBar(
             content: Text(
-              alert.body.isEmpty ? alert.title : '${alert.title}: ${alert.body}',
+              alert.body.isEmpty
+                  ? alert.title
+                  : '${alert.title}: ${alert.body}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -410,19 +472,33 @@ class _ShellPageState extends State<_ShellPage> {
         final newNews = _state.newNewsCount;
         final strings = AppStrings(_state.language);
         return Scaffold(
+          // The drawer lives on the root scaffold so its scrim also dims
+          // the bottom navigation bar.
+          key: _rootScaffoldKey,
+          drawerEnableOpenDragGesture: _index == 0,
+          drawer: Drawer(
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            child: FeedDrawer(
+              state: _state,
+              currentFilter: _feedFilter,
+              onSelectCategory: _requestFilter,
+              onResetAlgorithm: () => _requestFilter(NewsCategory.all),
+            ),
+          ),
           body: IndexedStack(
             index: _index,
+            sizing: StackFit.expand,
             children: [
-              FeedPage(state: _state),
-              DmListPage(state: _state),
-              PostNewsPage(
+              FeedPage(
                 state: _state,
-                onPublished: () {
-                  _state.setFeedTabActive(true);
-                  setState(() => _index = 0);
-                },
+                drawerScaffoldKey: _rootScaffoldKey,
+                filter: _feedFilter,
+                filterRequest: _filterRequest,
+                onFilterChanged: _onFilterChanged,
               ),
-              SavedPage(state: _state),
+              DmListPage(state: _state),
+              PostNewsPage(state: _state, onPublished: _showFeed),
+              SavedPage(state: _state, onBrowseNews: _showFeed),
               ProfilePage(
                 state: _state,
                 onPostTap: () {
@@ -489,9 +565,13 @@ class _ShellPageState extends State<_ShellPage> {
 // ---------------------------------------------------------------------------
 
 class SavedPage extends StatelessWidget {
-  const SavedPage({super.key, required this.state});
+  const SavedPage({super.key, required this.state, this.onBrowseNews});
 
   final AppState state;
+
+  /// Returns to the News tab (shell callback). When null, the CTA is
+  /// hidden (standalone usage / tests).
+  final VoidCallback? onBrowseNews;
 
   @override
   Widget build(BuildContext context) {
@@ -502,12 +582,31 @@ class SavedPage extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(title: Text(AppStrings(state.language).navSaved)),
           body: saved.isEmpty
-              ? const Center(
+              ? Center(
                   child: Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Text(
-                      'No saved cards yet.\nTap the bookmark button on any news card and it will live here.',
-                      textAlign: TextAlign.center,
+                    padding: const EdgeInsets.all(32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.bookmark_border_rounded,
+                          size: 56,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(height: 16),
+                        const Text(
+                          'No saved cards yet.\nTap the bookmark button on any news card and it will live here.',
+                          textAlign: TextAlign.center,
+                        ),
+                        if (onBrowseNews != null) ...[
+                          const SizedBox(height: 20),
+                          FilledButton.icon(
+                            onPressed: onBrowseNews,
+                            icon: const Icon(Icons.newspaper_rounded),
+                            label: const Text('Browse News'),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 )
@@ -610,7 +709,8 @@ class ProfilePage extends StatelessWidget {
           (sum, c) => sum + c.commentCount,
         );
         final myShares = myPosts.fold<int>(0, (sum, c) => sum + c.shareCount);
-        final followers = followersOf(state.currentHandle, state.cards);
+        // A real account starts with no followers; none are invented.
+        const followers = <UserProfileData>[];
         final following = followingOf(state.currentHandle, state, state.cards);
         final strings = AppStrings(state.language);
 
@@ -625,601 +725,621 @@ class ProfilePage extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
-              // Identity card: avatar, name, handle, prefs, and social counts.
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                  // Identity card: avatar, name, handle, prefs, and social counts.
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        CircleAvatar(
-                          radius: 28,
-                          backgroundColor: PulseColors.primary,
-                          child: Text(
-                            avatarInitial(state.currentHandle),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                state.currentName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontSize: 21,
-                                  color: ink,
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 28,
+                              backgroundColor: PulseColors.primary,
+                              child: Text(
+                                avatarInitial(state.currentHandle),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Row(
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Flexible(
-                                    child: Text(
-                                      state.currentHandle,
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        color: sub,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                  Text(
+                                    state.currentName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      fontSize: 21,
+                                      color: ink,
                                     ),
                                   ),
-                                  if (PulseAuth.isSignedIn &&
-                                      state.hasRealHandle) ...[
-                                    const SizedBox(width: 4),
-                                    Tooltip(
-                                      message: strings.editUsername,
-                                      child: InkWell(
-                                        onTap: () => _showEditUsernameDialog(
-                                          context,
-                                          strings,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(4),
-                                          child: Icon(
-                                            Icons.edit_rounded,
-                                            size: 14,
+                                  const SizedBox(height: 2),
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          state.currentHandle,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
                                             color: sub,
                                           ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                      if (PulseAuth.isSignedIn &&
+                                          state.hasRealHandle) ...[
+                                        const SizedBox(width: 4),
+                                        Tooltip(
+                                          message: strings.editUsername,
+                                          child: InkWell(
+                                            onTap: () =>
+                                                _showEditUsernameDialog(
+                                                  context,
+                                                  strings,
+                                                ),
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(4),
+                                              child: Icon(
+                                                Icons.edit_rounded,
+                                                size: 14,
+                                                color: sub,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                                 ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            _prefChip(
+                              context,
+                              Icons.language_rounded,
+                              state.language,
+                              'Language',
+                              () => _pickOne(
+                                context,
+                                title: 'Language',
+                                icon: Icons.language_rounded,
+                                options: _languages,
+                                current: state.language,
+                                onSelected: state.setLanguage,
+                              ),
+                            ),
+                            _prefChip(
+                              context,
+                              Icons.location_on_rounded,
+                              state.location,
+                              'Location',
+                              () => _pickOne(
+                                context,
+                                title: 'Location',
+                                icon: Icons.location_on_rounded,
+                                options: _locations,
+                                current: state.location,
+                                onSelected: state.setLocation,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Divider(height: 1, color: border),
+                        const SizedBox(height: 12),
+                        IntrinsicHeight(
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _stat(
+                                  context,
+                                  strings.posts,
+                                  myPosts.length,
+                                ),
+                              ),
+                              VerticalDivider(
+                                width: 1,
+                                thickness: 1,
+                                indent: 4,
+                                endIndent: 4,
+                                color: border,
+                              ),
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => _openSocial(
+                                    context,
+                                    'Followers',
+                                    followers,
+                                    'No followers found',
+                                  ),
+                                  child: _stat(
+                                    context,
+                                    strings.followers,
+                                    followers.length,
+                                  ),
+                                ),
+                              ),
+                              VerticalDivider(
+                                width: 1,
+                                thickness: 1,
+                                indent: 4,
+                                endIndent: 4,
+                                color: border,
+                              ),
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => _openSocial(
+                                    context,
+                                    'Following',
+                                    following,
+                                    'No one is following',
+                                  ),
+                                  child: _stat(
+                                    context,
+                                    strings.categoryLabel(
+                                      NewsCategory.following,
+                                    ),
+                                    following.length,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                  ),
+                  const SizedBox(height: 12),
+                  ProfileQuickActions(language: state.language),
+
+                  // Unified activity & reading card (replaces separate rows).
+                  const SizedBox(height: 24),
+                  Text(
+                    strings.yourActivity,
+                    style: theme.textTheme.titleMedium?.copyWith(color: ink),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    strings.activitySub,
+                    style: TextStyle(fontSize: 12.5, color: sub),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: border),
+                    ),
+                    child: Column(
                       children: [
-                        _prefChip(
-                          context,
-                          Icons.language_rounded,
-                          state.language,
-                          'Language',
-                          () => _pickOne(
-                            context,
-                            title: 'Language',
-                            icon: Icons.language_rounded,
-                            options: _languages,
-                            current: state.language,
-                            onSelected: state.setLanguage,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                            horizontal: 8,
+                          ),
+                          child: IntrinsicHeight(
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: () => _openCards(
+                                      context,
+                                      strings.liked,
+                                      state.cards
+                                          .where((c) => state.isLiked(c.id))
+                                          .toList(),
+                                      'Nothing liked yet',
+                                    ),
+                                    child: _iconStat(
+                                      context,
+                                      Icons.favorite_border_rounded,
+                                      strings.liked,
+                                      state.likedCount,
+                                    ),
+                                  ),
+                                ),
+                                VerticalDivider(
+                                  width: 1,
+                                  thickness: 1,
+                                  indent: 6,
+                                  endIndent: 6,
+                                  color: border,
+                                ),
+                                Expanded(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: () => _openCards(
+                                      context,
+                                      strings.saved,
+                                      state.savedCards,
+                                      'Nothing saved yet',
+                                    ),
+                                    child: _iconStat(
+                                      context,
+                                      Icons.bookmark_border_rounded,
+                                      strings.saved,
+                                      state.savedCount,
+                                    ),
+                                  ),
+                                ),
+                                VerticalDivider(
+                                  width: 1,
+                                  thickness: 1,
+                                  indent: 6,
+                                  endIndent: 6,
+                                  color: border,
+                                ),
+                                Expanded(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: () => _openCards(
+                                      context,
+                                      strings.commented,
+                                      state.commentedCards,
+                                      'Not commented yet',
+                                    ),
+                                    child: _iconStat(
+                                      context,
+                                      Icons.chat_bubble_outline_rounded,
+                                      strings.commented,
+                                      state.commentedCount,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        _prefChip(
-                          context,
-                          Icons.location_on_rounded,
-                          state.location,
-                          'Location',
-                          () => _pickOne(
-                            context,
-                            title: 'Location',
-                            icon: Icons.location_on_rounded,
-                            options: _locations,
-                            current: state.location,
-                            onSelected: state.setLocation,
+                        Divider(height: 1, color: border),
+                        IntrinsicHeight(
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.visibility_outlined,
+                                        size: 16,
+                                        color: sub,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        strings.viewed,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: sub,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        formatCount(state.viewedCount),
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: ink,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              VerticalDivider(
+                                width: 1,
+                                thickness: 1,
+                                indent: 8,
+                                endIndent: 8,
+                                color: border,
+                              ),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.send_outlined,
+                                        size: 15,
+                                        color: sub,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        strings.shared,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: sub,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        formatCount(state.sharesSent),
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: ink,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    Divider(height: 1, color: border),
-                    const SizedBox(height: 12),
-                    IntrinsicHeight(
-                      child: Row(
+                  ),
+
+                  // My posts grid
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      Text(
+                        strings.myPosts,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: ink,
+                        ),
+                      ),
+                      if (myPosts.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: border.withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${myPosts.length}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: sub,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (myPosts.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: border),
+                      ),
+                      child: Column(
                         children: [
-                          Expanded(
-                            child: _stat(
-                              context,
-                              strings.posts,
-                              myPosts.length,
+                          Icon(Icons.article_outlined, size: 28, color: sub),
+                          const SizedBox(height: 8),
+                          Text(
+                            strings.noPostsYet,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: sub, fontSize: 13.5),
+                          ),
+                          if (onPostTap != null) ...[
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: onPostTap,
+                              icon: const Icon(
+                                Icons.add_circle_outline_rounded,
+                                size: 18,
+                              ),
+                              label: Text(strings.navPost),
                             ),
-                          ),
-                          VerticalDivider(
-                            width: 1,
-                            thickness: 1,
-                            indent: 4,
-                            endIndent: 4,
-                            color: border,
-                          ),
-                          Expanded(
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: () => _openSocial(
-                                context,
-                                'Followers',
-                                followers,
-                                'No followers found',
-                              ),
-                              child: _stat(
-                                context,
-                                strings.followers,
-                                followers.length,
-                              ),
-                            ),
-                          ),
-                          VerticalDivider(
-                            width: 1,
-                            thickness: 1,
-                            indent: 4,
-                            endIndent: 4,
-                            color: border,
-                          ),
-                          Expanded(
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: () => _openSocial(
-                                context,
-                                'Following',
-                                following,
-                                'No one is following',
-                              ),
-                              child: _stat(
-                                context,
-                                strings.categoryLabel(NewsCategory.following),
-                                following.length,
-                              ),
-                            ),
-                          ),
+                          ],
                         ],
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              ProfileQuickActions(language: state.language),
-
-              // Unified activity & reading card (replaces separate rows).
-              const SizedBox(height: 24),
-              Text(
-                strings.yourActivity,
-                style: theme.textTheme.titleMedium?.copyWith(color: ink),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                strings.activitySub,
-                style: TextStyle(fontSize: 12.5, color: sub),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                decoration: BoxDecoration(
-                  color: surface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: border),
-                ),
-                child: Column(
-                  children: [
-                    Padding(
+                    )
+                  else ...[
+                    Container(
                       padding: const EdgeInsets.symmetric(
-                        vertical: 12,
+                        vertical: 10,
                         horizontal: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: border),
                       ),
                       child: IntrinsicHeight(
                         child: Row(
                           children: [
                             Expanded(
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(10),
-                                onTap: () => _openCards(
-                                  context,
-                                  strings.liked,
-                                  state.cards
-                                      .where((c) => state.isLiked(c.id))
-                                      .toList(),
-                                  'Nothing liked yet',
-                                ),
-                                child: _iconStat(
-                                  context,
-                                  Icons.favorite_border_rounded,
-                                  strings.liked,
-                                  state.likedCount,
-                                ),
+                              child: _stat(context, strings.views, myViews),
+                            ),
+                            VerticalDivider(
+                              width: 1,
+                              thickness: 1,
+                              indent: 4,
+                              endIndent: 4,
+                              color: border,
+                            ),
+                            Expanded(
+                              child: _stat(context, strings.likes, myLikes),
+                            ),
+                            VerticalDivider(
+                              width: 1,
+                              thickness: 1,
+                              indent: 4,
+                              endIndent: 4,
+                              color: border,
+                            ),
+                            Expanded(
+                              child: _stat(
+                                context,
+                                strings.comments,
+                                myComments,
                               ),
                             ),
                             VerticalDivider(
                               width: 1,
                               thickness: 1,
-                              indent: 6,
-                              endIndent: 6,
+                              indent: 4,
+                              endIndent: 4,
                               color: border,
                             ),
                             Expanded(
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(10),
-                                onTap: () => _openCards(
-                                  context,
-                                  strings.saved,
-                                  state.savedCards,
-                                  'Nothing saved yet',
-                                ),
-                                child: _iconStat(
-                                  context,
-                                  Icons.bookmark_border_rounded,
-                                  strings.saved,
-                                  state.savedCount,
-                                ),
-                              ),
-                            ),
-                            VerticalDivider(
-                              width: 1,
-                              thickness: 1,
-                              indent: 6,
-                              endIndent: 6,
-                              color: border,
-                            ),
-                            Expanded(
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(10),
-                                onTap: () => _openCards(
-                                  context,
-                                  strings.commented,
-                                  state.commentedCards,
-                                  'Not commented yet',
-                                ),
-                                child: _iconStat(
-                                  context,
-                                  Icons.chat_bubble_outline_rounded,
-                                  strings.commented,
-                                  state.commentedCount,
-                                ),
-                              ),
+                              child: _stat(context, strings.shares, myShares),
                             ),
                           ],
                         ),
                       ),
                     ),
-                    Divider(height: 1, color: border),
-                    IntrinsicHeight(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.visibility_outlined,
-                                    size: 16,
-                                    color: sub,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    strings.viewed,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: sub,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    formatCount(state.viewedCount),
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: ink,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                    const SizedBox(height: 10),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            mainAxisSpacing: 6,
+                            crossAxisSpacing: 6,
+                            childAspectRatio: 0.85,
                           ),
-                          VerticalDivider(
-                            width: 1,
-                            thickness: 1,
-                            indent: 8,
-                            endIndent: 8,
-                            color: border,
-                          ),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.send_outlined,
-                                    size: 15,
-                                    color: sub,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    strings.shared,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: sub,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    formatCount(state.sharesSent),
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: ink,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      itemCount: myPosts.length,
+                      itemBuilder: (context, index) =>
+                          _postGridCell(context, state, myPosts[index]),
                     ),
                   ],
-                ),
-              ),
 
-              // My posts grid
-              const SizedBox(height: 24),
-              Row(
-                children: [
+                  // Recently viewed
+                  const SizedBox(height: 24),
                   Text(
-                    strings.myPosts,
+                    strings.recentlyViewed,
                     style: theme.textTheme.titleMedium?.copyWith(color: ink),
                   ),
-                  if (myPosts.isNotEmpty) ...[
-                    const SizedBox(width: 8),
+                  const SizedBox(height: 8),
+                  if (state.viewedCards.isEmpty)
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
+                      padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: border.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(999),
+                        color: surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: border),
                       ),
-                      child: Text(
-                        '${myPosts.length}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: sub,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (myPosts.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: border),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(Icons.article_outlined, size: 28, color: sub),
-                      const SizedBox(height: 8),
-                      Text(
-                        strings.noPostsYet,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: sub, fontSize: 13.5),
-                      ),
-                      if (onPostTap != null) ...[
-                        const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          onPressed: onPostTap,
-                          icon: const Icon(
-                            Icons.add_circle_outline_rounded,
-                            size: 18,
-                          ),
-                          label: Text(strings.navPost),
-                        ),
-                      ],
-                    ],
-                  ),
-                )
-              else ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 10,
-                    horizontal: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: border),
-                  ),
-                  child: IntrinsicHeight(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _stat(context, strings.views, myViews),
-                        ),
-                        VerticalDivider(
-                          width: 1,
-                          thickness: 1,
-                          indent: 4,
-                          endIndent: 4,
-                          color: border,
-                        ),
-                        Expanded(
-                          child: _stat(context, strings.likes, myLikes),
-                        ),
-                        VerticalDivider(
-                          width: 1,
-                          thickness: 1,
-                          indent: 4,
-                          endIndent: 4,
-                          color: border,
-                        ),
-                        Expanded(
-                          child: _stat(context, strings.comments, myComments),
-                        ),
-                        VerticalDivider(
-                          width: 1,
-                          thickness: 1,
-                          indent: 4,
-                          endIndent: 4,
-                          color: border,
-                        ),
-                        Expanded(
-                          child: _stat(context, strings.shares, myShares),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 6,
-                    crossAxisSpacing: 6,
-                    childAspectRatio: 0.85,
-                  ),
-                  itemCount: myPosts.length,
-                  itemBuilder: (context, index) =>
-                      _postGridCell(context, state, myPosts[index]),
-                ),
-              ],
-
-              // Recently viewed
-              const SizedBox(height: 24),
-              Text(
-                strings.recentlyViewed,
-                style: theme.textTheme.titleMedium?.copyWith(color: ink),
-              ),
-              const SizedBox(height: 8),
-              if (state.viewedCards.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: border),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.history_rounded, size: 22, color: sub),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          strings.nothingViewed,
-                          style: TextStyle(color: sub, fontSize: 13.5),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Container(
-                  decoration: BoxDecoration(
-                    color: surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: border),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      for (final entry
-                          in state.viewedCards.take(5).toList().asMap().entries)
-                        ...[
-                          if (entry.key > 0)
-                            Divider(
-                              height: 1,
-                              indent: 14,
-                              endIndent: 14,
-                              color: border,
-                            ),
-                          ListTile(
-                            leading: CircleAvatar(
-                              radius: 18,
-                              backgroundColor: categoryColor(
-                                entry.value.category,
-                              ),
-                              child: Icon(
-                                categoryIcon(entry.value.category),
-                                color: Colors.white,
-                                size: 17,
-                              ),
-                            ),
-                            title: TranslatedText(
-                              entry.value.headline,
-                              language: state.language,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            subtitle: Text(
-                              '${strings.views} ${formatCount(state.viewsFor(entry.value))} • '
-                              '${strings.likes} ${formatCount(entry.value.likeCount)} • '
-                              '${entry.value.displayTime}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: sub, fontSize: 12),
-                            ),
-                            trailing: Icon(
-                              Icons.chevron_right_rounded,
-                              color: sub,
-                            ),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => NewsDetailPage(
-                                  state: state,
-                                  card: entry.value,
-                                ),
-                              ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.history_rounded, size: 22, color: sub),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              strings.nothingViewed,
+                              style: TextStyle(color: sub, fontSize: 13.5),
                             ),
                           ),
                         ],
-                    ],
-                  ),
-                ),
-            ],
+                      ),
+                    )
+                  else
+                    Container(
+                      decoration: BoxDecoration(
+                        color: surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: border),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Column(
+                          children: [
+                            for (final entry
+                                in state.viewedCards
+                                    .take(5)
+                                    .toList()
+                                    .asMap()
+                                    .entries) ...[
+                              if (entry.key > 0)
+                                Divider(
+                                  height: 1,
+                                  indent: 14,
+                                  endIndent: 14,
+                                  color: border,
+                                ),
+                              ListTile(
+                                leading: CircleAvatar(
+                                  radius: 18,
+                                  backgroundColor: categoryColor(
+                                    entry.value.category,
+                                  ),
+                                  child: Icon(
+                                    categoryIcon(entry.value.category),
+                                    color: Colors.white,
+                                    size: 17,
+                                  ),
+                                ),
+                                title: TranslatedText(
+                                  entry.value.headline,
+                                  language: state.language,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: ink,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  '${strings.views} ${formatCount(state.viewsFor(entry.value))} • '
+                                  '${strings.likes} ${formatCount(entry.value.likeCount)} • '
+                                  '${entry.value.displayTime}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: sub, fontSize: 12),
+                                ),
+                                trailing: Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: sub,
+                                ),
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => NewsDetailPage(
+                                      state: state,
+                                      card: entry.value,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

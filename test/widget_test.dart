@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -309,10 +310,7 @@ void main() {
       final card = s.cards.first;
       s.noteNewNewsArrived(1, latestCard: card);
       s.noteNewNewsArrived(1, latestCard: card);
-      expect(
-        s.notifications.where((n) => n.id == 'news-${card.id}').length,
-        1,
-      );
+      expect(s.notifications.where((n) => n.id == 'news-${card.id}').length, 1);
     });
   });
 
@@ -407,6 +405,60 @@ void main() {
     expect(find.text('Priya Nair'), findsOneWidget);
   });
 
+  testWidgets('drawer category filters the feed', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byIcon(Icons.menu_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('Sports')),
+    );
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    final card = tester.widget<NewsCardView>(find.byType(NewsCardView).first);
+    expect(card.card.category, NewsCategory.sports);
+  });
+
+  testWidgets('one wheel notch moves exactly one card', (tester) async {
+    tester.view.physicalSize = const Size(1280, 937);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump(const Duration(milliseconds: 300));
+    final pageView = find.byType(PageView);
+    expect(tester.getSize(pageView).width, 520);
+    expect(tester.getSize(pageView).height, greaterThan(700));
+
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getTopLeft(pageView) + const Offset(200, 200),
+        scrollDelta: const Offset(0, 100),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.widget<PageView>(pageView).controller!.page, 1.0);
+  });
+
+  test('comment count matches the listed comments', () {
+    final s = AppState();
+    for (final card in s.cards) {
+      expect(card.commentCount, s.commentsFor(card).length);
+    }
+    s.addComment(s.cards.first, 'Nice');
+    expect(s.cards.first.commentCount, s.commentsFor(s.cards.first).length);
+  });
+
   testWidgets('drawer order: search, categories, then goal', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3.0;
@@ -427,7 +479,7 @@ void main() {
       of: find.byType(Drawer),
       matching: find.byType(ListView),
     );
-    await tester.drag(drawerList, const Offset(0, -300));
+    await tester.drag(drawerList, const Offset(0, -180));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 

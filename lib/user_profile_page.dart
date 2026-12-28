@@ -25,9 +25,11 @@ class UserProfilePage extends StatelessWidget {
         final cards = state.cards;
         final profile = profileForHandle(handle, cards);
         final published = publishedBy(handle, cards);
-        final followers = followersOf(handle, cards);
         final following = followingOf(handle, state, cards);
-        final isYou = handle == '@you';
+        final isYou = handle == state.currentHandle;
+        final followers = isYou
+            ? const <UserProfileData>[]
+            : followersOf(handle, cards);
         final counts = <NewsCategory, int>{
           for (final c in realCategories)
             c: published.where((card) => card.category == c).length,
@@ -133,22 +135,16 @@ class UserProfilePage extends StatelessWidget {
                               _statTile(
                                 'Followers',
                                 followers.length,
-                                () => _openList(
-                                  context,
-                                  'Followers',
-                                  followers,
-                                ),
+                                () =>
+                                    _openList(context, 'Followers', followers),
                                 ink,
                                 sub,
                               ),
                               _statTile(
                                 'Following',
                                 following.length,
-                                () => _openList(
-                                  context,
-                                  'Following',
-                                  following,
-                                ),
+                                () =>
+                                    _openList(context, 'Following', following),
                                 ink,
                                 sub,
                               ),

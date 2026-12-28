@@ -470,7 +470,9 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
           children: [
             Expanded(
               child: _actionItem(
-                tooltip: email == null ? strings.continueGoogle : strings.account,
+                tooltip: email == null
+                    ? strings.continueGoogle
+                    : strings.account,
                 icon: email == null
                     ? const GoogleLogo(size: 20)
                     : CircleAvatar(
@@ -487,10 +489,18 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
                       ),
                 label: email == null ? 'Google' : strings.account,
                 labelColor: ink,
-                onTap: email == null ? _openLogin : () => _showAccountSheet(email),
+                onTap: email == null
+                    ? _openLogin
+                    : () => _showAccountSheet(email),
               ),
             ),
-            VerticalDivider(width: 1, thickness: 1, indent: 10, endIndent: 10, color: border),
+            VerticalDivider(
+              width: 1,
+              thickness: 1,
+              indent: 10,
+              endIndent: 10,
+              color: border,
+            ),
             Expanded(
               child: AnimatedBuilder(
                 animation: InstallService.instance,
@@ -516,20 +526,41 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
                     labelColor: service.isInstalled
                         ? Colors.green
                         : (enabled ? ink : sub),
-                    onTap: enabled
-                        ? () async {
-                            await service.promptInstall();
-                          }
-                        : null,
+                    onTap: service.isInstalled
+                        ? null
+                        : () async {
+                            if (enabled) {
+                              await service.promptInstall();
+                              return;
+                            }
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Use the Install or Add to Home Screen '
+                                  'option in your browser menu.',
+                                ),
+                              ),
+                            );
+                          },
                   );
                 },
               ),
             ),
-            VerticalDivider(width: 1, thickness: 1, indent: 10, endIndent: 10, color: border),
+            VerticalDivider(
+              width: 1,
+              thickness: 1,
+              indent: 10,
+              endIndent: 10,
+              color: border,
+            ),
             Expanded(
               child: _actionItem(
                 tooltip: strings.inviteFriends,
-                icon: Icon(Icons.person_add_alt_1_rounded, color: ink, size: 20),
+                icon: Icon(
+                  Icons.person_add_alt_1_rounded,
+                  color: ink,
+                  size: 20,
+                ),
                 label: strings.inviteFriends,
                 labelColor: ink,
                 onTap: _showInviteSheet,
@@ -563,7 +594,8 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
               Flexible(
                 child: Text(
                   label,
-                  maxLines: 1,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12.5,
