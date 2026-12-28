@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """Local-only PulseSwipe dashboard.
 
-Serves http://127.0.0.1:8765 with live status for every API this
+Serves http://127.0.0.1:8000 with live status for every API this
 project uses. Keys are read from .env.local on THIS machine and are
 never sent to the browser — the page only receives status codes,
 counts, and short details. Nothing here is deployed/published.
 
-Every route requires HTTP Basic Auth (admin.instanews.live via a
-Cloudflare Tunnel to this port). Credentials are the randomly
+Opened on this PC (localhost) it needs no password. Any other way in,
+such as admin.instanews.live through a Cloudflare Tunnel, requires HTTP
+Basic Auth. Credentials are the randomly
 generated ADMIN_USERNAME / ADMIN_PASSWORD in .env.local — created
 on first run if missing — with constant-time comparison and a
 5-failures/15-minutes lockout per IP.
 
 Run:  python tool/dashboard_server.py
-Open: http://localhost:8765
+Open: http://localhost:8000
 """
 
 import argparse
@@ -128,7 +129,8 @@ def run_cmd(args, env, timeout=30):
     full_env.update({k: v for k, v in env.items() if v})
     with _CLI_LOCK:
         proc = subprocess.run(
-            args, capture_output=True, text=True, timeout=timeout, env=full_env
+            args, capture_output=True, text=True, timeout=timeout, env=full_env,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
@@ -323,7 +325,7 @@ def check_automation(env):
     return result(
         "Daily automation",
         "ok",
-        f"Last local output {latest.name} · {cards} cards · schedule 06:00 IST in GitHub Actions",
+        f"Last local output {latest.name} · {cards} cards · runs about 05:47 and 16:47 IST in GitHub Actions",
     )
 
 
@@ -644,7 +646,18 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _is_local(self):
+        """True for a browser on this PC, false for anything proxied here."""
+        host = (urlparse(f"http://{self.headers.get('Host', '').strip()}").hostname or "").lower()
+        proxied = any(
+            self.headers.get(name)
+            for name in ("Cf-Connecting-Ip", "Cf-Ray", "X-Forwarded-For", "Forwarded")
+        )
+        return host in ("127.0.0.1", "localhost", "::1") and not proxied
+
     def _require_auth(self):
+        if self._is_local():
+            return True
         ip = self.client_address[0]
         if _auth_blocked(ip):
             self._send_json(429, {"ok": False, "error": "Too many failed login attempts. Try again in 15 minutes."})
@@ -719,8 +732,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         origin = self.headers.get("Origin") or ""
         if origin:
-            origin_host = (urlparse(origin).hostname or "").lower()
-            if origin_host not in ("127.0.0.1", "localhost", "::1"):
+            # Exact match incl. port: other local web apps are not trusted.
+            if urlparse(origin).netloc.lower() != host_header.lower():
                 self._send_json(403, {"ok": False, "error": "Cross-origin POST rejected"})
                 return
         try:
@@ -740,7 +753,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Local PulseSwipe API dashboard")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print(f"Dashboard: http://localhost:{args.port}  (Ctrl+C to stop)", flush=True)
