@@ -109,7 +109,7 @@ class NotificationsView extends StatelessWidget {
 
         return Column(
           children: [
-            const NewsAlertsTile(),
+            NewsAlertsTile(language: state.language),
             if (state.unreadActivityCount > 0)
               Align(
                 alignment: Alignment.centerRight,
@@ -176,8 +176,11 @@ class NotificationsView extends StatelessWidget {
                                   size: 20,
                                 ),
                               ),
-                              title: Text(
+                              title: TranslatedText(
                                 item.title,
+                                language: item.kind == NotificationKind.news
+                                    ? state.language
+                                    : 'English',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -242,7 +245,9 @@ class NotificationsView extends StatelessWidget {
 
 /// Switch for phone notifications; hidden where the browser has none.
 class NewsAlertsTile extends StatefulWidget {
-  const NewsAlertsTile({super.key});
+  const NewsAlertsTile({super.key, this.language = 'English'});
+
+  final String language;
 
   @override
   State<NewsAlertsTile> createState() => _NewsAlertsTileState();
@@ -294,8 +299,11 @@ class _NewsAlertsTileState extends State<NewsAlertsTile> {
       children: [
         SwitchListTile(
           secondary: const Icon(Icons.notifications_active_outlined),
-          title: const Text('News alerts on this phone'),
-          subtitle: Text(switch (status) {
+          title: TranslatedText(
+            'News alerts on this phone',
+            language: widget.language,
+          ),
+          subtitle: TranslatedText(switch (status) {
             PushStatus.install =>
               'Add Instanews to your home screen first, then turn this on.',
             PushStatus.denied =>
@@ -304,7 +312,7 @@ class _NewsAlertsTileState extends State<NewsAlertsTile> {
             PushStatus.on =>
               'Big stories reach you even when the app is closed.',
             _ => 'Get big stories even when the app is closed.',
-          }),
+          }, language: widget.language),
           value: status == PushStatus.on,
           onChanged: canSwitch && !_busy
               ? (on) => _apply(on ? PushService.enable : PushService.disable)
