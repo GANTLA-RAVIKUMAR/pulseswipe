@@ -122,6 +122,57 @@ class ContactAvatar extends StatelessWidget {
 // One news card (full-screen in feed, reused in chat detail view)
 // ---------------------------------------------------------------------------
 
+/// Follow / Following for a publisher; nothing on the reader's own stories.
+class FollowButton extends StatelessWidget {
+  const FollowButton({super.key, required this.state, required this.handle});
+
+  final AppState state;
+  final String handle;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        if (handle == state.currentHandle) return const SizedBox.shrink();
+        final scheme = Theme.of(context).colorScheme;
+        final following = state.isFollowingHandle(handle);
+        final strings = AppStrings(state.language);
+        return OutlinedButton(
+          onPressed: () {
+            HapticFeedback.lightImpact();
+            state.toggleFollowHandle(handle);
+          },
+          style: OutlinedButton.styleFrom(
+            foregroundColor: following
+                ? scheme.onSurfaceVariant
+                : scheme.surface,
+            backgroundColor: following ? null : scheme.onSurface,
+            side: BorderSide(
+              color: following ? scheme.outline : scheme.onSurface,
+            ),
+            minimumSize: const Size(0, 30),
+            maximumSize: const Size(110, 40),
+            // The row is 40 high; the whole height takes the tap.
+            tapTargetSize: MaterialTapTargetSize.padded,
+            visualDensity: const VisualDensity(vertical: -2),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            shape: const StadiumBorder(),
+          ),
+          child: Text(
+            following
+                ? strings.categoryLabel(NewsCategory.following)
+                : strings.t('follow'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12.5),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class NewsCardView extends StatelessWidget {
   const NewsCardView({
     super.key,
@@ -593,42 +644,65 @@ class NewsCardView extends StatelessWidget {
             Container(
               width: double.infinity,
               color: Theme.of(context).colorScheme.surface,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  InkWell(
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => UserProfilePage(
-                          handle: current.authorHandle,
-                          state: state,
-                        ),
-                      ),
-                    ),
+                  SizedBox(
+                    height: 40,
                     child: Row(
                       children: [
-                        ContactAvatar(
-                          name: current.authorName,
-                          colorSeed: current.coverIndex + 2,
-                          radius: 16,
-                        ),
-                        const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            '${current.authorName}  ${current.authorHandle}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                              color: Theme.of(context)
-                                  .textTheme
-                                  .bodyLarge!
-                                  .color,
-                            ),
-                            overflow: TextOverflow.ellipsis,
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: InkWell(
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => UserProfilePage(
+                                        handle: current.authorHandle,
+                                        state: state,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      ContactAvatar(
+                                        name: current.authorName,
+                                        colorSeed: current.coverIndex + 2,
+                                        radius: 16,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          current.authorName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 14,
+                                            color: Theme.of(context)
+                                                .textTheme
+                                                .bodyLarge!
+                                                .color,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              FollowButton(
+                                state: state,
+                                handle: current.authorHandle,
+                              ),
+                            ],
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           current.displayTime,
                           style: TextStyle(
@@ -639,22 +713,22 @@ class NewsCardView extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                   // Heights: padding, author row, gaps and the button below.
                   if (job != null)
                     JobDetails(
                       card: current,
                       job: job,
                       language: state.language,
-                      maxHeight: maxTextHeight - 24 - 32 - 8 - 10 - 48,
+                      maxHeight: maxTextHeight - 20 - 40 - 4 - 10 - 48,
                     )
                   else
                     _StoryText(
                       card: current,
                       language: state.language,
-                      maxHeight: maxTextHeight - 24 - 32 - 8 - 10 - 40,
+                      maxHeight: maxTextHeight - 20 - 40 - 4 - 10 - 40,
                       comfortable: useRail
-                          ? totalH - 352 - 24 - 32 - 8 - 10 - 40
+                          ? totalH - 352 - 20 - 40 - 4 - 10 - 40
                           : 0,
                     ),
                   const SizedBox(height: 10),
@@ -1623,7 +1697,7 @@ class SourcePage extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '${card.authorName} ${card.authorHandle}',
+                          card.authorName,
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),

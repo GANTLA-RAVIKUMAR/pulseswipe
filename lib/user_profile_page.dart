@@ -119,17 +119,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                 ),
                               ),
                               if (!isYou)
-                                state.isFollowingHandle(handle)
-                                    ? OutlinedButton(
-                                        onPressed: () =>
-                                            state.toggleFollowHandle(handle),
-                                        child: const Text('Following'),
-                                      )
-                                    : FilledButton(
-                                        onPressed: () =>
-                                            state.toggleFollowHandle(handle),
-                                        child: const Text('Follow'),
-                                      ),
+                                FollowButton(state: state, handle: handle),
                             ],
                           ),
                           if (profile.favoriteCategories.isNotEmpty) ...[

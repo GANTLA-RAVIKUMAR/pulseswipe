@@ -316,4 +316,34 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  testWidgets('a card shows the name only, with a working Follow button', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = AppState();
+    final card = state.cards.first;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NewsCardView(card: card, state: state),
+        ),
+      ),
+    );
+    expect(find.text(card.authorName), findsOneWidget);
+    expect(find.textContaining(card.authorHandle), findsNothing);
+    await tester.tap(find.text('Follow'));
+    await tester.pump();
+    expect(state.isFollowingHandle(card.authorHandle), isTrue);
+    await tester.tap(find.text('Following'));
+    await tester.pump();
+    expect(state.isFollowingHandle(card.authorHandle), isFalse);
+
+    // Nobody follows themselves.
+    state.setCurrentProfileForTest(handle: card.authorHandle);
+    await tester.pump();
+    expect(find.text('Follow'), findsNothing);
+  });
 }

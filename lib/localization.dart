@@ -168,6 +168,7 @@ const Map<String, String> _en = {
   'apply_now': 'Apply',
   'official_site': 'Official website',
   'job_warning': 'Check the official notice before you apply or pay any fee.',
+  'follow': 'Follow',
 };
 
 const Map<String, Map<String, String>> _localized = {
@@ -284,6 +285,7 @@ const Map<String, Map<String, String>> _localized = {
     'official_site': 'అధికారిక వెబ్‌సైట్',
     'job_warning':
         'దరఖాస్తు చేసే ముందు లేదా ఫీజు చెల్లించే ముందు అధికారిక నోటీసు చూడండి.',
+    'follow': 'ఫాలో',
   },
   'hi': {
     'read_source': 'पूरी खबर पढ़ें',
@@ -397,6 +399,7 @@ const Map<String, Map<String, String>> _localized = {
     'apply_now': 'आवेदन करें',
     'official_site': 'आधिकारिक वेबसाइट',
     'job_warning': 'आवेदन करने या शुल्क देने से पहले आधिकारिक सूचना देख लें।',
+    'follow': 'फ़ॉलो करें',
   },
   'ta': {
     'read_source': 'முழு செய்தி',
@@ -513,6 +516,7 @@ const Map<String, Map<String, String>> _localized = {
     'apply_now': 'விண்ணப்பிக்கவும்',
     'official_site': 'அதிகாரப்பூர்வ தளம்',
     'job_warning': 'விண்ணப்பிக்கும் அல்லது கட்டணம் செலுத்தும் முன் அதிகாரப்பூர்வ அறிவிப்பைப் பார்க்கவும்.',
+    'follow': 'பின்தொடர்',
   },
   'kn': {
     'read_source': 'ಪೂರ್ಣ ಸುದ್ದಿ',
@@ -630,6 +634,7 @@ const Map<String, Map<String, String>> _localized = {
     'official_site': 'ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್',
     'job_warning':
         'ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಅಥವಾ ಶುಲ್ಕ ಪಾವತಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ನೋಡಿ.',
+    'follow': 'ಫಾಲೋ',
   },
   'ml': {
     'read_source': 'മുഴുവൻ വാർത്ത',
@@ -744,6 +749,7 @@ const Map<String, Map<String, String>> _localized = {
     'apply_now': 'അപേക്ഷിക്കുക',
     'official_site': 'ഔദ്യോഗിക വെബ്സൈറ്റ്',
     'job_warning': 'അപേക്ഷിക്കുന്നതിനോ ഫീസ് അടയ്ക്കുന്നതിനോ മുമ്പ് ഔദ്യോഗിക അറിയിപ്പ് കാണുക.',
+    'follow': 'ഫോളോ',
   },
   'mr': {
     'read_source': 'पूर्ण बातमी',
@@ -859,6 +865,7 @@ const Map<String, Map<String, String>> _localized = {
     'official_site': 'अधिकृत वेबसाइट',
     'job_warning':
         'अर्ज करण्यापूर्वी किंवा शुल्क भरण्यापूर्वी अधिकृत सूचना पहा.',
+    'follow': 'फॉलो करा',
   },
   'bn': {
     'read_source': 'পুরো খবর',
@@ -972,6 +979,7 @@ const Map<String, Map<String, String>> _localized = {
     'apply_now': 'আবেদন করুন',
     'official_site': 'অফিসিয়াল ওয়েবসাইট',
     'job_warning': 'আবেদন করার বা ফি দেওয়ার আগে সরকারি বিজ্ঞপ্তি দেখে নিন।',
+    'follow': 'ফলো',
   },
 };
 

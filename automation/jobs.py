@@ -211,7 +211,7 @@ def checked_job(edited, text, links, today=None):
 def plain_headline(text):
     """`X hiring 50 clerks` as `X: 50 clerks`: translators read "hiring" as
     already hired."""
-    return re.sub(r"\s+(is\s+)?(hiring|hires|recruits|recruiting|recruitment)(\s+for)?\s+(?=\d)", ": ", " ".join((text or "").split()), count=1, flags=re.IGNORECASE)[:120]
+    return re.sub(r"\s+(is\s+)?(hiring|hires|recruits|recruiting|recruitment)(\s+20\d\d)?(\s+for)?\s+(?=\d)", ": ", " ".join((text or "").split()), count=1, flags=re.IGNORECASE)[:120]
 
 
 def job_summary(job):

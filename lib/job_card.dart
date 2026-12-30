@@ -207,14 +207,14 @@ class ApplyButton extends StatelessWidget {
           );
         }
       },
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+      ),
       child: Text(
         AppStrings(language).t(job.online ? 'apply_now' : 'official_site'),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-      ),
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(48, 40),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
       ),
     );
   }
