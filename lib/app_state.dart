@@ -124,6 +124,18 @@ class AppState extends ChangeNotifier {
   int get unreadNotificationCount =>
       _notifications.where((n) => !n.isRead).length;
 
+  /// The Notifications tab: direct messages are in the Messages tab beside
+  /// it, so they are neither listed nor counted twice.
+  List<AppNotification> get activity => [
+    for (final n in _notifications)
+      if (n.kind != NotificationKind.dm) n,
+  ];
+
+  int get unreadActivityCount => activity.where((n) => !n.isRead).length;
+
+  /// Badge on the Chats button: unread messages and notifications.
+  int get chatsBadgeCount => totalUnread + unreadActivityCount;
+
   /// One-shot live alert (e.g. incoming DM on another tab) for snackbar display.
   AppNotification? consumePendingAlert() {
     final alert = _pendingAlert;

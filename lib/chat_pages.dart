@@ -17,6 +17,7 @@ import 'user_profile_page.dart';
 // DM list
 // ---------------------------------------------------------------------------
 
+/// The Chats page: a Messages tab and a Notifications tab.
 class DmListPage extends StatefulWidget {
   const DmListPage({super.key, required this.state});
 
@@ -126,6 +127,21 @@ class _DmListPageState extends State<DmListPage> {
     );
   }
 
+  Widget _tab(String label, int unread) => Tab(
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+        if (unread > 0) ...[
+          const SizedBox(width: 6),
+          Badge(label: Text(unread > 99 ? '99+' : '$unread')),
+        ],
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -140,83 +156,107 @@ class _DmListPageState extends State<DmListPage> {
         final visibleUsers = seedDummyUsers
             .where((u) => _matches(u.name, u.handle, u.city))
             .toList();
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(AppStrings(state.language).messagesTitle),
-            actions: [NotificationBellButton(state: state)],
-          ),
-          body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: ListView(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    child: TextField(
-                      controller: _searchController,
-                      decoration: InputDecoration(
-                        labelText: 'Search people',
-                        hintText: 'Name, @handle or city',
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        suffixIcon: _query.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: 'Clear search',
-                                icon: const Icon(Icons.clear_rounded),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _query = '');
-                                },
-                              ),
-                      ),
-                      onChanged: (value) => setState(() => _query = value),
-                    ),
-                  ),
-                  for (final contact in visibleContacts)
-                    _contactTile(context, contact),
-                  if (visibleContacts.isEmpty && visibleUsers.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Text(
-                        'No people match your search.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: sub),
-                      ),
-                    ),
-                  if (visibleUsers.isNotEmpty) ...[
-                    const Divider(height: 1),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Suggested people',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: ink,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Tap to message, or find them when sharing a story.',
-                            style: TextStyle(fontSize: 12.5, color: sub),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  for (final user in visibleUsers)
-                    _contactTile(
-                      context,
-                      user.toContact(),
-                      fallbackSubtitle:
-                          '${user.handle} • ${user.city} • ${user.favoriteLabels}',
-                      showChevron: true,
-                    ),
+        final strings = AppStrings(state.language);
+        return DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(strings.navChats),
+              bottom: TabBar(
+                labelColor: ink,
+                unselectedLabelColor: sub,
+                indicatorColor: ink,
+                dividerColor: theme.dividerColor,
+                tabs: [
+                  _tab(strings.messagesTitle, state.totalUnread),
+                  _tab(strings.t('notifications'), state.unreadActivityCount),
                 ],
               ),
+            ),
+            body: TabBarView(
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: ListView(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                          child: TextField(
+                            controller: _searchController,
+                            decoration: InputDecoration(
+                              labelText: 'Search people',
+                              hintText: 'Name, @handle or city',
+                              prefixIcon: const Icon(Icons.search_rounded),
+                              suffixIcon: _query.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Clear search',
+                                      icon: const Icon(Icons.clear_rounded),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() => _query = '');
+                                      },
+                                    ),
+                            ),
+                            onChanged: (value) =>
+                                setState(() => _query = value),
+                          ),
+                        ),
+                        for (final contact in visibleContacts)
+                          _contactTile(context, contact),
+                        if (visibleContacts.isEmpty && visibleUsers.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Text(
+                              'No people match your search.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: sub),
+                            ),
+                          ),
+                        if (visibleUsers.isNotEmpty) ...[
+                          const Divider(height: 1),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Suggested people',
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.bold,
+                                    color: ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Tap to message, or find them when sharing a story.',
+                                  style: TextStyle(fontSize: 12.5, color: sub),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        for (final user in visibleUsers)
+                          _contactTile(
+                            context,
+                            user.toContact(),
+                            fallbackSubtitle:
+                                '${user.handle} • ${user.city} • ${user.favoriteLabels}',
+                            showChevron: true,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: NotificationsView(state: state),
+                  ),
+                ),
+              ],
             ),
           ),
         );

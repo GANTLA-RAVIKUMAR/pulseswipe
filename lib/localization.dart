@@ -169,6 +169,9 @@ const Map<String, String> _en = {
   'official_site': 'Official website',
   'job_warning': 'Check the official notice before you apply or pay any fee.',
   'follow': 'Follow',
+  'notifications': 'Notifications',
+  'mark_all_read': 'Mark all read',
+  'all_caught_up': 'You are all caught up',
 };
 
 const Map<String, Map<String, String>> _localized = {
@@ -286,6 +289,9 @@ const Map<String, Map<String, String>> _localized = {
     'job_warning':
         'దరఖాస్తు చేసే ముందు లేదా ఫీజు చెల్లించే ముందు అధికారిక నోటీసు చూడండి.',
     'follow': 'ఫాలో',
+    'notifications': 'నోటిఫికేషన్లు',
+    'mark_all_read': 'అన్నీ చదివినట్లు గుర్తించు',
+    'all_caught_up': 'కొత్తవి ఏమీ లేవు',
   },
   'hi': {
     'read_source': 'पूरी खबर पढ़ें',
@@ -400,6 +406,9 @@ const Map<String, Map<String, String>> _localized = {
     'official_site': 'आधिकारिक वेबसाइट',
     'job_warning': 'आवेदन करने या शुल्क देने से पहले आधिकारिक सूचना देख लें।',
     'follow': 'फ़ॉलो करें',
+    'notifications': 'सूचनाएँ',
+    'mark_all_read': 'सभी पढ़ा हुआ करें',
+    'all_caught_up': 'कोई नई सूचना नहीं',
   },
   'ta': {
     'read_source': 'முழு செய்தி',
@@ -517,6 +526,9 @@ const Map<String, Map<String, String>> _localized = {
     'official_site': 'அதிகாரப்பூர்வ தளம்',
     'job_warning': 'விண்ணப்பிக்கும் அல்லது கட்டணம் செலுத்தும் முன் அதிகாரப்பூர்வ அறிவிப்பைப் பார்க்கவும்.',
     'follow': 'பின்தொடர்',
+    'notifications': 'அறிவிப்புகள்',
+    'mark_all_read': 'எல்லாம் படித்ததாகக் குறி',
+    'all_caught_up': 'புதிய அறிவிப்புகள் இல்லை',
   },
   'kn': {
     'read_source': 'ಪೂರ್ಣ ಸುದ್ದಿ',
@@ -635,6 +647,9 @@ const Map<String, Map<String, String>> _localized = {
     'job_warning':
         'ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಅಥವಾ ಶುಲ್ಕ ಪಾವತಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ನೋಡಿ.',
     'follow': 'ಫಾಲೋ',
+    'notifications': 'ಅಧಿಸೂಚನೆಗಳು',
+    'mark_all_read': 'ಎಲ್ಲವನ್ನೂ ಓದಿದೆ ಎಂದು ಗುರುತಿಸಿ',
+    'all_caught_up': 'ಹೊಸ ಅಧಿಸೂಚನೆಗಳಿಲ್ಲ',
   },
   'ml': {
     'read_source': 'മുഴുവൻ വാർത്ത',
@@ -750,6 +765,9 @@ const Map<String, Map<String, String>> _localized = {
     'official_site': 'ഔദ്യോഗിക വെബ്സൈറ്റ്',
     'job_warning': 'അപേക്ഷിക്കുന്നതിനോ ഫീസ് അടയ്ക്കുന്നതിനോ മുമ്പ് ഔദ്യോഗിക അറിയിപ്പ് കാണുക.',
     'follow': 'ഫോളോ',
+    'notifications': 'അറിയിപ്പുകൾ',
+    'mark_all_read': 'എല്ലാം വായിച്ചതായി അടയാളപ്പെടുത്തുക',
+    'all_caught_up': 'പുതിയ അറിയിപ്പുകളില്ല',
   },
   'mr': {
     'read_source': 'पूर्ण बातमी',
@@ -866,6 +884,9 @@ const Map<String, Map<String, String>> _localized = {
     'job_warning':
         'अर्ज करण्यापूर्वी किंवा शुल्क भरण्यापूर्वी अधिकृत सूचना पहा.',
     'follow': 'फॉलो करा',
+    'notifications': 'सूचना',
+    'mark_all_read': 'सर्व वाचले म्हणून खूण करा',
+    'all_caught_up': 'नवीन सूचना नाहीत',
   },
   'bn': {
     'read_source': 'পুরো খবর',
@@ -980,6 +1001,9 @@ const Map<String, Map<String, String>> _localized = {
     'official_site': 'অফিসিয়াল ওয়েবসাইট',
     'job_warning': 'আবেদন করার বা ফি দেওয়ার আগে সরকারি বিজ্ঞপ্তি দেখে নিন।',
     'follow': 'ফলো',
+    'notifications': 'বিজ্ঞপ্তি',
+    'mark_all_read': 'সব পঠিত করুন',
+    'all_caught_up': 'নতুন কোনো বিজ্ঞপ্তি নেই',
   },
 };
 

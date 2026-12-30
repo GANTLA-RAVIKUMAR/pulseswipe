@@ -659,7 +659,7 @@ class _ShellPageState extends State<_ShellPage> {
     return AnimatedBuilder(
       animation: _state,
       builder: (context, _) {
-        final unread = _state.totalUnread;
+        final unread = _state.chatsBadgeCount;
         final newNews = _state.newNewsCount;
         final strings = AppStrings(_state.language);
         return Scaffold(
@@ -718,12 +718,12 @@ class _ShellPageState extends State<_ShellPage> {
               NavigationDestination(
                 icon: Badge(
                   isLabelVisible: unread > 0,
-                  label: Text('$unread'),
+                  label: Text(unread > 99 ? '99+' : '$unread'),
                   child: const Icon(Icons.chat_bubble_outline_rounded),
                 ),
                 selectedIcon: Badge(
                   isLabelVisible: unread > 0,
-                  label: Text('$unread'),
+                  label: Text(unread > 99 ? '99+' : '$unread'),
                   child: const Icon(Icons.chat_bubble_rounded),
                 ),
                 label: strings.navChats,

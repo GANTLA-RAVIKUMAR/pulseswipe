@@ -209,14 +209,14 @@ void main() {
   });
 
   group('Notifications and DM list widgets', () {
-    testWidgets('NotificationsPage renders items and marks all read', (
+    testWidgets('the Notifications tab renders items and marks all read', (
       tester,
     ) async {
       final s = AppState();
       s.ingestRemoteNotification(
         AppNotification(
           id: 'n-ui-1',
-          kind: NotificationKind.dm,
+          kind: NotificationKind.reaction,
           title: 'Priya Nair',
           body: 'Check this update',
           targetId: 'u-priya',
@@ -228,7 +228,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: PulseTheme.data(),
-          home: NotificationsPage(state: s),
+          home: Scaffold(body: NotificationsView(state: s)),
         ),
       );
       await tester.pump();
@@ -277,20 +277,67 @@ void main() {
       },
     );
 
-    testWidgets('Feed shows notification bell without overflow at 320x568', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(960, 1704); // 320x568 logical
-      tester.view.devicePixelRatio = 3.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets('Chats counts both and has a tab for each', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final s = AppState();
+      s.ingestRemoteDm(
+        seedDummyUsers.first.id,
+        DmMessage(
+          id: 'dm-tabs',
+          fromMe: false,
+          text: 'Hello!',
+          createdAt: DateTime.now().toUtc(),
+        ),
+      );
+      s.ingestRemoteNotification(
+        AppNotification(
+          id: 'n-tabs',
+          kind: NotificationKind.news,
+          title: 'Big story',
+          body: 'Read it now',
+          createdAt: DateTime.now().toUtc(),
+        ),
+      );
+      // The message also made an alert, but counts once.
+      expect(s.chatsBadgeCount, 2);
+      expect(s.activity.single.id, 'n-tabs');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PulseTheme.data(),
+          home: DmListPage(state: s),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Search people'), findsOneWidget);
+      expect(find.text('Big story'), findsNothing);
+      await tester.tap(find.text('Notifications'));
+      await tester.pumpAndSettle();
+      expect(find.text('Big story'), findsOneWidget);
+      expect(find.text('Search people'), findsNothing);
+      await tester.tap(find.text('Mark all read'));
+      await tester.pump();
+      expect(s.chatsBadgeCount, 1);
+      await tester.tap(find.text('Messages'));
+      await tester.pumpAndSettle();
+      expect(find.text('Search people'), findsOneWidget);
+    });
+
+    testWidgets('the feed has no bell and fits 320x568', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
 
       await tester.pumpWidget(const PulseSwipeApp());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(NotificationBellButton), findsWidgets);
+      expect(find.byIcon(Icons.notifications_none_rounded), findsNothing);
+      expect(find.byIcon(Icons.notifications_active_rounded), findsNothing);
     });
   });
 }

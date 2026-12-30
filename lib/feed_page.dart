@@ -22,7 +22,6 @@ import 'demo_data_generated.dart';
 import 'job_card.dart';
 import 'localization.dart';
 import 'models.dart';
-import 'notifications_page.dart';
 import 'recommendation.dart';
 import 'story_flip.dart';
 import 'theme.dart';
@@ -1575,10 +1574,6 @@ class _FeedPageState extends State<FeedPage> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            NotificationBellButton(
-                              state: state,
-                              color: Colors.white,
-                            ),
                             const ThemeToggleIconButton(color: Colors.white),
                             _topBarButton(
                               icon: Icons.refresh_rounded,
