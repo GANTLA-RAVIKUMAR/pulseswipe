@@ -87,6 +87,8 @@ class _NewsWallState extends State<NewsWall>
         color: wallColor,
         child: LayoutBuilder(
           builder: (context, constraints) {
+            // The start screen's text and buttons take the lowest 350 px.
+            final text = (1 - 350 / constraints.maxHeight).clamp(0.2, 0.8);
             final tile = (constraints.maxWidth * 0.44).clamp(140.0, 230.0);
             return Stack(
               fit: StackFit.expand,
@@ -112,18 +114,18 @@ class _NewsWallState extends State<NewsWall>
                     ),
                   ),
                 ),
-                const DecoratedBox(
+                DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [
+                      colors: const [
                         Color(0x400C0A09),
                         Color(0x260C0A09),
                         Color(0xE60C0A09),
                         wallColor,
                       ],
-                      stops: [0, 0.3, 0.58, 0.72],
+                      stops: [0, text * 0.45, text, text + 0.1],
                     ),
                   ),
                 ),
