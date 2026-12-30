@@ -149,10 +149,10 @@ Future<void> _warmOpening(List<NewsCard>? cards, ReaderPrefs reader) async {
   final photo = first.imageUrl ?? '';
   await Future.wait([
     if (photo.isNotEmpty) warmCardPhoto(photo),
-    TranslationService.prepare(reader.language ?? 'English', [
-      first.headline,
-      first.summary,
-    ]).timeout(const Duration(seconds: 2), onTimeout: () {}),
+    TranslationService.prepare(
+      reader.language ?? 'English',
+      first.displayTexts,
+    ).timeout(const Duration(seconds: 2), onTimeout: () {}),
   ]);
 }
 

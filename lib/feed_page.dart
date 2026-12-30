@@ -19,6 +19,7 @@ import 'services/news_repository.dart';
 import 'services/supabase_client.dart';
 import 'demo_data.dart';
 import 'demo_data_generated.dart';
+import 'job_card.dart';
 import 'localization.dart';
 import 'models.dart';
 import 'notifications_page.dart';
@@ -37,6 +38,7 @@ Color categoryColor(NewsCategory category) => switch (category) {
   NewsCategory.sports => Colors.blue,
   NewsCategory.movies => Colors.purple,
   NewsCategory.tech => PulseColors.accent,
+  NewsCategory.jobs => Colors.teal,
   NewsCategory.following => Colors.pink,
   NewsCategory.all => Colors.grey,
 };
@@ -47,6 +49,7 @@ IconData categoryIcon(NewsCategory category) => switch (category) {
   NewsCategory.sports => Icons.sports_cricket_rounded,
   NewsCategory.movies => Icons.movie_rounded,
   NewsCategory.tech => Icons.smartphone_rounded,
+  NewsCategory.jobs => Icons.work_rounded,
   NewsCategory.following => Icons.people_rounded,
   NewsCategory.all => Icons.newspaper_rounded,
 };
@@ -333,7 +336,11 @@ class NewsCardView extends StatelessWidget {
         final useRail = totalH >= 640;
         // The whole story fits without scrolling: the cover gives way down
         // to 320px (what the action rail needs), then the text shrinks.
-        final maxTextHeight = useRail ? totalH - 320 : totalH * 0.55;
+        // Job facts matter more than the photo on short screens.
+        final job = current.job;
+        final maxTextHeight = useRail
+            ? totalH - 320
+            : totalH * (job == null ? 0.55 : 0.68);
         return Column(
           children: [
             // ---- Visual (smaller share: text gets more room) -------------
@@ -633,39 +640,57 @@ class NewsCardView extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  _StoryText(
-                    card: current,
-                    language: state.language,
-                    // Padding, author row, gaps and the button below.
-                    maxHeight: maxTextHeight - 24 - 32 - 8 - 10 - 40,
-                    comfortable: useRail
-                        ? totalH - 352 - 24 - 32 - 8 - 10 - 40
-                        : 0,
-                  ),
+                  // Heights: padding, author row, gaps and the button below.
+                  if (job != null)
+                    JobDetails(
+                      card: current,
+                      job: job,
+                      language: state.language,
+                      maxHeight: maxTextHeight - 24 - 32 - 8 - 10 - 48,
+                    )
+                  else
+                    _StoryText(
+                      card: current,
+                      language: state.language,
+                      maxHeight: maxTextHeight - 24 - 32 - 8 - 10 - 40,
+                      comfortable: useRail
+                          ? totalH - 352 - 24 - 32 - 8 - 10 - 40
+                          : 0,
+                    ),
                   const SizedBox(height: 10),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => SourcePage(
-                            card: current,
+                  Row(
+                    children: [
+                      if (job != null) ...[
+                        Flexible(
+                          child: ApplyButton(
+                            job: job,
                             language: state.language,
                           ),
                         ),
-                      ),
-                      icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                      label: Text(AppStrings(state.language).readSource),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Theme.of(context)
-                            .colorScheme
-                            .onSurface,
-                        side: BorderSide(
-                          color: Theme.of(context).colorScheme.outline,
+                        const SizedBox(width: 8),
+                      ],
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => SourcePage(
+                              card: current,
+                              language: state.language,
+                            ),
+                          ),
                         ),
-                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                        label: Text(AppStrings(state.language).readSource),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Theme.of(context)
+                              .colorScheme
+                              .onSurface,
+                          side: BorderSide(
+                            color: Theme.of(context).colorScheme.outline,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),
@@ -1134,12 +1159,7 @@ class _FeedPageState extends State<FeedPage> {
       final index = _currentPage + offset;
       if (index < 0 || index >= _display.length) continue;
       final card = _display[index];
-      unawaited(
-        TranslationService.prepare(state.language, [
-          card.headline,
-          card.summary,
-        ]),
-      );
+      unawaited(TranslationService.prepare(state.language, card.displayTexts));
       final url = card.imageUrl ?? '';
       if (url.isEmpty) continue;
       unawaited(precacheImage(cardPhoto(url), context, onError: (_, _) {}));
@@ -1611,20 +1631,29 @@ class SourcePage extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  TranslatedText(
-                    card.headline,
-                    language: language,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
+                  if (card.job case final job?) ...[
+                    JobDetails(card: card, job: job, language: language),
+                    const SizedBox(height: 14),
+                    Text(
+                      AppStrings(language).t('job_warning'),
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  TranslatedText(
-                    card.summary,
-                    language: language,
-                    style: const TextStyle(fontSize: 15, height: 1.4),
-                  ),
+                  ] else ...[
+                    TranslatedText(
+                      card.headline,
+                      language: language,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TranslatedText(
+                      card.summary,
+                      language: language,
+                      style: const TextStyle(fontSize: 15, height: 1.4),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -1665,6 +1694,10 @@ class SourcePage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          if (card.job case final job?) ...[
+            ApplyButton(job: job, language: language),
+            const SizedBox(height: 12),
+          ],
           if ((card.sourceUrl ?? '').isNotEmpty) ...[
             FilledButton.icon(
               onPressed: () async {

@@ -377,6 +377,7 @@ class SupabaseNewsRepository implements NewsRepository {
       imageUrl: row['image_url'] as String?,
       imageCredit: row['image_credit'] as String?,
       sourceUrl: row['source_url'] as String?,
+      job: category == NewsCategory.jobs ? JobInfo.fromJson(row['job']) : null,
     );
   }
 }

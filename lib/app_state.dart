@@ -474,7 +474,8 @@ class AppState extends ChangeNotifier {
       TranslationService.prepare(value, [
         for (final card in (upcomingCards?.call() ?? const <NewsCard>[]).take(
           2,
-        )) ...[card.headline, card.summary],
+        ))
+          ...card.displayTexts,
       ]),
     ]).timeout(const Duration(seconds: 4), onTimeout: () => const []);
     setLanguage(value);

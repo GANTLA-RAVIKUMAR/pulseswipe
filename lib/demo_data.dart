@@ -7,7 +7,7 @@
 
 import 'models.dart';
 
-const List<NewsCard> seedCards = [
+final List<NewsCard> seedCards = [
   // ------------------------------------------------------------- Local
   NewsCard(
     id: 'local-metro',
@@ -263,6 +263,27 @@ const List<NewsCard> seedCards = [
     shareCount: 456,
     coverIndex: 1,
   ),
+  NewsCard(
+    id: 'demo-job-1',
+    category: NewsCategory.jobs,
+    headline: 'State Power Company Hiring 637 Electricians and Clerks',
+    summary: 'A state power transmission company is hiring for 637 posts of assistant attendants, junior engineers and clerks. Candidates need an ITI certificate, a diploma or a degree, depending on the post. Applications open online on the fifth of January and close on the fourth of February. Selection is through a computer based test, followed by document checks for those who qualify at the first stage.',
+    sourceTag: 'AI Digest',
+    authorHandle: '@demo_jobs',
+    authorName: 'Demo Jobs',
+    timeLabel: '1h ago',
+    vScore: 60,
+    tags: ['jobs', 'electricity', 'government'],
+    job: JobInfo(
+      role: 'Assistant Attendant, Junior Engineer, Clerk',
+      vacancies: 637,
+      eligibility: 'ITI, diploma or degree by post; age 18 to 37',
+      startDate: DateTime(2027, 1, 5),
+      lastDate: DateTime(2027, 2, 4),
+      fee: 'General \u20b9500, SC/ST \u20b9250',
+      applyUrl: 'https://example.org/',
+    ),
+  ),
 ];
 
 /// Frequent DM contacts shown in the 1-tap share sheet (PRD section C).
@@ -383,6 +404,7 @@ const Map<NewsCategory, List<CardComment>> categoryCommentPool = {
       timeLabel: '40m',
     ),
   ],
+  NewsCategory.jobs: [],
   NewsCategory.tech: [
     CardComment(
       id: 'c-tech-1',

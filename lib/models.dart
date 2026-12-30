@@ -55,13 +55,15 @@ String? storyIdFromLink(Uri uri) {
 const Duration feedMaxAge = Duration(days: 7);
 
 /// Whether [card] still belongs in the feed (undated demo cards always do).
+/// A job leaves it when applications close.
 bool isFeedFresh(NewsCard card, {DateTime? now}) {
   final created = card.createdAt;
   if (created == null) return true;
+  if (card.job?.isClosed(now: now) ?? false) return false;
   return (now ?? DateTime.now()).difference(created) <= feedMaxAge;
 }
 
-enum NewsCategory { all, local, stock, sports, movies, tech, following }
+enum NewsCategory { all, local, stock, sports, movies, tech, jobs, following }
 
 extension NewsCategoryLabel on NewsCategory {
   String get label => switch (this) {
@@ -71,6 +73,7 @@ extension NewsCategoryLabel on NewsCategory {
     NewsCategory.sports => 'Sports',
     NewsCategory.movies => 'Movies',
     NewsCategory.tech => 'Tech',
+    NewsCategory.jobs => 'Jobs',
     NewsCategory.following => 'Following',
   };
 }
@@ -82,7 +85,65 @@ const List<NewsCategory> realCategories = [
   NewsCategory.sports,
   NewsCategory.movies,
   NewsCategory.tech,
+  NewsCategory.jobs,
 ];
+
+/// The facts of a job opening. Null means the source did not say.
+class JobInfo {
+  const JobInfo({
+    required this.role,
+    this.eligibility,
+    required this.lastDate,
+    required this.applyUrl,
+    this.vacancies,
+    this.startDate,
+    this.fee,
+    this.online = true,
+  });
+
+  final String role;
+  final String? eligibility;
+  final int? vacancies;
+  final DateTime? startDate;
+
+  /// Last day to apply.
+  final DateTime lastDate;
+  final String? fee;
+
+  /// The employer's own application page or website.
+  final String applyUrl;
+
+  /// False when the form goes by post; [applyUrl] is then just the website.
+  final bool online;
+
+  bool isClosed({DateTime? now}) => !(now ?? DateTime.now()).isBefore(
+    DateTime(lastDate.year, lastDate.month, lastDate.day + 1),
+  );
+
+  /// Null when [json] is not a complete opening with a web link.
+  static JobInfo? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final role = json['role'];
+    final lastDate = DateTime.tryParse('${json['last_date']}');
+    final applyUrl = json['apply_url'];
+    if (role is! String || lastDate == null || applyUrl is! String) return null;
+    if (!applyUrl.startsWith(RegExp('https?://'))) return null;
+    String? text(String key) => switch (json[key]) {
+      final String value when value.isNotEmpty => value,
+      _ => null,
+    };
+    return JobInfo(
+      role: role,
+      eligibility: text('eligibility'),
+      vacancies: (json['vacancies'] as num?)?.toInt(),
+      startDate: DateTime.tryParse('${json['start_date']}'),
+      lastDate: lastDate,
+      fee: text('fee'),
+      applyUrl: applyUrl,
+      online: json['online'] != false,
+    );
+  }
+}
 
 class NewsCard {
   const NewsCard({
@@ -108,7 +169,17 @@ class NewsCard {
     this.imageCredit,
     this.sourceUrl,
     this.localImageBytes,
+    this.job,
   });
+
+  /// Set on job openings only.
+  final JobInfo? job;
+
+  /// The texts a feed card shows, to translate ahead.
+  List<String> get displayTexts => switch (job) {
+    null => [headline, summary],
+    final job => [headline, job.role, ?job.eligibility, ?job.fee],
+  };
 
   final String id;
   final NewsCategory category;
@@ -198,6 +269,7 @@ class NewsCard {
       imageCredit: imageCredit,
       sourceUrl: sourceUrl,
       localImageBytes: localImageBytes,
+      job: job,
     );
   }
 }

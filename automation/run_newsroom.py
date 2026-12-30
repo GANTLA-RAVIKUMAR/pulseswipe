@@ -48,11 +48,21 @@ from pathlib import Path
 
 import requests
 
+import jobs
+
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = ROOT / "automation" / "output"
 GENERATED_DART = ROOT / "lib" / "demo_data_generated.dart"
 
-CATEGORIES = ["local", "stock", "sports", "movies", "tech"]
+CATEGORIES = ["local", "stock", "sports", "movies", "tech", "jobs"]
+# What the news editor may choose; jobs have their own editor (jobs.py).
+NEWS_CATEGORIES = CATEGORIES[:-1]
+REGION_NAMES = {
+    "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh", "Chhattisgarh", "Delhi", "Goa", "Gujarat", "Haryana",
+    "Himachal Pradesh", "Jammu and Kashmir", "Jharkhand", "Karnataka", "Kerala", "Ladakh", "Madhya Pradesh", "Maharashtra", "Manipur",
+    "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
+    "Uttar Pradesh", "Uttarakhand", "West Bengal",
+}
 
 # Hard per-call timeout for Gemini (seconds). Without this the SDK call
 # can hang indefinitely — Dec 15-17 scheduled CI runs hung for 6 hours
@@ -86,6 +96,7 @@ FEEDS = [
     {"name": "Indian Express Technology", "url": "https://indianexpress.com/section/technology/feed/", "category": "tech"},
     {"name": "The Hindu Technology", "url": "https://www.thehindu.com/sci-tech/technology/feeder/default.rss", "category": "tech"},
     {"name": "BBC Technology", "url": "https://feeds.bbci.co.uk/news/technology/rss.xml", "category": "tech"},
+    *jobs.JOB_FEEDS,
 ]
 
 # Stories from single states, for readers who told the app where they live.
@@ -136,7 +147,7 @@ EDITOR_SCHEMA = {
     "properties": {
         "headline": {"type": "string"},
         "summary": {"type": "string"},
-        "category": {"type": "string", "enum": CATEGORIES},
+        "category": {"type": "string", "enum": NEWS_CATEGORIES},
         "tags": {"type": "array", "items": {"type": "string"}},
         "location": {"type": ["string", "null"]},
         "image_subjects": {"type": "array", "items": {"type": "string"}},
@@ -321,6 +332,10 @@ def gemini_edit(client, model, story, correction=None):
     )
     if correction:
         prompt += f"\n\nYour previous attempt failed validation: {correction} Rewrite correctly."
+    return gemini_json(client, model, prompt, EDITOR_SCHEMA)
+
+
+def gemini_json(client, model, prompt, schema):
     # Try the configured model first, then a fallback with a separate
     # free-tier quota bucket. With SDK retries disabled (see client
     # creation) a 429 fails fast here instead of sleeping for hours,
@@ -335,7 +350,7 @@ def gemini_edit(client, model, story, correction=None):
                 response_format={
                     "type": "text",
                     "mime_type": "application/json",
-                    "schema": EDITOR_SCHEMA,
+                    "schema": schema,
                 },
                 timeout=GEMINI_TIMEOUT_SECONDS,
             )
@@ -346,6 +361,27 @@ def gemini_edit(client, model, story, correction=None):
             last_exc = exc
             print(f"Gemini[{current_model}] failed ({type(exc).__name__}); trying next model")
     raise last_exc
+
+
+def edit_job(client, model, story):
+    """A card for one job opening, or None with the reason printed."""
+    text, links = jobs.fetch_job_page(story["link"])
+    edited = gemini_json(client, model, jobs.job_prompt(story["title"], text, links), jobs.JOB_SCHEMA)
+    job, problem = jobs.checked_job(edited, text, links)
+    if problem:
+        print(f"SKIP job ({problem}): {story['title'][:70]}")
+        return None
+    state = edited.get("state") if edited.get("state") in REGION_NAMES else None
+    return {
+        "headline": " ".join((edited.get("headline") or "").split()[:12])[:120],
+        "summary": jobs.job_summary(job),
+        "category": "jobs",
+        "tags": ["jobs"] + ([state.lower()] if state else []),
+        "location": state,
+        "image_subjects": edited.get("image_subjects") or [],
+        "needs_review": False,
+        "job": job,
+    }
 
 
 def gemini_search_story(client, model, category):
@@ -409,6 +445,7 @@ TOPIC_PHOTOS = {
     "sports": ["Eden Gardens", "Wankhede Stadium", "Narendra Modi Stadium", "Cricket", "Cricket ball", "M. Chinnaswamy Stadium", "Association football", "Field hockey", "Badminton", "Stadium", "Tennis", "Athletics (sport)", "Volleyball", "Kabaddi"],
     "movies": ["Movie theater", "Movie camera", "Ramoji Film City", "Film crew", "Clapperboard", "Red carpet", "Movie projector", "Popcorn", "Film set", "Raj Mandir Cinema", "Microphone", "Theatre"],
     "tech": ["Smartphone", "Data center", "Laptop", "Semiconductor", "Integrated circuit", "Robot", "Server (computing)", "Printed circuit board", "HITEC City", "Computer keyboard", "Smartwatch", "Artificial satellite", "Optical fiber"],
+    "jobs": ["Secretariat Building, New Delhi", "Office", "Office building", "Library", "Desk", "Vidhana Soudha", "Indian Railways", "Fountain pen", "Computer keyboard", "Classroom"],
 }
 
 # Articles whose photo shows particular strangers, or something unrelated.
@@ -620,7 +657,7 @@ def supabase_recent_cards(url, secret_key, days=14):
     since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     resp = requests.get(
         f"{url.rstrip('/')}/rest/v1/news_cards",
-        params={"select": "headline,source_url,image_credit,created_at", "order": "created_at.desc", "created_at": f"gte.{since}", "limit": "1000"},
+        params={"select": "headline,source_url,image_credit,created_at,job", "order": "created_at.desc", "created_at": f"gte.{since}", "limit": "1000"},
         headers=supabase_headers(secret_key),
         timeout=30,
     )
@@ -671,6 +708,7 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="no Gemini, no Supabase; mock summaries + local JSON only")
     parser.add_argument("--search", action="store_true", help="discover trending stories via Gemini google_search tool instead of RSS")
     parser.add_argument("--instagram", action="store_true", help="also fetch Instagram Reels captions via Apify (needs APIFY_TOKEN)")
+    parser.add_argument("--only", choices=CATEGORIES, help="publish this category only")
     parser.add_argument("--date", default=None, help="override rotation date (YYYY-MM-DD) for testing")
     args = parser.parse_args()
 
@@ -737,7 +775,7 @@ def main() -> int:
         except Exception as exc:
             print(f"Instagram fetch skipped ({type(exc).__name__})")
     if args.search and not args.dry_run:
-        for category in CATEGORIES:
+        for category in NEWS_CATEGORIES:
             try:
                 found = gemini_search_story(client, model, category)
                 stories.append({
@@ -754,6 +792,8 @@ def main() -> int:
     else:
         lanes = {category: [] for category in CATEGORIES}
         for feed in FEEDS:
+            if args.only and feed["category"] != args.only:
+                continue
             try:
                 fetched = fetch_feed(feed)
                 lanes[feed["category"]].append(fetched)
@@ -761,8 +801,9 @@ def main() -> int:
             except Exception as exc:
                 print(f"{feed['name']}: FAILED ({type(exc).__name__})")
         for category in CATEGORIES:
-            stories.extend(fresh_queue(lanes[category]))
-        for region in regions_this_run():
+            queue = fresh_queue(lanes[category])
+            stories.extend(jobs.pick_openings(queue) if category == "jobs" else queue)
+        for region in [] if args.only else regions_this_run():
             fetched = []
             for url in REGION_FEEDS[region]:
                 try:
@@ -782,11 +823,14 @@ def main() -> int:
     seen_urls = set()
     seen_titles = []
     used_photos = set()
+    known_jobs = []
     feed_start = datetime.now(timezone.utc) - FEED_MAX_AGE
     if supabase_url and supabase_secret:
         for row in supabase_recent_cards(supabase_url, supabase_secret):
             seen_urls.add(normalize_url(row.get("source_url")))
             seen_titles.append(row.get("headline") or "")
+            if row.get("job"):
+                known_jobs.append(row["job"])
             if row.get("image_credit") and datetime.fromisoformat(row["created_at"]) >= feed_start:
                 used_photos.add(photo_key(row["image_credit"]))
         seen_urls.discard("")
@@ -813,7 +857,8 @@ def main() -> int:
                 story = queues[category].pop(0)
                 if normalize_url(story["link"]) in seen_urls:
                     continue
-                if any(same_story(story["title"], title) for title in seen_titles):
+                title_of = jobs.title_key if category == "jobs" else str
+                if any(same_story(title_of(story["title"]), title_of(title)) for title in seen_titles):
                     continue
                 attempts[category] += 1
                 return story
@@ -830,7 +875,8 @@ def main() -> int:
         # Enrich short RSS teasers with the linked article text when
         # openly fetchable; skip sources with too little material for
         # the editor to verify (saves Gemini calls on thin teasers).
-        if not args.dry_run and "_premade" not in story:
+        is_job = story["category_hint"] == "jobs"
+        if not args.dry_run and "_premade" not in story and not is_job:
             if len(story.get("description", "")) < 600 and story.get("link", "").startswith("http"):
                 try:
                     enriched = fetch_article_text(story["link"])
@@ -846,6 +892,15 @@ def main() -> int:
         try:
             if args.dry_run:
                 edited = mock_card(story)
+            elif is_job:
+                edited = edit_job(client, model, story)
+                if edited and any(jobs.same_opening(edited["job"], known) for known in known_jobs):
+                    print(f"SKIP job (already published): {story['title'][:70]}")
+                    edited = None
+                if edited is None:
+                    skipped += 1
+                    continue
+                known_jobs.append(edited["job"])
             elif "_premade" in story:
                 edited = story["_premade"]
             else:
@@ -915,6 +970,7 @@ def main() -> int:
             "image_url": image_url,
             "image_credit": image_credit,
             "source_url": story.get("link") or None,
+            "job": edited.get("job"),
             "_feed": story["feed"],
         })
         counts[slot] += 1

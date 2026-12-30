@@ -447,7 +447,10 @@ class _PostNewsPageState extends State<PostNewsPage> {
                   border: OutlineInputBorder(),
                 ),
                 items: [
-                  for (final category in realCategories)
+                  // Jobs come only from the newsroom, which checks their links.
+                  for (final category in realCategories.where(
+                    (c) => c != NewsCategory.jobs,
+                  ))
                     DropdownMenuItem(
                       value: category,
                       child: Row(

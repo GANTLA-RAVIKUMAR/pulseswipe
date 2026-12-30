@@ -15,7 +15,7 @@ const WORKFLOW = "daily-newsroom.yml";
 const SITE = "https://instanews.live";
 const ORIGINS = [SITE, "https://admin.instanews.live"];
 const SESSION_HOURS = 24 * 7;
-const CATEGORIES = ["local", "stock", "sports", "movies", "tech"];
+const CATEGORIES = ["local", "stock", "sports", "movies", "tech", "jobs"];
 
 const env = (name: string) => Deno.env.get(name) ?? "";
 
