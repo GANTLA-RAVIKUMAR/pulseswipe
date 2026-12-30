@@ -89,9 +89,9 @@ FEEDS = [
 ]
 
 # Stories from single states, for readers who told the app where they live.
+# Only sources that answer GitHub's servers (Indian Express and TOI do not).
 _HINDU = "https://www.thehindu.com/news/national/{}/feeder/default.rss"
 _HT = "https://www.hindustantimes.com/feeds/rss/cities/{}-news/rssfeed.xml"
-_IE = "https://indianexpress.com/section/cities/{}/feed/"
 REGION_FEEDS = {
     "Telangana": [_HINDU.format("telangana")],
     "Andhra Pradesh": [_HINDU.format("andhra-pradesh")],
@@ -100,9 +100,9 @@ REGION_FEEDS = {
     "Kerala": [_HINDU.format("kerala")],
     "Maharashtra": [_HT.format("mumbai"), _HT.format("pune")],
     "Delhi": [_HT.format("delhi")],
-    "Uttar Pradesh": [_HT.format("lucknow"), _IE.format("lucknow")],
-    "West Bengal": [_IE.format("kolkata")],
-    "Gujarat": [_IE.format("ahmedabad")],
+    "Uttar Pradesh": [_HT.format("lucknow")],
+    "West Bengal": [_HINDU.format("west-bengal")],
+    "Gujarat": ["https://deshgujarat.com/feed/", _HINDU.format("gujarat")],
     "Punjab": [_HT.format("chandigarh")],
 }
 # One story each from this many states per run, in turn.
