@@ -538,7 +538,9 @@ class NewsCardView extends StatelessWidget {
                         // Reserve the top-bar zone (menu/title/refresh) so
                         // the rail's top button never slides under it.
                         top: 60,
-                        right: 12,
+                        // Centred 36 from the edge, like the refresh button.
+                        right: 2,
+                        width: 68,
                         bottom: 12,
                         child: LayoutBuilder(
                           builder: (context, constraints) {
@@ -1528,8 +1530,8 @@ class _FeedPageState extends State<FeedPage> {
                   // Top bar
                   Positioned(
                     top: MediaQuery.of(context).padding.top + 8,
-                    left: 8,
-                    right: 8,
+                    left: 12,
+                    right: 12,
                     child: Row(
                       children: [
                         _topBarButton(
@@ -1556,16 +1558,10 @@ class _FeedPageState extends State<FeedPage> {
                             ),
                           ),
                         ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const ThemeToggleIconButton(color: Colors.white),
-                            _topBarButton(
-                              icon: Icons.refresh_rounded,
-                              tooltip: 'Refresh feed',
-                              onPressed: () => unawaited(_attemptRefresh()),
-                            ),
-                          ],
+                        _topBarButton(
+                          icon: Icons.refresh_rounded,
+                          tooltip: 'Refresh feed',
+                          onPressed: () => unawaited(_attemptRefresh()),
                         ),
                       ],
                     ),

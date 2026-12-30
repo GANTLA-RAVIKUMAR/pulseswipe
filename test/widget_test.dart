@@ -868,6 +868,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(themeModeNotifier.value, ThemeMode.light);
+    // Only on the Me page, not over the news.
+    expect(find.byTooltip('Switch to night mode'), findsNothing);
+    await tester.tap(find.text('Me'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byTooltip('Switch to night mode'), findsWidgets);
     expect(find.text('System'), findsNothing);
 
@@ -1199,4 +1204,29 @@ void main() {
       0,
     );
   });
+
+  for (final size in const [Size(390, 844), Size(360, 740), Size(412, 915)]) {
+    testWidgets('refresh lines up with the action icons at $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const PulseSwipeApp());
+      await tester.pump();
+      final x = tester.getCenter(find.byIcon(Icons.refresh_rounded)).dx;
+      for (final icon in [
+        Icons.favorite_border_rounded,
+        Icons.mode_comment_outlined,
+        Icons.bookmark_border_rounded,
+        Icons.send_rounded,
+      ]) {
+        final onCard = find.descendant(
+          of: find.byType(StoryFlip),
+          matching: find.byIcon(icon),
+        );
+        expect(tester.getCenter(onCard.first).dx, closeTo(x, 0.5));
+      }
+    });
+  }
 }
