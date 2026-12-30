@@ -1,7 +1,7 @@
 // Feed: the vertical swipe deck (PRD section A) + weighted re-ranking.
 //
 // Gestures: swipe up/down = next/previous card (PageView),
-// swipe left = open source page, swipe right = category drawer.
+// sideways = the other main pages (main.dart), Read source = source page.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -1414,21 +1414,6 @@ class _FeedPageState extends State<FeedPage> {
                               onPointerSignal: _onPointerSignal,
                               child: GestureDetector(
                                 onDoubleTap: () => _onDoubleTapCard(index),
-                                onHorizontalDragEnd: (details) {
-                                  final velocity = details.primaryVelocity ?? 0;
-                                  if (velocity < -350) {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => SourcePage(
-                                          card: card,
-                                          language: state.language,
-                                        ),
-                                      ),
-                                    );
-                                  } else if (velocity > 350) {
-                                    _drawerKey.currentState?.openDrawer();
-                                  }
-                                },
                                 child: NewsCardView(
                                   card: card,
                                   state: state,
@@ -1650,7 +1635,7 @@ class _FeedPageState extends State<FeedPage> {
 }
 
 // ---------------------------------------------------------------------------
-// Source page (swipe-left destination)
+// Source page (opened by Read source)
 // ---------------------------------------------------------------------------
 
 class SourcePage extends StatelessWidget {

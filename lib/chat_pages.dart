@@ -174,6 +174,8 @@ class _DmListPageState extends State<DmListPage> {
               ),
             ),
             body: TabBarView(
+              // Sideways swipes move between the app's main pages.
+              physics: const NeverScrollableScrollPhysics(),
               children: [
                 Center(
                   child: ConstrainedBox(

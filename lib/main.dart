@@ -317,6 +317,10 @@ class _ShellPageState extends State<_ShellPage> {
   final GlobalKey<ScaffoldState> _rootScaffoldKey = GlobalKey<ScaffoldState>();
   NewsCategory _feedFilter = NewsCategory.all;
   int _index = 0;
+  final PageController _pages = PageController();
+
+  /// How far the finger has pulled past the first page.
+  double _pulledPastStart = 0;
 
   /// Bumped on every drawer choice so the feed re-filters even when the
   /// category itself did not change (goal set, algorithm reset).
@@ -373,9 +377,31 @@ class _ShellPageState extends State<_ShellPage> {
     _filterRequest++;
   });
 
-  void _showFeed() {
-    _state.setFeedTabActive(true);
-    setState(() => _index = 0);
+  void _showFeed() => _pages.jumpToPage(0);
+
+  /// The page changed, by a sideways swipe or from the bottom bar.
+  void _onPageChanged(int index) {
+    // Leaving a form or search closes its keyboard.
+    if (index != 0) FocusManager.instance.primaryFocus?.unfocus();
+    _state.setFeedTabActive(index == 0);
+    setState(() => _index = index);
+  }
+
+  /// News is the first page, so swiping right there opens the menu instead.
+  bool _onPageScroll(ScrollNotification notice) {
+    if (notice.depth != 0 || notice.metrics.axis != Axis.horizontal) {
+      return false;
+    }
+    if (notice is ScrollStartNotification) {
+      _pulledPastStart = 0;
+    } else if (notice is OverscrollNotification && notice.overscroll < 0) {
+      final before = _pulledPastStart;
+      _pulledPastStart -= notice.overscroll;
+      if (before < 48 && _pulledPastStart >= 48) {
+        _rootScaffoldKey.currentState?.openDrawer();
+      }
+    }
+    return false;
   }
 
   void _onStateChanged() {
@@ -428,8 +454,7 @@ class _ShellPageState extends State<_ShellPage> {
           ),
         );
       } else {
-        _state.setFeedTabActive(false);
-        setState(() => _index = 1);
+        _pages.jumpToPage(1);
       }
       return;
     }
@@ -440,6 +465,7 @@ class _ShellPageState extends State<_ShellPage> {
   void dispose() {
     _state.removeListener(_onStateChanged);
     _clockTimer?.cancel();
+    _pages.dispose();
     unawaited(_authSub?.cancel());
     final client = PulseSupabase.client;
     if (client != null) {
@@ -676,35 +702,41 @@ class _ShellPageState extends State<_ShellPage> {
               onResetAlgorithm: () => _requestFilter(NewsCategory.all),
             ),
           ),
-          body: IndexedStack(
-            index: _index,
-            sizing: StackFit.expand,
-            children: [
-              FeedPage(
-                state: _state,
-                drawerScaffoldKey: _rootScaffoldKey,
-                filter: _feedFilter,
-                filterRequest: _filterRequest,
-                onFilterChanged: _onFilterChanged,
-              ),
-              DmListPage(state: _state),
-              PostNewsPage(state: _state, onPublished: _showFeed),
-              SavedPage(state: _state, onBrowseNews: _showFeed),
-              ProfilePage(
-                state: _state,
-                onPostTap: () {
-                  _state.setFeedTabActive(false);
-                  setState(() => _index = 2);
-                },
-              ),
-            ],
+          body: NotificationListener<ScrollNotification>(
+            onNotification: _onPageScroll,
+            child: PageView(
+              controller: _pages,
+              onPageChanged: _onPageChanged,
+              physics: const PageScrollPhysics(parent: ClampingScrollPhysics()),
+              children: [
+                _KeptPage(
+                  child: FeedPage(
+                    state: _state,
+                    drawerScaffoldKey: _rootScaffoldKey,
+                    filter: _feedFilter,
+                    filterRequest: _filterRequest,
+                    onFilterChanged: _onFilterChanged,
+                  ),
+                ),
+                _KeptPage(child: DmListPage(state: _state)),
+                _KeptPage(
+                  child: PostNewsPage(state: _state, onPublished: _showFeed),
+                ),
+                _KeptPage(
+                  child: SavedPage(state: _state, onBrowseNews: _showFeed),
+                ),
+                _KeptPage(
+                  child: ProfilePage(
+                    state: _state,
+                    onPostTap: () => _pages.jumpToPage(2),
+                  ),
+                ),
+              ],
+            ),
           ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _index,
-            onDestinationSelected: (index) {
-              _state.setFeedTabActive(index == 0);
-              setState(() => _index = index);
-            },
+            onDestinationSelected: _pages.jumpToPage,
             destinations: [
               NavigationDestination(
                 icon: Badge(
@@ -748,6 +780,28 @@ class _ShellPageState extends State<_ShellPage> {
         );
       },
     );
+  }
+}
+
+/// Keeps a main page as the reader left it while another one is shown.
+class _KeptPage extends StatefulWidget {
+  const _KeptPage({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeptPage> createState() => _KeptPageState();
+}
+
+class _KeptPageState extends State<_KeptPage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 

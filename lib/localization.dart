@@ -41,7 +41,7 @@ String languageCodeForDisplay(String display) =>
 const Map<String, String> _en = {
   'read_source': 'Read source',
   'save_action': 'Save',
-  'swipe_hint': 'Swipe up/down \u2022 Left: source',
+  'swipe_hint': 'Swipe up/down',
   'nav_news': 'News',
   'nav_chats': 'Chats',
   'nav_post': 'Post',

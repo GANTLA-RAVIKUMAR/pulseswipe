@@ -1152,4 +1152,51 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('All News'), findsOneWidget);
   });
+
+  testWidgets('sideways swipes move between the main pages', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    int page() =>
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+    Future<void> swipe(double dx) async {
+      await tester.flingFrom(const Offset(195, 300), Offset(dx, 0), 1200);
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    for (var expected = 1; expected <= 4; expected++) {
+      await swipe(-250);
+      expect(page(), expected);
+      expect(find.byType(SourcePage), findsNothing);
+    }
+    for (var expected = 3; expected >= 0; expected--) {
+      await swipe(250);
+      expect(page(), expected);
+    }
+    // Before the first page there is only the menu.
+    expect(find.byType(Drawer), findsNothing);
+    await swipe(250);
+    expect(page(), 0);
+    expect(find.byType(Drawer), findsOneWidget);
+  });
+
+  testWidgets('a vertical swipe still turns the story, not the page', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const PulseSwipeApp());
+    await tester.pump();
+    await tester.fling(find.byType(StoryFlip), const Offset(-40, -400), 1500);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      0,
+    );
+  });
 }
