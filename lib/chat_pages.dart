@@ -300,6 +300,10 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     super.initState();
     state.setActiveContact(widget.contact.id);
     state.markContactRead(widget.contact.id);
+    // An alert would cover the message box.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ScaffoldMessenger.of(context).clearSnackBars();
+    });
   }
 
   @override

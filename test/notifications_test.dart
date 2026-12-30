@@ -326,6 +326,42 @@ void main() {
       expect(find.text('Search name or @username'), findsOneWidget);
     });
 
+    testWidgets('an alert never covers the message box', (tester) async {
+      final s = AppState();
+      late BuildContext page;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PulseTheme.data(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                page = context;
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      );
+      ScaffoldMessenger.of(page).showSnackBar(
+        SnackBar(
+          content: const Text('Hello'),
+          action: SnackBarAction(label: 'View', onPressed: () {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Navigator.of(page).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ChatThreadPage(state: s, contact: seedContacts.first),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+      await tester.enterText(find.byType(TextField), 'Reply');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pump();
+      expect(s.threadFor(seedContacts.first.id).single.text, 'Reply');
+    });
+
     testWidgets('the feed has no bell and fits 320x568', (tester) async {
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1;

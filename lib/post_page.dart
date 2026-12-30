@@ -259,7 +259,8 @@ class _PostNewsPageState extends State<PostNewsPage> {
     if (!mounted) return;
     setState(() => _submitting = false);
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(_strings.t('post_done'))));
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(_strings.t('post_done'))));
     widget.onPublished();
   }
 

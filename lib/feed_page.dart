@@ -606,6 +606,7 @@ class NewsCardView extends StatelessWidget {
                                         ..hideCurrentSnackBar()
                                         ..showSnackBar(
                                           SnackBar(
+                                            persist: false,
                                             content: const Text(
                                               'Removed from Saved',
                                             ),
@@ -1041,6 +1042,7 @@ class _FeedPageState extends State<FeedPage> {
     });
     messenger.showSnackBar(
       SnackBar(
+        persist: false,
         content: Text(
           failed
               ? 'Refresh failed — showing cached stories'

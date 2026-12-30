@@ -429,6 +429,7 @@ class _ShellPageState extends State<_ShellPage> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
+            persist: false,
             content: Text(
               alert.body.isEmpty
                   ? alert.title
@@ -503,6 +504,7 @@ class _ShellPageState extends State<_ShellPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+          persist: false,
           duration: const Duration(seconds: 10),
           content: const Text('Get big stories even when the app is closed?'),
           action: SnackBarAction(
