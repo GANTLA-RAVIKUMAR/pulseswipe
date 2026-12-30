@@ -142,7 +142,7 @@ async function status() {
       .like("id", "auto-%").is("archived_at", null).eq("draft", false)
       .order("added_at", { ascending: false }).order("v_score", { ascending: false }).limit(25),
     db.from("news_cards")
-      .select("id,headline,summary,category,added_at,image_url,source_url")
+      .select("id,headline,summary,category,added_at,image_url,source_url,source_tag,author_name,author_handle,location")
       .eq("draft", true).is("archived_at", null)
       .order("added_at", { ascending: false }).order("v_score", { ascending: false }).limit(100),
     db.from("news_cards").select("category").is("archived_at", null).eq("draft", false).gte("created_at", weekAgo).limit(1000),

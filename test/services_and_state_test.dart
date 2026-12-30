@@ -76,16 +76,22 @@ void main() {
       expect(comment.authorHandle, '@reader');
       expect(comment.text, 'Helpful update!');
 
-      final dm = SupabaseNewsRepository.dmFromRow({
-        'id': 'dm-1',
-        'from_me': false,
-        'text': 'Check this out',
-        'news_id': 'db-1',
-        'reactions': {'🔥': 2, '😂': '1'},
-      });
-      expect(dm.reactions['🔥'], 2);
-      expect(dm.reactions['😂'], 1);
-      expect(dm.newsId, 'db-1');
+      final row = {
+        'id': 'm1',
+        'sender': 'me',
+        'recipient': 'friend',
+        'text': 'Hi',
+        'created_at': '2026-12-30T10:00:00Z',
+        'reactions': {
+          'x': ['me', 'friend'],
+        },
+      };
+      final mine = SupabaseNewsRepository.dmFromRow(row, 'me');
+      expect(mine.fromMe, isTrue);
+      expect(mine.reactions, {'x': 2});
+      expect(SupabaseNewsRepository.partnerOf(row, 'me'), 'friend');
+      expect(SupabaseNewsRepository.dmFromRow(row, 'friend').fromMe, isFalse);
+      expect(SupabaseNewsRepository.partnerOf(row, 'friend'), 'me');
     });
   });
 

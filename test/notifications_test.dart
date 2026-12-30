@@ -312,18 +312,18 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Search people'), findsOneWidget);
+      expect(find.text('Search name or @username'), findsOneWidget);
       expect(find.text('Big story'), findsNothing);
       await tester.tap(find.text('Notifications'));
       await tester.pumpAndSettle();
       expect(find.text('Big story'), findsOneWidget);
-      expect(find.text('Search people'), findsNothing);
+      expect(find.text('Search name or @username'), findsNothing);
       await tester.tap(find.text('Mark all read'));
       await tester.pump();
       expect(s.chatsBadgeCount, 1);
       await tester.tap(find.text('Messages'));
       await tester.pumpAndSettle();
-      expect(find.text('Search people'), findsOneWidget);
+      expect(find.text('Search name or @username'), findsOneWidget);
     });
 
     testWidgets('the feed has no bell and fits 320x568', (tester) async {

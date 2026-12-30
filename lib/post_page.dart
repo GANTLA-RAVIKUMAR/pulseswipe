@@ -2,8 +2,8 @@
 //
 // One quiet page: headline, story, photo, category and place, then Post.
 // A local rule-based check (length rules, banned-word
-// list, and duplicate-headline check) runs before the card joins the feed
-// with a "User Submitted" badge. When Supabase is configured, the cover
+// list, and duplicate-headline check) runs first; then the post waits on the
+// admin site and joins the feed, marked "User Submitted", once published. When Supabase is configured, the cover
 // photo uploads to `news-media` and the card saves to `news_cards`.
 
 import 'package:flutter/material.dart';
@@ -14,6 +14,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 
 import 'app_state.dart';
+import 'login_page.dart';
+import 'services/auth_service.dart';
 import 'services/news_repository.dart';
 import 'services/supabase_client.dart';
 import 'services/username_rules.dart';
@@ -193,7 +195,7 @@ class _PostNewsPageState extends State<PostNewsPage> {
       if (client != null) {
         try {
           final path =
-              'posts/${DateTime.now().millisecondsSinceEpoch}.$_photoExt';
+              'posts/${PulseAuth.userId}/${DateTime.now().millisecondsSinceEpoch}.$_photoExt';
           await client.storage
               .from('news-media')
               .uploadBinary(
@@ -233,21 +235,23 @@ class _PostNewsPageState extends State<PostNewsPage> {
       localImageBytes: _photoBytes,
     );
 
-    var card = draft;
     final client = PulseSupabase.client;
-    if (client != null) {
+    if (client == null) {
+      widget.state.addUserCard(draft);
+    } else {
       try {
-        final persisted = await SupabaseNewsRepository(client)
-            .insertCitizenCard(draft);
-        card = persisted.copyWith(createdAt: persisted.createdAt ?? now);
+        await SupabaseNewsRepository(client)
+            .submitPost(card: draft, state: state);
       } catch (e) {
-        debugPrint('Citizen post insert failed: $e');
-        keepDraft(_strings.t('post_failed'));
+        debugPrint('Post failed: $e');
+        keepDraft(
+          _strings.t(
+            '$e'.contains('daily limit') ? 'post_limit' : 'post_failed',
+          ),
+        );
         return;
       }
     }
-
-    widget.state.addUserCard(card);
     _headlineController.clear();
     _summaryController.clear();
     _photoBytes = null;
@@ -323,7 +327,22 @@ class _PostNewsPageState extends State<PostNewsPage> {
       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.state,
+    builder: (context, _) => PulseAuth.isAvailable && !PulseAuth.isSignedIn
+        ? Scaffold(
+            appBar: AppBar(title: Text(_strings.postNewsTitle)),
+            body: SignInPrompt(
+              icon: Icons.edit_note_rounded,
+              title: _strings.t('signin_post'),
+              text: _strings.t('post_note'),
+              language: widget.state.language,
+            ),
+          )
+        : _composer(context),
+  );
+
+  Widget _composer(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final sub = scheme.onSurfaceVariant;

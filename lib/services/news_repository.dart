@@ -132,32 +132,22 @@ class SupabaseNewsRepository implements NewsRepository {
     return cards;
   }
 
-  /// Inserts a citizen-submitted card into `public.news_cards`
-  /// (allowed for anon/authenticated when `source_tag = 'User Submitted'`).
-  Future<NewsCard> insertCitizenCard(NewsCard card) async {
-    final payload = {
-      'id': card.id,
-      'category': card.category.name,
-      'headline': card.headline,
-      'summary': card.summary,
-      'source_tag': 'User Submitted',
-      'author_handle': card.authorHandle,
-      'author_name': card.authorName,
-      'time_label': 'now',
-      'v_score': card.vScore,
-      'tags': card.tags,
-      'location': card.location,
-      'cover_index': card.coverIndex,
-      'image_url': card.imageUrl,
-      'image_credit': card.imageCredit,
-      'source_url': card.sourceUrl,
-    };
-    final row = await _client
-        .from('news_cards')
-        .insert(payload)
-        .select()
-        .single();
-    return cardFromRow(row);
+  /// Sends a reader's post to the admin, who publishes or discards it.
+  Future<void> submitPost({
+    required NewsCard card,
+    required String? state,
+  }) async {
+    await _client.rpc(
+      'submit_post',
+      params: {
+        'p_headline': card.headline,
+        'p_summary': card.summary,
+        'p_category': card.category.name,
+        'p_location': card.location,
+        'p_state': state,
+        'p_image_url': card.imageUrl,
+      },
+    );
   }
 
   /// Loads comments attached to [cardId], oldest -> newest.
@@ -204,60 +194,90 @@ class SupabaseNewsRepository implements NewsRepository {
     });
   }
 
-  /// Loads the latest [limit] DM messages grouped by `contact_id` (oldest → newest).
-  Future<Map<String, List<DmMessage>>> fetchDmMessages({
-    int limit = 300,
-  }) async {
+  /// The reader's latest messages by chat partner, oldest first. The database
+  /// returns only messages they sent or received.
+  Future<Map<String, List<DmMessage>>> fetchChats(String me) async {
     final rows = await _client
-        .from('dm_messages')
+        .from('chat_messages')
         .select()
         .order('created_at', ascending: false)
-        .limit(limit.clamp(1, 1000));
-    final grouped = <String, List<DmMessage>>{};
+        .limit(1000);
+    final chats = <String, List<DmMessage>>{};
     for (final row in rows.reversed) {
-      final contactId = row['contact_id'] as String?;
-      if (contactId == null || contactId.isEmpty) continue;
-      grouped.putIfAbsent(contactId, () => []).add(dmFromRow(row));
+      chats.putIfAbsent(partnerOf(row, me), () => []).add(dmFromRow(row, me));
     }
-    return grouped;
+    return chats;
   }
 
-  /// Inserts a DM message (or shared news card) into `public.dm_messages`.
-  Future<void> insertDmMessage(String contactId, DmMessage message) async {
-    await _client.from('dm_messages').insert({
+  /// The other person in a chat message.
+  static String partnerOf(Map<String, dynamic> row, String me) =>
+      '${row['sender'] == me ? row['recipient'] : row['sender']}';
+
+  Future<void> sendChatMessage(String to, DmMessage message) async {
+    await _client.from('chat_messages').insert({
       'id': message.id,
-      'contact_id': contactId,
-      'from_me': message.fromMe,
+      'recipient': to,
       'text': message.text,
       'news_id': message.newsId,
-      'reactions': message.reactions,
     });
   }
 
-  /// Atomically increments/decrements a DM reaction via Postgres RPC.
-  /// Falls back to direct `reactions` column update if RPC is not deployed yet.
-  Future<Map<String, int>?> toggleDmReactionRpc(
+  Future<Map<String, int>> react(
     String messageId,
-    String emoji,
-    int delta,
-    Map<String, int> fallbackReactions,
-  ) async {
-    try {
-      final res = await _client.rpc(
-        'toggle_dm_reaction',
-        params: {'p_message_id': messageId, 'p_emoji': emoji, 'p_delta': delta},
-      );
-      if (res is Map) {
-        return {
-          for (final entry in res.entries)
-            entry.key.toString(): _int(entry.value),
-        };
-      }
-      return null;
-    } catch (_) {
-      await updateDmReactions(messageId, fallbackReactions);
-      return null;
-    }
+    String emoji, {
+    required bool on,
+  }) async => reactionCounts(
+    await _client.rpc(
+      'react_to_chat_message',
+      params: {'p_message': messageId, 'p_emoji': emoji, 'p_on': on},
+    ),
+  );
+
+  static DemoContact _personFromRow(Map<String, dynamic> row) {
+    final handle = row['handle'] as String? ?? '';
+    return DemoContact(
+      id: row['auth_uid'] as String,
+      name: row['name'] as String? ?? handle,
+      handle: handle,
+      colorSeed: handle.length,
+    );
+  }
+
+  /// Signed-up readers with these account ids.
+  Future<List<DemoContact>> fetchPeople(Iterable<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final rows = await _client
+        .from('profiles')
+        .select('auth_uid,name,handle')
+        .inFilter('auth_uid', ids.toList());
+    return rows.map(_personFromRow).toList();
+  }
+
+  /// The latest readers to sign up.
+  Future<List<DemoContact>> fetchNewestPeople() async {
+    final rows = await _client
+        .from('profiles')
+        .select('auth_uid,name,handle')
+        .not('auth_uid', 'is', null)
+        .order('created_at', ascending: false)
+        .limit(15);
+    return rows.map(_personFromRow).toList();
+  }
+
+  /// Signed-up readers whose name or username contains [query].
+  Future<List<DemoContact>> searchPeople(String query) async {
+    // Only letters, digits and spaces reach the filter.
+    final q = query
+        .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N} ]', unicode: true), ' ')
+        .trim();
+    if (q.length < 2) return const [];
+    final rows = await _client
+        .from('profiles')
+        .select('auth_uid,name,handle')
+        .not('auth_uid', 'is', null)
+        .or('name.ilike.%$q%,handle.ilike.%$q%')
+        .limit(20);
+    return rows.map(_personFromRow).toList();
   }
 
   /// Atomically updates `news_cards` counters (`like`, `unlike`, `view`, `share`).
@@ -266,17 +286,6 @@ class SupabaseNewsRepository implements NewsRepository {
       'increment_card_metric',
       params: {'p_card_id': cardId, 'p_metric': metric},
     );
-  }
-
-  /// Persists updated emoji reaction counts for a DM message.
-  Future<void> updateDmReactions(
-    String messageId,
-    Map<String, int> reactions,
-  ) async {
-    await _client
-        .from('dm_messages')
-        .update({'reactions': reactions})
-        .eq('id', messageId);
   }
 
   /// Loads latest notifications newest -> oldest.
@@ -317,23 +326,22 @@ class SupabaseNewsRepository implements NewsRepository {
     );
   }
 
-  static DmMessage dmFromRow(Map<String, dynamic> row) {
-    final rawReactions = row['reactions'];
-    final reactions = <String, int>{};
-    if (rawReactions is Map) {
-      for (final entry in rawReactions.entries) {
-        reactions[entry.key.toString()] = _int(entry.value);
-      }
-    }
-    return DmMessage(
-      id: row['id'] as String? ?? '',
-      fromMe: row['from_me'] as bool? ?? false,
-      text: row['text'] as String?,
-      newsId: row['news_id'] as String?,
-      createdAt: _parseDate(row['created_at']),
-      reactions: reactions,
-    );
-  }
+  /// Emoji -> number of people, from the stored lists of people.
+  static Map<String, int> reactionCounts(Object? stored) => {
+    if (stored is Map)
+      for (final entry in stored.entries)
+        if (entry.value case final List<dynamic> people)
+          '${entry.key}': people.length,
+  };
+
+  static DmMessage dmFromRow(Map<String, dynamic> row, String me) => DmMessage(
+    id: row['id'] as String? ?? '',
+    fromMe: row['sender'] == me,
+    text: row['text'] as String?,
+    newsId: row['news_id'] as String?,
+    createdAt: _parseDate(row['created_at']),
+    reactions: reactionCounts(row['reactions']),
+  );
 
   static DateTime? _parseDate(Object? value) {
     if (value == null) return null;

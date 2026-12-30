@@ -8,6 +8,7 @@
 // comments, and ranking interactions also sync to Postgres.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -560,14 +561,122 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  /// Real readers known to this device: chat partners and search results.
+  final Map<String, DemoContact> _people = {};
+  Timer? _peopleSearch;
+
+  /// Without a database there are only the sample people.
+  static final List<DemoContact> _samplePeople = [
+    ...seedContacts,
+    for (final user in seedDummyUsers) user.toContact(),
+  ];
+
   DemoContact? contactById(String id) {
-    for (final contact in seedContacts) {
-      if (contact.id == id) return contact;
-    }
-    for (final user in seedDummyUsers) {
-      if (user.id == id) return user.toContact();
+    if (PulseSupabase.client != null) return _people[id];
+    for (final person in _samplePeople) {
+      if (person.id == id) return person;
     }
     return null;
+  }
+
+  void addPeople(Iterable<DemoContact> people) {
+    for (final person in people) {
+      _people[person.id] = person;
+    }
+    notifyListeners();
+  }
+
+  /// Chat partners missing from [contactById].
+  Set<String> get unknownPartners =>
+      _threads.keys.where((id) => contactById(id) == null).toSet();
+
+  /// People for a list or the share sheet: chat partners, latest first; with
+  /// a [query] everyone known who matches it (see [searchPeople]).
+  List<DemoContact> peopleFor(String query) {
+    final q = query.trim().toLowerCase().replaceFirst('@', '');
+    final live = PulseSupabase.client != null;
+    final all = live ? _people.values : _samplePeople;
+    if (q.isNotEmpty) {
+      return [
+        for (final person in all)
+          if (person.name.toLowerCase().contains(q) ||
+              person.handle.toLowerCase().contains(q))
+            person,
+      ];
+    }
+    if (!live) return all.toList();
+    DateTime latest(DemoContact person) =>
+        _threads[person.id]!.last.createdAt ?? DateTime(0);
+    return all.where((p) => _threads[p.id]?.isNotEmpty ?? false).toList()
+      ..sort((a, b) => latest(b).compareTo(latest(a)));
+  }
+
+  List<DemoContact> _newest = const [];
+
+  void setNewestPeople(List<DemoContact> people) {
+    _newest = people;
+    addPeople(people);
+  }
+
+  /// New readers to start a chat with; nobody already in the chat list.
+  List<DemoContact> get suggestedPeople => [
+    for (final person in _newest)
+      if (_threads[person.id]?.isEmpty ?? true) person,
+  ];
+
+  /// Newsroom reporters to follow, other ones every day. They publish news
+  /// but nobody would answer a message, so they are not offered for chats.
+  List<DummyUser> get suggestedReporters {
+    final day = DateTime.now().difference(DateTime(2026)).inDays;
+    return [
+      for (var i = 0; i < 8; i++)
+        seedDummyUsers[(day * 8 + i) % seedDummyUsers.length],
+    ];
+  }
+
+  /// Looks [query] up among all signed-up readers once typing pauses.
+  void searchPeople(String query) {
+    _peopleSearch?.cancel();
+    final client = PulseSupabase.client;
+    if (client == null) return;
+    _peopleSearch = Timer(const Duration(milliseconds: 350), () async {
+      try {
+        final found = await SupabaseNewsRepository(client).searchPeople(query);
+        final me = client.auth.currentUser?.id;
+        addPeople(found.where((p) => p.id != me));
+      } catch (e) {
+        debugPrint('People search failed: $e');
+      }
+    });
+  }
+
+  /// Forgets everything private when the reader signs out.
+  void clearChats() {
+    _threads.clear();
+    _people.clear();
+    _newest = const [];
+    _notifications.removeWhere((n) => n.kind == NotificationKind.dm);
+    notifyListeners();
+  }
+
+  static final math.Random _random = math.Random.secure();
+
+  /// A random (version 4) UUID.
+  static String _newMessageId() {
+    final bytes = List.generate(16, (_) => _random.nextInt(256));
+    bytes[6] = bytes[6] & 0x0f | 0x40;
+    bytes[8] = bytes[8] & 0x3f | 0x80;
+    final hex = [for (final b in bytes) b.toRadixString(16).padLeft(2, '0')];
+    return [
+      for (final (from, to) in const [
+        (0, 4),
+        (4, 6),
+        (6, 8),
+        (8, 10),
+        (10, 16),
+      ])
+        hex.sublist(from, to).join(),
+    ].join('-');
   }
 
   void _replaceCard(NewsCard updated) {
@@ -786,7 +895,7 @@ class AppState extends ChangeNotifier {
     _replaceCard(card.copyWith(shareCount: card.shareCount + 1));
     final now = DateTime.now().toUtc();
     final message = DmMessage(
-      id: 'dm-${now.microsecondsSinceEpoch}',
+      id: _newMessageId(),
       fromMe: true,
       newsId: card.id,
       text: (note == null || note.trim().isEmpty) ? null : note.trim(),
@@ -808,7 +917,7 @@ class AppState extends ChangeNotifier {
     if (trimmed.isEmpty && replyToNewsId == null) return;
     final now = DateTime.now().toUtc();
     final message = DmMessage(
-      id: 'dm-${now.microsecondsSinceEpoch}',
+      id: _newMessageId(),
       fromMe: true,
       text: trimmed.isEmpty ? null : trimmed,
       newsId: replyToNewsId,
@@ -822,39 +931,30 @@ class AppState extends ChangeNotifier {
   /// Toggles an emoji reaction on a DM message and syncs atomically to Supabase.
   void toggleDmReaction(String contactId, DmMessage message, String emoji) {
     final key = '${message.id}|$emoji';
-    final int delta;
-    if (_reactedMessageKeys.contains(key)) {
+    final on = !_reactedMessageKeys.contains(key);
+    if (on) {
+      _reactedMessageKeys.add(key);
+      message.reactions[emoji] = (message.reactions[emoji] ?? 0) + 1;
+    } else {
       _reactedMessageKeys.remove(key);
-      delta = -1;
       final count = (message.reactions[emoji] ?? 1) - 1;
       if (count <= 0) {
         message.reactions.remove(emoji);
       } else {
         message.reactions[emoji] = count;
       }
-    } else {
-      _reactedMessageKeys.add(key);
-      delta = 1;
-      message.reactions[emoji] = (message.reactions[emoji] ?? 0) + 1;
     }
     unawaited(_persistSet(_prefReactedKeys, _reactedMessageKeys));
     final client = PulseSupabase.client;
     if (client != null) {
       unawaited(
         SupabaseNewsRepository(client)
-            .toggleDmReactionRpc(
-              message.id,
-              emoji,
-              delta,
-              Map<String, int>.from(message.reactions),
-            )
-            .then((serverReactions) {
-              if (serverReactions != null) {
-                message.reactions
-                  ..clear()
-                  ..addAll(serverReactions);
-                notifyListeners();
-              }
+            .react(message.id, emoji, on: on)
+            .then((counts) {
+              message.reactions
+                ..clear()
+                ..addAll(counts);
+              notifyListeners();
             })
             .catchError((Object e) {
               debugPrint('DM reaction sync failed: $e');
@@ -864,7 +964,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Applies a remote realtime reaction UPDATE from `public.dm_messages`.
+  /// Applies a remote realtime reaction UPDATE from `public.chat_messages`.
   void updateRemoteDmReactions(
     String contactId,
     String messageId,
@@ -885,10 +985,12 @@ class AppState extends ChangeNotifier {
     if (client == null) return;
     unawaited(
       SupabaseNewsRepository(client)
-          .insertDmMessage(contactId, message)
+          .sendChatMessage(contactId, message)
           .catchError((Object e) {
             debugPrint('DM sync failed: $e');
-            setSyncError('Message kept on this device only (sync failed).');
+            _threads[contactId]?.removeWhere((m) => m.id == message.id);
+            setSyncError('Message not sent. Please try again.');
+            notifyListeners();
           }),
     );
   }
@@ -901,7 +1003,7 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  /// Replaces/merges DM history loaded from Supabase (`public.dm_messages`).
+  /// Replaces/merges DM history loaded from Supabase (`public.chat_messages`).
   /// Messages are deduped by [DmMessage.id].
   void loadRemoteDms(Map<String, List<DmMessage>> remote) {
     var changed = false;

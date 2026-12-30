@@ -99,6 +99,75 @@ class GoogleButton extends StatelessWidget {
   );
 }
 
+/// Shown in place of a page that needs an account.
+class SignInPrompt extends StatelessWidget {
+  const SignInPrompt({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.text,
+    required this.language,
+  });
+
+  final IconData icon;
+  final String title;
+  final String text;
+  final String language;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Icon(icon, size: 44, color: theme.colorScheme.onSurfaceVariant),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                text,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 20),
+              GoogleButton(
+                label: AppStrings(language).continueGoogle,
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  try {
+                    await PulseAuth.signInWithGoogle();
+                  } catch (e) {
+                    debugPrint('Google sign-in failed: $e');
+                    messenger.showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Google sign-in failed. Please try again.',
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class LoginPage extends StatelessWidget {
   const LoginPage({super.key, this.language = 'English'});
 

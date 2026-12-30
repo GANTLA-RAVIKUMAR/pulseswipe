@@ -2,14 +2,15 @@
 // rich shared news cards, emoji reactions, and reply-to-a-card.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_state.dart';
-import 'demo_data.dart';
-import 'demo_data_generated.dart';
 import 'feed_page.dart';
 import 'localization.dart';
+import 'login_page.dart';
 import 'models.dart';
 import 'notifications_page.dart';
+import 'services/auth_service.dart';
 import 'theme.dart';
 import 'user_profile_page.dart';
 
@@ -39,20 +40,7 @@ class _DmListPageState extends State<DmListPage> {
     super.dispose();
   }
 
-  bool _matches(String name, String handle, String city) {
-    final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return true;
-    return name.toLowerCase().contains(q) ||
-        handle.toLowerCase().contains(q) ||
-        city.toLowerCase().contains(q);
-  }
-
-  Widget _contactTile(
-    BuildContext context,
-    DemoContact contact, {
-    String? fallbackSubtitle,
-    bool showChevron = false,
-  }) {
+  Widget _contactTile(BuildContext context, DemoContact contact) {
     final unread = state.unreadFor(contact);
     final muted = state.isMuted(contact.id);
     final preview = state.lastPreviewFor(contact);
@@ -62,9 +50,7 @@ class _DmListPageState extends State<DmListPage> {
         contact.handle,
         preview,
         ?time,
-      ] else if (fallbackSubtitle != null)
-        fallbackSubtitle
-      else
+      ] else
         contact.handle,
     ];
     return ListTile(
@@ -115,7 +101,7 @@ class _DmListPageState extends State<DmListPage> {
                 ),
               ),
             )
-          : (showChevron ? const Icon(Icons.chevron_right_rounded) : null),
+          : null,
       onTap: () {
         state.markContactRead(contact.id);
         Navigator.of(context).push(
@@ -126,6 +112,11 @@ class _DmListPageState extends State<DmListPage> {
       },
     );
   }
+
+  Widget _sectionTitle(String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
+    child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+  );
 
   Widget _tab(String label, int unread) => Tab(
     child: Row(
@@ -150,12 +141,7 @@ class _DmListPageState extends State<DmListPage> {
     return AnimatedBuilder(
       animation: state,
       builder: (context, _) {
-        final visibleContacts = seedContacts
-            .where((c) => _matches(c.name, c.handle, ''))
-            .toList();
-        final visibleUsers = seedDummyUsers
-            .where((u) => _matches(u.name, u.handle, u.city))
-            .toList();
+        final people = state.peopleFor(_query);
         final strings = AppStrings(state.language);
         return DefaultTabController(
           length: 2,
@@ -177,81 +163,102 @@ class _DmListPageState extends State<DmListPage> {
               // Sideways swipes move between the app's main pages.
               physics: const NeverScrollableScrollPhysics(),
               children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 680),
-                    child: ListView(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                          child: TextField(
-                            controller: _searchController,
-                            decoration: InputDecoration(
-                              labelText: 'Search people',
-                              hintText: 'Name, @handle or city',
-                              prefixIcon: const Icon(Icons.search_rounded),
-                              suffixIcon: _query.isEmpty
-                                  ? null
-                                  : IconButton(
-                                      tooltip: 'Clear search',
-                                      icon: const Icon(Icons.clear_rounded),
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        setState(() => _query = '');
-                                      },
-                                    ),
-                            ),
-                            onChanged: (value) =>
-                                setState(() => _query = value),
-                          ),
-                        ),
-                        for (final contact in visibleContacts)
-                          _contactTile(context, contact),
-                        if (visibleContacts.isEmpty && visibleUsers.isEmpty)
+                if (PulseAuth.isAvailable && !PulseAuth.isSignedIn)
+                  SignInPrompt(
+                    icon: Icons.lock_outline_rounded,
+                    title: strings.t('signin_chat'),
+                    text: strings.t('signin_chat_sub'),
+                    language: state.language,
+                  )
+                else
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 680),
+                      child: ListView(
+                        children: [
                           Padding(
-                            padding: const EdgeInsets.all(32),
-                            child: Text(
-                              'No people match your search.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: sub),
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                            child: TextField(
+                              controller: _searchController,
+                              decoration: InputDecoration(
+                                hintText: strings.t('search_people'),
+                                prefixIcon: const Icon(Icons.search_rounded),
+                                suffixIcon: _query.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        tooltip: 'Clear search',
+                                        icon: const Icon(Icons.clear_rounded),
+                                        onPressed: () {
+                                          _searchController.clear();
+                                          setState(() => _query = '');
+                                        },
+                                      ),
+                              ),
+                              onChanged: (value) {
+                                setState(() => _query = value);
+                                state.searchPeople(value);
+                              },
                             ),
                           ),
-                        if (visibleUsers.isNotEmpty) ...[
-                          const Divider(height: 1),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Suggested people',
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                    color: ink,
+                          for (final person in people)
+                            _contactTile(context, person),
+                          if (people.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.all(32),
+                              child: Text(
+                                _query.trim().isEmpty
+                                    ? strings.t('no_chats')
+                                    : strings.nothingFoundFor(_query.trim()),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: sub),
+                              ),
+                            ),
+                          if (_query.trim().isEmpty) ...[
+                            if (state.suggestedPeople.isNotEmpty)
+                              _sectionTitle(strings.t('suggested_people')),
+                            for (final person in state.suggestedPeople)
+                              _contactTile(context, person),
+                            _sectionTitle(strings.t('suggested_reporters')),
+                            for (final reporter in state.suggestedReporters)
+                              ListTile(
+                                leading: ContactAvatar(
+                                  name: reporter.name,
+                                  colorSeed: reporter.handle.length,
+                                  radius: 22,
+                                ),
+                                title: Text(
+                                  reporter.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Tap to message, or find them when sharing a story.',
-                                  style: TextStyle(fontSize: 12.5, color: sub),
+                                subtitle: Text(
+                                  reporter.favoriteCategories
+                                      .map(strings.categoryLabel)
+                                      .join(', '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                              ],
-                            ),
-                          ),
+                                trailing: FollowButton(
+                                  state: state,
+                                  handle: reporter.handle,
+                                ),
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => UserProfilePage(
+                                      handle: reporter.handle,
+                                      state: state,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ],
-                        for (final user in visibleUsers)
-                          _contactTile(
-                            context,
-                            user.toContact(),
-                            fallbackSubtitle:
-                                '${user.handle} • ${user.city} • ${user.favoriteLabels}',
-                            showChevron: true,
-                          ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
                 Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 680),
@@ -464,6 +471,9 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                           Expanded(
                             child: TextField(
                               controller: _controller,
+                              inputFormatters: [
+                                LengthLimitingTextInputFormatter(2000),
+                              ],
                               decoration: const InputDecoration(
                                 labelText: 'Message',
                                 hintText: 'Type a message…',

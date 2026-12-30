@@ -327,6 +327,12 @@ class _ShellPageState extends State<_ShellPage> {
   int _filterRequest = 0;
   Timer? _clockTimer;
   RealtimeChannel? _dmChannel;
+
+  /// Account whose chats are loaded.
+  String? _chatsOf;
+
+  /// Read marks and saved lists; chats load after them.
+  late final Future<void> _localState = _state.loadLocalState();
   RealtimeChannel? _commentsChannel;
   RealtimeChannel? _notificationsChannel;
   StreamSubscription<dynamic>? _authSub;
@@ -349,9 +355,11 @@ class _ShellPageState extends State<_ShellPage> {
       if (event.event == AuthChangeEvent.signedIn ||
           event.event == AuthChangeEvent.initialSession) {
         unawaited(_loadOwnProfile());
+        unawaited(_startChats());
       } else if (event.event == AuthChangeEvent.signedOut) {
         ProfileService.forget();
         _state.clearOwnProfile();
+        _stopChats();
       }
     });
   }
@@ -360,9 +368,9 @@ class _ShellPageState extends State<_ShellPage> {
   /// notifications so old messages never flash falsely unread.
   Future<void> _bootstrapAsync() async {
     await _loadOwnProfile();
-    await _state.loadLocalState();
+    await _localState;
     await Future.wait([
-      _loadAndSubscribeDms(),
+      _startChats(),
       _loadAndSubscribeComments(),
       _loadAndSubscribeNotifications(),
     ]);
@@ -578,48 +586,94 @@ class _ShellPageState extends State<_ShellPage> {
     }
   }
 
-  Future<void> _loadAndSubscribeDms() async {
+  void _stopChats() {
+    _chatsOf = null;
+    final channel = _dmChannel;
+    _dmChannel = null;
     final client = PulseSupabase.client;
-    if (client == null) return;
-    try {
-      final remote = await SupabaseNewsRepository(client).fetchDmMessages();
-      _state.loadRemoteDms(remote);
-    } catch (e) {
-      debugPrint('DM history fetch failed: $e');
+    if (channel != null && client != null) {
+      unawaited(client.removeChannel(channel));
     }
+    _state.clearChats();
+  }
+
+  /// Loads the signed-in reader's chats and follows new messages.
+  Future<void> _startChats() async {
+    final client = PulseSupabase.client;
+    final me = client?.auth.currentUser?.id;
+    if (client == null || me == null || _chatsOf == me) return;
+    if (_chatsOf != null) _stopChats();
+    _chatsOf = me;
+    await _localState;
+    final repository = SupabaseNewsRepository(client);
+
+    Future<void> loadDetails() async {
+      try {
+        _state.addPeople(await repository.fetchPeople(_state.unknownPartners));
+      } catch (e) {
+        debugPrint('Chat partners fetch failed: $e');
+      }
+      await _loadKeptCards();
+      try {
+        final newest = await repository.fetchNewestPeople();
+        _state.setNewestPeople([
+          for (final person in newest)
+            if (person.id != me) person,
+        ]);
+      } catch (e) {
+        debugPrint('Suggested people fetch failed: $e');
+      }
+    }
+
+    try {
+      _state.loadRemoteDms(await repository.fetchChats(me));
+      await loadDetails();
+    } catch (e) {
+      debugPrint('Chats fetch failed: $e');
+    }
+    if (!mounted || _chatsOf != me) return;
     try {
       _dmChannel = client
-          .channel('dm_messages_live')
+          .channel('chats_$me')
           .onPostgresChanges(
             event: PostgresChangeEvent.insert,
             schema: 'public',
-            table: 'dm_messages',
-            callback: (payload) {
+            table: 'chat_messages',
+            callback: (payload) async {
               final row = payload.newRecord;
-              final contactId = row['contact_id'] as String?;
-              if (contactId == null || contactId.isEmpty) return;
+              final partner = SupabaseNewsRepository.partnerOf(row, me);
+              // The name first, so the alert can show it.
+              if (_state.contactById(partner) == null) {
+                try {
+                  _state.addPeople(await repository.fetchPeople([partner]));
+                } catch (e) {
+                  debugPrint('Chat partner fetch failed: $e');
+                }
+              }
               _state.ingestRemoteDm(
-                contactId,
-                SupabaseNewsRepository.dmFromRow(row),
+                partner,
+                SupabaseNewsRepository.dmFromRow(row, me),
               );
+              if (row['news_id'] != null) await _loadKeptCards();
             },
           )
           .onPostgresChanges(
             event: PostgresChangeEvent.update,
             schema: 'public',
-            table: 'dm_messages',
+            table: 'chat_messages',
             callback: (payload) {
               final row = payload.newRecord;
-              final contactId = row['contact_id'] as String?;
-              final id = row['id'] as String?;
-              if (contactId == null || id == null) return;
-              final parsed = SupabaseNewsRepository.dmFromRow(row);
-              _state.updateRemoteDmReactions(contactId, id, parsed.reactions);
+              final message = SupabaseNewsRepository.dmFromRow(row, me);
+              _state.updateRemoteDmReactions(
+                SupabaseNewsRepository.partnerOf(row, me),
+                message.id,
+                message.reactions,
+              );
             },
           )
           .subscribe();
     } catch (e) {
-      debugPrint('DM realtime subscription failed: $e');
+      debugPrint('Chats realtime subscription failed: $e');
       _dmChannel = null;
     }
   }

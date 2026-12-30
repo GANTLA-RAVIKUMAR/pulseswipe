@@ -15,10 +15,9 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 import 'app_state.dart';
 import 'card_photo.dart';
+import 'services/auth_service.dart';
 import 'services/news_repository.dart';
 import 'services/supabase_client.dart';
-import 'demo_data.dart';
-import 'demo_data_generated.dart';
 import 'job_card.dart';
 import 'localization.dart';
 import 'models.dart';
@@ -1817,11 +1816,8 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
   final messenger = ScaffoldMessenger.of(context);
   final noteController = TextEditingController();
   var query = '';
-  // Frequent contacts first, then the 100 dummy users (searchable).
-  final sharePool = [
-    ...seedContacts,
-    for (final user in seedDummyUsers) user.toContact(),
-  ];
+  // Sending inside the app needs an account; links and WhatsApp do not.
+  final canSend = !PulseAuth.isAvailable || PulseAuth.isSignedIn;
 
   showModalBottomSheet<void>(
     context: context,
@@ -1831,188 +1827,186 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
     ),
     builder: (sheetContext) {
       return StatefulBuilder(
-        builder: (context, setSheetState) {
-          final q = query.toLowerCase();
-          final matches = sharePool
-              .where(
-                (c) =>
-                    q.isEmpty ||
-                    c.name.toLowerCase().contains(q) ||
-                    c.handle.toLowerCase().contains(q),
-              )
-              .toList();
+        builder: (context, setSheetState) => ListenableBuilder(
+          listenable: state,
+          builder: (context, _) {
+            final matches = state.peopleFor(query);
 
-          void sendTo(DemoContact contact) {
-            state.shareCardTo(card, contact, noteController.text);
-            Navigator.of(sheetContext).pop();
-            messenger.showSnackBar(
-              SnackBar(content: Text('Sent to ${contact.handle}')),
-            );
-          }
+            void sendTo(DemoContact contact) {
+              state.shareCardTo(card, contact, noteController.text);
+              Navigator.of(sheetContext).pop();
+              messenger.showSnackBar(
+                SnackBar(content: Text('Sent to ${contact.handle}')),
+              );
+            }
 
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 16,
-              right: 16,
-              top: 16,
-              bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.outline,
-                      borderRadius: BorderRadius.circular(2),
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 16,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.outline,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Share this news',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                TranslatedText(
-                  card.headline,
-                  language: state.language,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Share this news',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: noteController,
-                  decoration: const InputDecoration(
-                    labelText: 'Add a note (optional)',
-                    hintText: 'Bro check this stock alert!',
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 8),
+                  TranslatedText(
+                    card.headline,
+                    language: state.language,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  decoration: const InputDecoration(
-                    labelText: 'Search people',
-                    prefixIcon: Icon(Icons.search_rounded),
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (value) => setSheetState(() => query = value),
-                ),
-                const SizedBox(height: 12),
-                if (matches.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Text('No people match your search.'),
-                  )
-                else
-                  SizedBox(
-                    height: 96,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: matches.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 14),
-                      itemBuilder: (context, index) {
-                        final contact = matches[index];
-                        return InkWell(
-                          onTap: () => sendTo(contact),
-                          borderRadius: BorderRadius.circular(12),
-                          child: SizedBox(
-                            width: 72,
-                            child: Column(
-                              children: [
-                                ContactAvatar(
-                                  name: contact.name,
-                                  colorSeed: contact.colorSeed,
-                                  radius: 28,
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  contact.handle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 11),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
+                  const SizedBox(height: 12),
+                  if (canSend) ...[
+                    TextField(
+                      controller: noteController,
+                      decoration: const InputDecoration(
+                        labelText: 'Add a note (optional)',
+                        hintText: 'Bro check this stock alert!',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      decoration: InputDecoration(
+                        hintText: AppStrings(state.language).t('search_people'),
+                        prefixIcon: Icon(Icons.search_rounded),
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (value) {
+                        setSheetState(() => query = value);
+                        state.searchPeople(value);
                       },
                     ),
-                  ),
-                const SizedBox(height: 8),
-                const Divider(),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    TextButton.icon(
-                      onPressed: () {
-                        Clipboard.setData(
-                          ClipboardData(text: storyLink(card.id)),
-                        );
-                        messenger.showSnackBar(
-                          const SnackBar(content: Text('Link copied')),
-                        );
-                      },
-                      icon: const Icon(Icons.link_rounded),
-                      label: const Text('Copy link'),
-                    ),
-                    TextButton.icon(
-                      onPressed: () async {
-                        final text = Uri.encodeComponent(
-                          '${card.headline}\n${storyLink(card.id)}',
-                        );
-                        final ok = await launchUrlString(
-                          'https://wa.me/?text=$text',
-                          mode: LaunchMode.externalApplication,
-                        );
-                        if (!ok) {
+                    const SizedBox(height: 12),
+                    if (matches.isNotEmpty)
+                      SizedBox(
+                        height: 96,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: matches.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 14),
+                          itemBuilder: (context, index) {
+                            final contact = matches[index];
+                            return InkWell(
+                              onTap: () => sendTo(contact),
+                              borderRadius: BorderRadius.circular(12),
+                              child: SizedBox(
+                                width: 72,
+                                child: Column(
+                                  children: [
+                                    ContactAvatar(
+                                      name: contact.name,
+                                      colorSeed: contact.colorSeed,
+                                      radius: 28,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      contact.handle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                  const SizedBox(height: 8),
+                  const Divider(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(
+                            ClipboardData(text: storyLink(card.id)),
+                          );
                           messenger.showSnackBar(
-                            const SnackBar(
-                              content: Text('Could not open WhatsApp'),
+                            const SnackBar(content: Text('Link copied')),
+                          );
+                        },
+                        icon: const Icon(Icons.link_rounded),
+                        label: const Text('Copy link'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          final text = Uri.encodeComponent(
+                            '${card.headline}\n${storyLink(card.id)}',
+                          );
+                          final ok = await launchUrlString(
+                            'https://wa.me/?text=$text',
+                            mode: LaunchMode.externalApplication,
+                          );
+                          if (!ok) {
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text('Could not open WhatsApp'),
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(
+                          Icons.chat_rounded,
+                          color: Colors.green,
+                        ),
+                        label: const Text('WhatsApp'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            ClipboardData(
+                              text: '${card.headline}\n${storyLink(card.id)}',
                             ),
                           );
-                        }
-                      },
-                      icon: const Icon(Icons.chat_rounded, color: Colors.green),
-                      label: const Text('WhatsApp'),
-                    ),
-                    TextButton.icon(
-                      onPressed: () async {
-                        await Clipboard.setData(
-                          ClipboardData(
-                            text: '${card.headline}\n${storyLink(card.id)}',
-                          ),
-                        );
-                        await launchUrlString(
-                          'https://www.instagram.com/',
-                          mode: LaunchMode.externalApplication,
-                        );
-                        messenger.showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Caption copied — paste it in Instagram',
+                          await launchUrlString(
+                            'https://www.instagram.com/',
+                            mode: LaunchMode.externalApplication,
+                          );
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Caption copied — paste it in Instagram',
+                              ),
                             ),
-                          ),
-                        );
-                      },
-                      icon: const Icon(
-                        Icons.photo_camera_rounded,
-                        color: Colors.pink,
+                          );
+                        },
+                        icon: const Icon(
+                          Icons.photo_camera_rounded,
+                          color: Colors.pink,
+                        ),
+                        label: const Text('Instagram'),
                       ),
-                      label: const Text('Instagram'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
       );
     },
   );
