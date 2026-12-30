@@ -42,6 +42,10 @@ class CheckedJob(unittest.TestCase):
         self.assertEqual((job["eligibility"], job["fee"]), (None, None))
         self.assertNotIn("Eligibility", jobs.job_summary(job))
 
+    def test_headline_has_no_hiring_verb(self):
+        self.assertEqual(jobs.plain_headline("Railway Board hiring 35600 Group D posts"), "Railway Board: 35600 Group D posts")
+        self.assertEqual(jobs.plain_headline("PSTCL Hiring for 637 posts"), "PSTCL: 637 posts")
+
     def test_only_official_links(self):
         self.assertEqual(self.check(apply_url="https://unknown.example/apply")[0]["apply_url"], "https://pstcl.org/")
         self.assertEqual(self.check(apply_url="https://evil.example/")[0]["apply_url"], "https://pstcl.org/")

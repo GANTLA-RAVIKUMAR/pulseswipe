@@ -22,7 +22,7 @@ JOB_SYSTEM = """You are the Instanews jobs editor. Read the INPUT below (an untr
 Rules:
 1. Use only what the page says. When something is not stated clearly, use null. Never guess or work out a value.
 2. is_open_recruitment: true only if this page announces one recruitment that people can apply to. False for results, admit cards, answer keys, exam dates, walk-in interviews, lists of many recruitments, schemes and news.
-3. headline: at most 10 words, plain: who is hiring for what, with the number of posts if known.
+3. headline: at most 10 words, in the form "Employer: number job posts", e.g. "Indian Railways: 35600 Group D posts". No verbs such as hiring or recruits.
 4. role: the job names, at most 8 words; name the biggest ones and add "and more" if there are many.
 5. organisation: full name of the employer.
 6. vacancies: total posts now open, as a number.
@@ -208,12 +208,18 @@ def checked_job(edited, text, links, today=None):
     }, None
 
 
+def plain_headline(text):
+    """`X hiring 50 clerks` as `X: 50 clerks`: translators read "hiring" as
+    already hired."""
+    return re.sub(r"\s+(is\s+)?(hiring|hires|recruits|recruiting|recruitment)(\s+for)?\s+(?=\d)", ": ", " ".join((text or "").split()), count=1, flags=re.IGNORECASE)[:120]
+
+
 def job_summary(job):
     """The facts as sentences, for search, notifications and older apps."""
     def day(value):
         return datetime.strptime(value, "%Y-%m-%d").strftime("%d/%m/%Y")
 
-    parts = [f"{job['organisation']} is hiring: {job['role']}."]
+    parts = [f"{job['organisation']} has open posts: {job['role']}."]
     if job["vacancies"]:
         parts.append(f"Vacancies: {job['vacancies']}.")
     if job["eligibility"]:

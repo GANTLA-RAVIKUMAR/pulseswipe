@@ -373,7 +373,7 @@ def edit_job(client, model, story):
         return None
     state = edited.get("state") if edited.get("state") in REGION_NAMES else None
     return {
-        "headline": " ".join((edited.get("headline") or "").split()[:12])[:120],
+        "headline": jobs.plain_headline(edited.get("headline")),
         "summary": jobs.job_summary(job),
         "category": "jobs",
         "tags": ["jobs"] + ([state.lower()] if state else []),

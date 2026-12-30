@@ -30,8 +30,6 @@ class JobDetails extends StatelessWidget {
   final String language;
   final double maxHeight;
 
-  static const double _rowGap = 5;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -77,6 +75,7 @@ class JobDetails extends StatelessWidget {
           late TextStyle headline, label, value;
           late double labelWidth;
           int? lines;
+          var rowGap = 5.0;
           var fits = false;
           for (final (headlineSize, size, maxLines) in const [
             (21.0, 15.0, null),
@@ -88,6 +87,7 @@ class JobDetails extends StatelessWidget {
             (17.0, 13.0, 1),
           ]) {
             lines = maxLines;
+            rowGap = size > 14 ? 5 : 2;
             headline = theme.textTheme.headlineMedium!.copyWith(
               fontSize: headlineSize,
               height: latin ? 1.25 : 1.4,
@@ -113,7 +113,7 @@ class JobDetails extends StatelessWidget {
             var height = measure(texts[0], headline, width, 2).height + 8;
             for (final (name, text) in rows) {
               height +=
-                  _rowGap +
+                  rowGap +
                   math.max(
                     measure(name, label, labelWidth, 1).height,
                     measure(text, value, width - labelWidth, lines).height,
@@ -136,7 +136,7 @@ class JobDetails extends StatelessWidget {
               const SizedBox(height: 8),
               for (final (name, text) in rows)
                 Padding(
-                  padding: const EdgeInsets.only(top: _rowGap),
+                  padding: EdgeInsets.only(top: rowGap),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -189,7 +189,7 @@ class ApplyButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton.icon(
+    return FilledButton(
       onPressed: () async {
         final messenger = ScaffoldMessenger.of(context);
         var opened = false;
@@ -207,15 +207,14 @@ class ApplyButton extends StatelessWidget {
           );
         }
       },
-      icon: const Icon(Icons.open_in_new_rounded, size: 18),
-      label: Text(
+      child: Text(
         AppStrings(language).t(job.online ? 'apply_now' : 'official_site'),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
       style: FilledButton.styleFrom(
         minimumSize: const Size(48, 40),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
       ),
     );
   }
