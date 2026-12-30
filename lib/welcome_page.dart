@@ -492,20 +492,30 @@ class TopicList extends StatelessWidget {
   }
 }
 
-/// Lets the reader choose a state, or search for a city. Null if dismissed.
+/// Lets the reader choose a state, or search for a city; with [allowOther]
+/// any typed place. Null if dismissed.
 Future<String?> showPlacePicker(
   BuildContext context, {
   required AppStrings strings,
   String? current,
+  bool allowOther = false,
 }) => showModalBottomSheet<String>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (_) => _PlacePicker(strings: strings, current: current),
+  builder: (_) =>
+      _PlacePicker(strings: strings, current: current, allowOther: allowOther),
 );
 
 class _PlacePicker extends StatefulWidget {
-  const _PlacePicker({required this.strings, this.current});
+  const _PlacePicker({
+    required this.strings,
+    required this.allowOther,
+    this.current,
+  });
+
+  /// Offers what the reader typed when no known place has that name.
+  final bool allowOther;
 
   final AppStrings strings;
   final String? current;
@@ -521,7 +531,15 @@ class _PlacePickerState extends State<_PlacePicker> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = theme.textTheme.bodyLarge!.color!;
-    final places = searchPlaces(_query);
+    final typed = _query.trim();
+    final found = searchPlaces(_query);
+    final places = [
+      ...found,
+      if (widget.allowOther &&
+          typed.length > 1 &&
+          !found.any((p) => p.name.toLowerCase() == typed.toLowerCase()))
+        (name: typed, state: null),
+    ];
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SizedBox(

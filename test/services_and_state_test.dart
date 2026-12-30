@@ -201,15 +201,12 @@ void main() {
             'launch a new weekend clean-up and tree planting initiative aimed '
             'at improving shade and drainage ahead of the summer heat.';
 
-        final headlineField = find.widgetWithText(
-          TextField,
-          'Headline (max 10 words)',
-        );
+        final headlineField = find.widgetWithText(TextField, 'Headline');
         final summaryField = find.widgetWithText(
           TextField,
-          'Summary (aim 55–65 words)',
+          'What happened? Who, where and when?',
         );
-        final submitButton = find.byIcon(Icons.publish_rounded);
+        final submitButton = find.text('Post');
 
         // >10 word headline rejected.
         await tester.enterText(
@@ -232,6 +229,14 @@ void main() {
         expect(find.textContaining('Rule check:'), findsOneWidget);
         expect(published, isFalse);
 
+        // A place that is not in the list can be typed.
+        await tester.tap(find.text('Add location'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Kondapur');
+        await tester.pump();
+        await tester.tap(find.widgetWithText(ListTile, 'Kondapur'));
+        await tester.pumpAndSettle();
+
         // Valid post publishes immediately with no fake delay.
         await tester.enterText(
           headlineField,
@@ -242,8 +247,29 @@ void main() {
         expect(published, isTrue);
         expect(state.cards.length, 1);
         expect(state.cards.first.sourceTag, 'User Submitted');
+        expect(state.cards.first.location, 'Kondapur');
+        expect(find.textContaining('Rule check:'), findsNothing);
       },
     );
+  });
+
+  testWidgets('the post page fits a small phone in Telugu', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PulseTheme.data(brightness: Brightness.dark),
+        home: PostNewsPage(
+          state: AppState(initialCards: [], initialLanguage: 'తెలుగు'),
+          onPublished: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 
   group('FeedPage accessibility and undo UX', () {
