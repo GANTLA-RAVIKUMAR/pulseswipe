@@ -815,6 +815,7 @@ class _FeedPageState extends State<FeedPage> {
   NewsCategory _filter = NewsCategory.all;
   List<NewsCard> _display = [];
   int _knownCardCount = -1;
+  late int _knownRanking = state.rankingVersion;
   int _currentPage = 0;
   int _furthestPage = 0;
   int _heartBurstKey = 0;
@@ -1253,6 +1254,12 @@ class _FeedPageState extends State<FeedPage> {
       animation: state,
       builder: (context, _) {
         final strings = AppStrings(state.language);
+        if (_knownRanking != state.rankingVersion) {
+          _knownRanking = state.rankingVersion;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _refresh(jumpToFirst: true);
+          });
+        }
         // A user-posted card appeared while on another tab: re-rank once.
         if (_knownCardCount != state.cards.length) {
           WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());

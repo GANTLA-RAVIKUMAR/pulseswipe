@@ -76,6 +76,29 @@ class _GoogleLogoPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
+/// Official Google-button styling (white surface): the bundled logo JPG has
+/// a white background.
+class GoogleButton extends StatelessWidget {
+  const GoogleButton({super.key, required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    onPressed: onPressed,
+    icon: const GoogleLogo(size: 20),
+    label: Text(label),
+    style: FilledButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: const Color(0xFF1F1F1F),
+      elevation: 1,
+      side: const BorderSide(color: Color(0xFFDADCE0)),
+      padding: const EdgeInsets.symmetric(vertical: 14),
+    ),
+  );
+}
+
 class LoginPage extends StatelessWidget {
   const LoginPage({super.key, this.language = 'English'});
 
@@ -132,19 +155,9 @@ class LoginPage extends StatelessWidget {
                 const SizedBox(height: 24),
                 SizedBox(
                   width: double.infinity,
-                  child: FilledButton.icon(
+                  child: GoogleButton(
+                    label: strings.continueGoogle,
                     onPressed: () => _signInWithGoogle(context),
-                    icon: const GoogleLogo(size: 20),
-                    label: Text(strings.continueGoogle),
-                    // Official Google-button styling (white surface):
-                    // the bundled logo JPG has a white background.
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF1F1F1F),
-                      elevation: 1,
-                      side: const BorderSide(color: Color(0xFFDADCE0)),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
                   ),
                 ),
                 const SizedBox(height: 12),

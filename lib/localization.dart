@@ -32,6 +32,9 @@ const Map<String, String> _languageCodes = {
   'বাংলা': 'bn',
 };
 
+/// Display names of every app language, in picker order.
+final List<String> appLanguages = _languageCodes.keys.toList();
+
 String languageCodeForDisplay(String display) =>
     _languageCodes[display] ?? 'en';
 
@@ -138,6 +141,22 @@ const Map<String, String> _en = {
   'sign_in_to_edit': 'Sign in with Google to choose a username.',
   'username_save': 'Save',
   'username_cancel': 'Cancel',
+  'continue_guest': 'Continue as guest',
+  'where_title': 'Where do you live?',
+  'where_sub':
+      'News from your area comes first, and the app switches to your language.',
+  'use_location': 'Use my location',
+  'choose_state': 'Choose your state or city',
+  'location_failed': 'Could not get your location. Choose your state below.',
+  'location_private': 'Your location stays on this phone.',
+  'language': 'Language',
+  'next': 'Next',
+  'topics': 'Topics',
+  'topics_title': 'What do you want to read?',
+  'topics_sub': 'Choose at least one. These come first in your feed.',
+  'start_reading': 'Start reading',
+  'search_place': 'Search state or city',
+  'all_india': 'All India',
 };
 
 const Map<String, Map<String, String>> _localized = {
@@ -226,6 +245,22 @@ const Map<String, Map<String, String>> _localized = {
     'login_subtitle': 'వార్తలు పోస్ట్ చేయడానికి మరియు మీకు ఇష్టమైన విభాగాలను ఫాలో చేయడానికి Google తో లాగిన్ అవ్వండి.',
     'login_note': 'Google సైన్-ఇన్ మాత్రమే లాగిన్. ఖాతా లేకుండానే ఎవరికైనా ఏ పోస్ట్ అయినా షేర్ చేయవచ్చు — ఎలాంటి ఆంక్షలు లేవు.',
     'post_news_title': 'వార్త పోస్ట్ చేయండి',
+    'continue_guest': 'అతిథిగా కొనసాగండి',
+    'where_title': 'మీరు ఎక్కడ ఉంటారు?',
+    'where_sub':
+        'మీ ప్రాంత వార్తలు ముందుగా వస్తాయి, యాప్ మీ భాషలోకి మారుతుంది.',
+    'use_location': 'నా లొకేషన్ వాడండి',
+    'choose_state': 'మీ రాష్ట్రం లేదా నగరం ఎంచుకోండి',
+    'location_failed': 'మీ లొకేషన్ దొరకలేదు. కింద మీ రాష్ట్రాన్ని ఎంచుకోండి.',
+    'location_private': 'మీ లొకేషన్ ఈ ఫోన్‌లోనే ఉంటుంది.',
+    'language': 'భాష',
+    'next': 'తర్వాత',
+    'topics': 'అంశాలు',
+    'topics_title': 'మీకు ఏ వార్తలు కావాలి?',
+    'topics_sub': 'కనీసం ఒకటి ఎంచుకోండి. అవి మీ ఫీడ్‌లో ముందుగా వస్తాయి.',
+    'start_reading': 'చదవడం ప్రారంభించండి',
+    'search_place': 'రాష్ట్రం లేదా నగరం వెతకండి',
+    'all_india': 'భారతదేశం అంతా',
   },
   'hi': {
     'read_source': 'पूरी खबर पढ़ें',
@@ -312,6 +347,22 @@ const Map<String, Map<String, String>> _localized = {
     'login_subtitle': 'समाचार पोस्ट करने और अपनी पसंद की श्रेणियाँ फ़ॉलो करने के लिए Google से लॉगिन करें।',
     'login_note': 'Google साइन-इन ही एकमात्र लॉगिन है। बिना खाते के कोई भी पोस्ट किसी के साथ भी शेयर कर सकते हैं — कोई रोक नहीं।',
     'post_news_title': 'समाचार पोस्ट करें',
+    'continue_guest': 'अतिथि के रूप में जारी रखें',
+    'where_title': 'आप कहाँ रहते हैं?',
+    'where_sub':
+        'आपके इलाके की खबरें पहले आएँगी और ऐप आपकी भाषा में बदल जाएगा।',
+    'use_location': 'मेरी लोकेशन इस्तेमाल करें',
+    'choose_state': 'अपना राज्य या शहर चुनें',
+    'location_failed': 'आपकी लोकेशन नहीं मिली। नीचे अपना राज्य चुनें।',
+    'location_private': 'आपकी लोकेशन इसी फ़ोन में रहती है।',
+    'language': 'भाषा',
+    'next': 'आगे',
+    'topics': 'विषय',
+    'topics_title': 'आप क्या पढ़ना चाहते हैं?',
+    'topics_sub': 'कम से कम एक चुनें। ये आपके फ़ीड में पहले आएँगे।',
+    'start_reading': 'पढ़ना शुरू करें',
+    'search_place': 'राज्य या शहर खोजें',
+    'all_india': 'पूरा भारत',
   },
   'ta': {
     'read_source': 'முழு செய்தி',
@@ -399,6 +450,24 @@ const Map<String, Map<String, String>> _localized = {
     'login_subtitle': 'செய்திகளை இடுகையிடவும் உங்களுக்குப் பிடித்த பிரிவுகளைப் பின்தொடரவும் Google மூலம் உள்நுழையவும்.',
     'login_note': 'Google உள்நுழைவு மட்டுமே உள்நுழைவு. கணக்கு இல்லாமல் எந்தப் பதிவையும் யாருடனும் பகிரலாம் — எந்தக் கட்டுப்பாடும் இல்லை.',
     'post_news_title': 'செய்தியை இடுகையிடவும்',
+    'continue_guest': 'விருந்தினராகத் தொடரவும்',
+    'where_title': 'நீங்கள் எங்கு வசிக்கிறீர்கள்?',
+    'where_sub':
+        'உங்கள் பகுதிச் செய்திகள் முதலில் வரும், ஆப் உங்கள் மொழிக்கு மாறும்.',
+    'use_location': 'என் இருப்பிடத்தைப் பயன்படுத்து',
+    'choose_state': 'உங்கள் மாநிலம் அல்லது நகரத்தைத் தேர்வுசெய்யவும்',
+    'location_failed':
+        'இருப்பிடம் கிடைக்கவில்லை. கீழே உங்கள் மாநிலத்தைத் தேர்வுசெய்யவும்.',
+    'location_private': 'உங்கள் இருப்பிடம் இந்த ஃபோனிலேயே இருக்கும்.',
+    'language': 'மொழி',
+    'next': 'அடுத்து',
+    'topics': 'தலைப்புகள்',
+    'topics_title': 'நீங்கள் என்ன படிக்க விரும்புகிறீர்கள்?',
+    'topics_sub':
+        'குறைந்தது ஒன்றைத் தேர்வுசெய்யவும். இவை உங்கள் ஃபீடில் முதலில் வரும்.',
+    'start_reading': 'படிக்கத் தொடங்கு',
+    'search_place': 'மாநிலம் அல்லது நகரத்தைத் தேடு',
+    'all_india': 'இந்தியா முழுவதும்',
   },
   'kn': {
     'read_source': 'ಪೂರ್ಣ ಸುದ್ದಿ',
@@ -487,6 +556,23 @@ const Map<String, Map<String, String>> _localized = {
     'login_subtitle': 'ಸುದ್ದಿ ಪೋಸ್ಟ್ ಮಾಡಲು ಮತ್ತು ನಿಮ್ಮ ನೆಚ್ಚಿನ ವರ್ಗಗಳನ್ನು ಅನುಸರಿಸಲು Google ನೊಂದಿಗೆ ಲಾಗಿನ್ ಆಗಿ.',
     'login_note': 'Google ಸೈನ್-ಇನ್ ಮಾತ್ರ ಲಾಗಿನ್. ಖಾತೆ ಇಲ್ಲದೆ ಯಾವುದೇ ಪೋಸ್ಟ್ ಅನ್ನು ಯಾರೊಂದಿಗಾದರೂ ಹಂಚಿಕೊಳ್ಳಬಹುದು — ಯಾವುದೇ ನಿರ್ಬಂಧಗಳಿಲ್ಲ.',
     'post_news_title': 'ಸುದ್ದಿ ಪೋಸ್ಟ್ ಮಾಡಿ',
+    'continue_guest': 'ಅತಿಥಿಯಾಗಿ ಮುಂದುವರಿಯಿರಿ',
+    'where_title': 'ನೀವು ಎಲ್ಲಿ ವಾಸಿಸುತ್ತೀರಿ?',
+    'where_sub':
+        'ನಿಮ್ಮ ಪ್ರದೇಶದ ಸುದ್ದಿ ಮೊದಲು ಬರುತ್ತದೆ, ಆ್ಯಪ್ ನಿಮ್ಮ ಭಾಷೆಗೆ ಬದಲಾಗುತ್ತದೆ.',
+    'use_location': 'ನನ್ನ ಸ್ಥಳವನ್ನು ಬಳಸಿ',
+    'choose_state': 'ನಿಮ್ಮ ರಾಜ್ಯ ಅಥವಾ ನಗರವನ್ನು ಆಯ್ಕೆಮಾಡಿ',
+    'location_failed': 'ನಿಮ್ಮ ಸ್ಥಳ ಸಿಗಲಿಲ್ಲ. ಕೆಳಗೆ ನಿಮ್ಮ ರಾಜ್ಯವನ್ನು ಆಯ್ಕೆಮಾಡಿ.',
+    'location_private': 'ನಿಮ್ಮ ಸ್ಥಳ ಈ ಫೋನ್‌ನಲ್ಲೇ ಇರುತ್ತದೆ.',
+    'language': 'ಭಾಷೆ',
+    'next': 'ಮುಂದೆ',
+    'topics': 'ವಿಷಯಗಳು',
+    'topics_title': 'ನೀವು ಏನು ಓದಲು ಬಯಸುತ್ತೀರಿ?',
+    'topics_sub':
+        'ಕನಿಷ್ಠ ಒಂದನ್ನು ಆಯ್ಕೆಮಾಡಿ. ಇವು ನಿಮ್ಮ ಫೀಡ್‌ನಲ್ಲಿ ಮೊದಲು ಬರುತ್ತವೆ.',
+    'start_reading': 'ಓದಲು ಪ್ರಾರಂಭಿಸಿ',
+    'search_place': 'ರಾಜ್ಯ ಅಥವಾ ನಗರ ಹುಡುಕಿ',
+    'all_india': 'ಇಡೀ ಭಾರತ',
   },
   'ml': {
     'read_source': 'മുഴുവൻ വാർത്ത',
@@ -573,6 +659,23 @@ const Map<String, Map<String, String>> _localized = {
     'login_subtitle': 'വാർത്തകൾ പോസ്റ്റ് ചെയ്യാനും നിങ്ങളുടെ പ്രിയപ്പെട്ട വിഭാഗങ്ങൾ പിന്തുടരാനും Google ഉപയോഗിച്ച് ലോഗിൻ ചെയ്യുക.',
     'login_note': 'Google സൈൻ-ഇൻ മാത്രമാണ് ലോഗിൻ. അക്കൗണ്ട് ഇല്ലാതെ ഏത് പോസ്റ്റും ആരുമായും പങ്കിടാം — നിയന്ത്രണങ്ങളില്ല.',
     'post_news_title': 'വാർത്ത പോസ്റ്റ് ചെയ്യുക',
+    'continue_guest': 'അതിഥിയായി തുടരുക',
+    'where_title': 'നിങ്ങൾ എവിടെയാണ് താമസിക്കുന്നത്?',
+    'where_sub': 'നിങ്ങളുടെ പ്രദേശത്തെ വാർത്തകൾ ആദ്യം വരും, ആപ്പ് നിങ്ങളുടെ ഭാഷയിലേക്ക് മാറും.',
+    'use_location': 'എന്റെ ലൊക്കേഷൻ ഉപയോഗിക്കുക',
+    'choose_state': 'നിങ്ങളുടെ സംസ്ഥാനമോ നഗരമോ തിരഞ്ഞെടുക്കുക',
+    'location_failed':
+        'ലൊക്കേഷൻ ലഭിച്ചില്ല. താഴെ നിങ്ങളുടെ സംസ്ഥാനം തിരഞ്ഞെടുക്കുക.',
+    'location_private': 'നിങ്ങളുടെ ലൊക്കേഷൻ ഈ ഫോണിൽ മാത്രം നിലനിൽക്കും.',
+    'language': 'ഭാഷ',
+    'next': 'അടുത്തത്',
+    'topics': 'വിഷയങ്ങൾ',
+    'topics_title': 'നിങ്ങൾക്ക് എന്താണ് വായിക്കേണ്ടത്?',
+    'topics_sub':
+        'കുറഞ്ഞത് ഒന്ന് തിരഞ്ഞെടുക്കുക. ഇവ നിങ്ങളുടെ ഫീഡിൽ ആദ്യം വരും.',
+    'start_reading': 'വായന തുടങ്ങുക',
+    'search_place': 'സംസ്ഥാനമോ നഗരമോ തിരയുക',
+    'all_india': 'ഇന്ത്യ മുഴുവൻ',
   },
   'mr': {
     'read_source': 'पूर्ण बातमी',
@@ -660,6 +763,22 @@ const Map<String, Map<String, String>> _localized = {
     'login_subtitle': 'बातम्या पोस्ट करण्यासाठी आणि तुमच्या आवडीच्या श्रेणी फॉलो करण्यासाठी Google ने लॉगिन करा.',
     'login_note': 'Google साइन-इन हाच एकमेव लॉगिन आहे. खात्याशिवाय कोणतीही पोस्ट कोणासोबतही शेअर करता येते — कोणतेही बंधन नाही.',
     'post_news_title': 'बातमी पोस्ट करा',
+    'continue_guest': 'पाहुणे म्हणून पुढे जा',
+    'where_title': 'तुम्ही कुठे राहता?',
+    'where_sub':
+        'तुमच्या भागातील बातम्या आधी येतील आणि ॲप तुमच्या भाषेत बदलेल.',
+    'use_location': 'माझे लोकेशन वापरा',
+    'choose_state': 'तुमचे राज्य किंवा शहर निवडा',
+    'location_failed': 'तुमचे लोकेशन मिळाले नाही. खाली तुमचे राज्य निवडा.',
+    'location_private': 'तुमचे लोकेशन याच फोनमध्ये राहते.',
+    'language': 'भाषा',
+    'next': 'पुढे',
+    'topics': 'विषय',
+    'topics_title': 'तुम्हाला काय वाचायचे आहे?',
+    'topics_sub': 'किमान एक निवडा. हे तुमच्या फीडमध्ये आधी येतील.',
+    'start_reading': 'वाचायला सुरुवात करा',
+    'search_place': 'राज्य किंवा शहर शोधा',
+    'all_india': 'संपूर्ण भारत',
   },
   'bn': {
     'read_source': 'পুরো খবর',
@@ -747,6 +866,21 @@ const Map<String, Map<String, String>> _localized = {
     'login_subtitle': 'খবর পোস্ট করতে এবং আপনার প্রিয় বিভাগ ফলো করতে Google দিয়ে লগইন করুন।',
     'login_note': 'Google সাইন-ইন-ই একমাত্র লগইন। অ্যাকাউন্ট ছাড়া যেকোনো পোস্ট সবার সঙ্গে শেয়ার করা যায় — কোনো বিধিনিষেধ নেই।',
     'post_news_title': 'খবর পোস্ট করুন',
+    'continue_guest': 'অতিথি হিসেবে চালিয়ে যান',
+    'where_title': 'আপনি কোথায় থাকেন?',
+    'where_sub': 'আপনার এলাকার খবর আগে আসবে, আর অ্যাপ আপনার ভাষায় বদলে যাবে।',
+    'use_location': 'আমার লোকেশন ব্যবহার করুন',
+    'choose_state': 'আপনার রাজ্য বা শহর বেছে নিন',
+    'location_failed': 'আপনার লোকেশন পাওয়া যায়নি। নিচে আপনার রাজ্য বেছে নিন।',
+    'location_private': 'আপনার লোকেশন এই ফোনেই থাকে।',
+    'language': 'ভাষা',
+    'next': 'পরবর্তী',
+    'topics': 'বিষয়',
+    'topics_title': 'আপনি কী পড়তে চান?',
+    'topics_sub': 'অন্তত একটি বেছে নিন। এগুলো আপনার ফিডে আগে আসবে।',
+    'start_reading': 'পড়া শুরু করুন',
+    'search_place': 'রাজ্য বা শহর খুঁজুন',
+    'all_india': 'সারা ভারত',
   },
 };
 

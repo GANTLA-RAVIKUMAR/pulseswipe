@@ -17,6 +17,8 @@ import 'demo_data_generated.dart';
 import 'language_fonts.dart';
 import 'localization.dart';
 import 'models.dart';
+import 'places.dart';
+import 'reader_prefs.dart';
 import 'recommendation.dart';
 import 'services/news_repository.dart';
 import 'services/profile_service.dart';
@@ -28,6 +30,8 @@ class AppState extends ChangeNotifier {
     List<NewsCard>? initialCards,
     bool? isLiveMode,
     String? initialLanguage,
+    String initialLocation = allIndia,
+    Set<NewsCategory> initialTopics = const {},
   }) : _isLiveMode = isLiveMode ?? (initialCards != null) {
     _cards = initialCards != null
         ? [...initialCards]
@@ -41,6 +45,8 @@ class AppState extends ChangeNotifier {
       ];
     }
     if (initialLanguage != null) _language = initialLanguage;
+    profile.location = initialLocation;
+    profile.topics = initialTopics;
     _threads = seedDmThreads();
   }
 
@@ -56,8 +62,6 @@ class AppState extends ChangeNotifier {
   static const String _prefFollowedHandles = 'pulseswipe_followed_handles';
   static const String _prefMutedContacts = 'pulseswipe_muted_contact_ids';
   static const String _prefReadNotifIds = 'pulseswipe_read_notif_ids';
-  static const String _prefLanguage = 'pulseswipe_language';
-  static const String _prefLocation = 'pulseswipe_location';
   static const String _prefGoalPrompt = 'pulseswipe_goal_prompt';
 
   late List<NewsCard> _cards;
@@ -289,14 +293,19 @@ class AppState extends ChangeNotifier {
         }
         changed = true;
       }
-      final lang = prefs.getString(_prefLanguage);
+      final lang = prefs.getString(ReaderPrefs.languageKey);
       if (lang != null && lang.isNotEmpty) {
         _language = lang;
         changed = true;
       }
-      final loc = prefs.getString(_prefLocation);
+      final loc = prefs.getString(ReaderPrefs.locationKey);
       if (loc != null && loc.isNotEmpty) {
-        _location = loc;
+        profile.location = loc;
+        changed = true;
+      }
+      final topics = prefs.getStringList(ReaderPrefs.topicsKey);
+      if (topics != null) {
+        profile.topics = ReaderPrefs.parseTopics(topics);
         changed = true;
       }
       final goal = prefs.getString(_prefGoalPrompt);
@@ -443,10 +452,14 @@ class AppState extends ChangeNotifier {
 
   // Profile preferences shown on the profile header (persisted locally).
   String _language = 'English';
-  String _location = 'All India';
 
   String get language => _language;
-  String get location => _location;
+  String get location => profile.location;
+  Set<NewsCategory> get topics => profile.topics;
+
+  /// Changes when the reader's place or topics do: the feed ranks anew.
+  int get rankingVersion => _rankingVersion;
+  int _rankingVersion = 0;
 
   /// The stories on screen now and next, set by the feed.
   Iterable<NewsCard> Function()? upcomingCards;
@@ -467,25 +480,27 @@ class AppState extends ChangeNotifier {
     setLanguage(value);
   }
 
-  /// Language chosen in an earlier visit, or null.
-  static Future<String?> savedLanguage() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getString(_prefLanguage);
-    } catch (_) {
-      return null;
-    }
-  }
-
   void setLanguage(String value) {
     _language = value;
-    unawaited(_persistString(_prefLanguage, value));
+    unawaited(_persistString(ReaderPrefs.languageKey, value));
     notifyListeners();
   }
 
   void setLocation(String value) {
-    _location = value;
-    unawaited(_persistString(_prefLocation, value));
+    if (value == profile.location) return;
+    profile.location = value;
+    _rankingVersion++;
+    unawaited(_persistString(ReaderPrefs.locationKey, value));
+    notifyListeners();
+  }
+
+  void setTopics(Set<NewsCategory> value) {
+    if (setEquals(value, profile.topics)) return;
+    profile.topics = value;
+    _rankingVersion++;
+    unawaited(
+      _persistSet(ReaderPrefs.topicsKey, {for (final t in value) t.name}),
+    );
     notifyListeners();
   }
 

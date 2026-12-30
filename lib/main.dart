@@ -22,6 +22,8 @@ import 'feed_page.dart';
 import 'language_fonts.dart';
 import 'models.dart';
 import 'post_page.dart';
+import 'places.dart';
+import 'reader_prefs.dart';
 import 'recommendation.dart';
 import 'services/news_repository.dart';
 import 'services/install_service.dart';
@@ -35,6 +37,7 @@ import 'social.dart';
 import 'localization.dart';
 import 'theme.dart';
 import 'user_profile_page.dart';
+import 'welcome_page.dart';
 
 void _installErrorBoundary() {
   FlutterError.onError = (FlutterErrorDetails details) {
@@ -89,7 +92,7 @@ Future<void> main() async {
   _installErrorBoundary();
   InstallService.instance.init();
   await loadThemeMode();
-  final languageReady = _prepareLanguage();
+  final readerReady = _prepareReader();
 
   // Connect APIs: Supabase first (publishable key via --dart-define),
   // demo seed data as fallback so the app always runs. Key values are
@@ -107,45 +110,50 @@ Future<void> main() async {
     debugPrint('Supabase cards fetch failed, using demo data: $e');
   }
 
-  // The splash is still up: have the first story's photo ready behind it.
-  final opening = rankFeed(
-    (initialPage?.items ?? const []).where(isFeedFresh).toList(),
-    InterestProfile(),
-    seenIds: const {},
-  );
-  final language = await languageReady;
-  if (opening.isNotEmpty) {
-    final first = opening.first;
-    final photo = first.imageUrl ?? '';
-    await Future.wait([
-      if (photo.isNotEmpty) warmCardPhoto(photo),
-      if (language != null)
-        TranslationService.prepare(language, [
-          first.headline,
-          first.summary,
-        ]).timeout(const Duration(seconds: 2), onTimeout: () {}),
-    ]);
-  }
+  // The splash is still up: have the first story ready behind it.
+  final reader = await readerReady;
+  if (reader.welcomed) await _warmOpening(initialPage?.items, reader);
   runApp(
     PulseSwipeApp(
       initialCards: initialPage?.items,
-      initialLanguage: language,
+      reader: reader,
       initialHasMore: initialPage?.hasMore ?? false,
       initialNextOffset: initialPage?.nextOffset ?? 0,
     ),
   );
 }
 
-/// The reader's language, with its fonts and saved translations ready.
-Future<String?> _prepareLanguage() async {
-  final language = await AppState.savedLanguage();
-  if (language == null) return null;
-  final code = languageCodeForDisplay(language);
+/// The reader's choices, with the fonts and saved translations of their
+/// language ready.
+Future<ReaderPrefs> _prepareReader() async {
+  final reader = await ReaderPrefs.load();
+  final code = languageCodeForDisplay(reader.language ?? 'English');
   if (code != 'en') {
     await Future.wait([loadLanguageFonts(code), TranslationService.restore()])
         .timeout(const Duration(seconds: 3), onTimeout: () => const []);
   }
-  return language;
+  return reader;
+}
+
+/// Loads the photo and translation of the first story [reader] will see.
+Future<void> _warmOpening(List<NewsCard>? cards, ReaderPrefs reader) async {
+  final opening = rankFeed(
+    (cards ?? const []).where(isFeedFresh).toList(),
+    InterestProfile()
+      ..location = reader.location
+      ..topics = reader.topics,
+    seenIds: const {},
+  );
+  if (opening.isEmpty) return;
+  final first = opening.first;
+  final photo = first.imageUrl ?? '';
+  await Future.wait([
+    if (photo.isNotEmpty) warmCardPhoto(photo),
+    TranslationService.prepare(reader.language ?? 'English', [
+      first.headline,
+      first.summary,
+    ]).timeout(const Duration(seconds: 2), onTimeout: () {}),
+  ]);
 }
 
 // Theme mode (Day/Night only, no System) lives in theme.dart:
@@ -155,13 +163,13 @@ class PulseSwipeApp extends StatelessWidget {
   const PulseSwipeApp({
     super.key,
     this.initialCards,
-    this.initialLanguage,
+    this.reader = const ReaderPrefs(welcomed: true),
     this.initialHasMore = false,
     this.initialNextOffset = 0,
   });
 
-  /// Language chosen in an earlier visit.
-  final String? initialLanguage;
+  /// Choices from an earlier visit; the welcome screen shows until made.
+  final ReaderPrefs reader;
 
   /// Cards loaded from Supabase at startup; null = built-in demo cards.
   final List<NewsCard>? initialCards;
@@ -186,14 +194,62 @@ class PulseSwipeApp extends StatelessWidget {
             value: PulseTheme.systemBars(Theme.of(context).brightness),
             child: _AppColumn(child: child!),
           ),
-          home: _ShellPage(
+          home: _Home(
             initialCards: initialCards,
-            initialLanguage: initialLanguage,
+            reader: reader,
             initialHasMore: initialHasMore,
             initialNextOffset: initialNextOffset,
           ),
         );
       },
+    );
+  }
+}
+
+/// The welcome screen on a first visit, then the app. Someone arriving
+/// through a shared link reads that story first.
+class _Home extends StatefulWidget {
+  const _Home({
+    required this.initialCards,
+    required this.reader,
+    required this.initialHasMore,
+    required this.initialNextOffset,
+  });
+
+  final List<NewsCard>? initialCards;
+  final ReaderPrefs reader;
+  final bool initialHasMore;
+  final int initialNextOffset;
+
+  @override
+  State<_Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<_Home> {
+  late ReaderPrefs _reader = widget.reader;
+  late bool _sharedStory = storyIdFromLink(Uri.base) != null;
+
+  Future<void> _welcomed(ReaderPrefs reader) async {
+    await reader.save();
+    await _warmOpening(
+      widget.initialCards,
+      reader,
+    ).timeout(const Duration(seconds: 4), onTimeout: () {});
+    if (mounted) setState(() => _reader = reader);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_reader.welcomed && !_sharedStory) {
+      return WelcomePage(initial: _reader, onDone: _welcomed);
+    }
+    return _ShellPage(
+      initialCards: widget.initialCards,
+      reader: _reader,
+      initialHasMore: widget.initialHasMore,
+      initialNextOffset: widget.initialNextOffset,
+      openSharedStory: _sharedStory,
+      onSharedStoryClosed: () => setState(() => _sharedStory = false),
     );
   }
 }
@@ -228,14 +284,18 @@ class _AppColumn extends StatelessWidget {
 
 class _ShellPage extends StatefulWidget {
   const _ShellPage({
-    this.initialCards,
-    this.initialLanguage,
-    this.initialHasMore = false,
-    this.initialNextOffset = 0,
+    required this.initialCards,
+    required this.reader,
+    required this.initialHasMore,
+    required this.initialNextOffset,
+    required this.openSharedStory,
+    required this.onSharedStoryClosed,
   });
 
   final List<NewsCard>? initialCards;
-  final String? initialLanguage;
+  final ReaderPrefs reader;
+  final bool openSharedStory;
+  final VoidCallback onSharedStoryClosed;
   final bool initialHasMore;
   final int initialNextOffset;
 
@@ -247,7 +307,9 @@ class _ShellPageState extends State<_ShellPage> {
   late final AppState _state =
       AppState(
         initialCards: widget.initialCards,
-        initialLanguage: widget.initialLanguage,
+        initialLanguage: widget.reader.language,
+        initialLocation: widget.reader.location,
+        initialTopics: widget.reader.topics,
       )..configurePagination(
         hasMore: widget.initialHasMore,
         nextOffset: widget.initialNextOffset,
@@ -430,7 +492,9 @@ class _ShellPageState extends State<_ShellPage> {
   /// Opens the story from a shared link on top of the feed, however old.
   Future<void> _openSharedStory() async {
     final id = storyIdFromLink(Uri.base);
-    if (id != null) await _openStory(id);
+    if (id == null || !widget.openSharedStory) return;
+    await _openStory(id);
+    if (mounted) widget.onSharedStoryClosed();
   }
 
   Future<void> _openStory(String id) async {
@@ -453,11 +517,9 @@ class _ShellPageState extends State<_ShellPage> {
       return;
     }
     final story = card;
-    unawaited(
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => NewsDetailPage(state: _state, card: story),
-        ),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => NewsDetailPage(state: _state, card: story),
       ),
     );
   }
@@ -790,31 +852,6 @@ class ProfilePage extends StatelessWidget {
   final AppState state;
   final VoidCallback? onPostTap;
 
-  static const List<String> _languages = [
-    'English',
-    'తెలుగు',
-    'हिन्दी',
-    'தமிழ்',
-    'ಕನ್ನಡ',
-    'മലയാളം',
-    'मराठी',
-    'বাংলা',
-  ];
-
-  static const List<String> _locations = [
-    'All India',
-    'Hyderabad',
-    'Vijayawada',
-    'Visakhapatnam',
-    'Chennai',
-    'Bengaluru',
-    'Mumbai',
-    'Delhi',
-    'Pune',
-    'Kochi',
-    'Kolkata',
-  ];
-
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -951,7 +988,7 @@ class ProfilePage extends StatelessWidget {
                                 context,
                                 title: 'Language',
                                 icon: Icons.language_rounded,
-                                options: _languages,
+                                options: appLanguages,
                                 current: state.language,
                                 onSelected: state.switchLanguage,
                               ),
@@ -959,16 +996,34 @@ class ProfilePage extends StatelessWidget {
                             _prefChip(
                               context,
                               Icons.location_on_rounded,
-                              state.location,
+                              state.location == allIndia
+                                  ? strings.t('all_india')
+                                  : state.location,
                               'Location',
-                              () => _pickOne(
-                                context,
-                                title: 'Location',
-                                icon: Icons.location_on_rounded,
-                                options: _locations,
-                                current: state.location,
-                                onSelected: state.setLocation,
-                              ),
+                              () async {
+                                final place = await showPlacePicker(
+                                  context,
+                                  strings: strings,
+                                  current: state.location,
+                                );
+                                if (place != null) state.setLocation(place);
+                              },
+                            ),
+                            _prefChip(
+                              context,
+                              Icons.tune_rounded,
+                              state.topics.isEmpty
+                                  ? strings.t('topics')
+                                  : '${strings.t('topics')}: ${state.topics.length}',
+                              'Topics',
+                              () async {
+                                final topics = await showTopicPicker(
+                                  context,
+                                  strings: strings,
+                                  current: state.topics,
+                                );
+                                if (topics != null) state.setTopics(topics);
+                              },
                             ),
                           ],
                         ),
@@ -1606,7 +1661,7 @@ class ProfilePage extends StatelessWidget {
     controller.dispose();
   }
 
-  /// Compact pill selector for Language / Location inside the profile card.
+  /// Compact pill selector inside the profile card.
   /// Tap opens the picker bottom sheet.
   Widget _prefChip(
     BuildContext context,
@@ -1655,7 +1710,7 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
-  /// Bottom-sheet picker for profile preferences (Language/Location).
+  /// Bottom-sheet picker for one profile preference (Language).
   Future<void> _pickOne(
     BuildContext context, {
     required String title,

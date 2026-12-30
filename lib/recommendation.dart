@@ -12,9 +12,12 @@
 //                 + SocialBoost(friends shared it)
 //                 - SeenPenalty
 //                 - AgePenalty(12 per day, so today's stories lead)
+//                 + Topic(24 = two days, for categories chosen by the reader)
+//                 + Home(26 own city, 20 own state, -8 other states' local news)
 // Plus a 15% discovery slot so the feed does not become an echo chamber.
 
 import 'models.dart';
+import 'places.dart';
 
 class FeedWeights {
   FeedWeights._();
@@ -34,6 +37,19 @@ class InterestProfile {
   };
 
   final Map<String, double> tagAffinity = {};
+
+  /// Chosen by the reader (welcome screen, Profile), not learned.
+  Set<NewsCategory> topics = const {};
+  String location = allIndia;
+
+  double topicScore(NewsCard card) => topics.contains(card.category) ? 24 : 0;
+
+  double homeScore(NewsCard card) => switch (matchHome(card, location)) {
+    HomeMatch.city => 26,
+    HomeMatch.state => 20,
+    HomeMatch.elsewhere => -8,
+    HomeMatch.none => 0,
+  };
 
   /// Category -> moment until which it is suppressed (after a dislike).
   final Map<NewsCategory, DateTime> suppressedUntil = {};
@@ -95,7 +111,9 @@ double feedScore(
       ? 0.0
       : (now ?? DateTime.now()).difference(created).inMinutes / (24 * 60);
   final agePenalty = 12 * ageDays.clamp(0.0, 7.0);
-  return categoryPart +
+  return profile.topicScore(card) +
+      profile.homeScore(card) +
+      categoryPart +
       tagPart +
       viralityPart +
       socialBoost -
@@ -112,15 +130,12 @@ List<NewsCard> rankFeed(
   required Set<String> seenIds,
   DateTime? now,
 }) {
+  final scores = {
+    for (final card in cards)
+      card.id: feedScore(card, profile, seenIds: seenIds, now: now),
+  };
   final ranked = [...cards]
-    ..sort(
-      (a, b) => feedScore(
-        b,
-        profile,
-        seenIds: seenIds,
-        now: now,
-      ).compareTo(feedScore(a, profile, seenIds: seenIds, now: now)),
-    );
+    ..sort((a, b) => scores[b.id]!.compareTo(scores[a.id]!));
 
   if (ranked.length > 7) {
     final topIds = ranked.take(5).map((c) => c.id).toSet();
