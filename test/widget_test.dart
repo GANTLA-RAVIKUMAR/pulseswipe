@@ -1229,4 +1229,26 @@ void main() {
       }
     });
   }
+
+  testWidgets('the place is on the photo, lower left', (tester) async {
+    tester.view.physicalSize = const Size(390, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final card = seedCards.firstWhere((c) => c.location != null);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NewsCardView(card: card, state: AppState(), showHint: true),
+        ),
+      ),
+    );
+    final place = tester.getRect(find.text(card.location!));
+    final author = tester.getRect(find.text(card.authorName));
+    expect(place.left, lessThan(60));
+    expect(author.top - place.bottom, inInclusiveRange(10, 60));
+    expect(
+      tester.getRect(find.byIcon(Icons.swipe_rounded)).bottom,
+      lessThan(place.top),
+    );
+  });
 }

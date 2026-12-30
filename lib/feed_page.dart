@@ -288,6 +288,36 @@ class NewsCardView extends StatelessWidget {
     );
   }
 
+  /// Small label on the photo, readable on bright and dark pictures.
+  Widget _photoNote(IconData icon, String text) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0x8C000000),
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(8, 5, 11, 5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: Colors.white),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   /// Compact horizontal action bar for short screens, where the
   /// vertical rail cannot fit without overflowing (see widget tests
   /// at 320x568 and landscape).
@@ -426,95 +456,34 @@ class NewsCardView extends StatelessWidget {
                     // Clean cover: no decorative circles.
                     // No category/source banners — only a minimal
                     // location label (see below), so photos stay clean.
-                    if (current.location != null)
-                      Positioned(
-                        top: MediaQuery.of(context).padding.top + 64,
-                        left: 12,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.location_on_rounded,
-                              size: 14,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              current.location!,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                shadows: [
-                                  Shadow(
-                                    color: Color(0x66000000),
-                                    blurRadius: 4,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (current.sharedByHandle != null)
-                      Positioned(
-                        bottom: showHint ? 52 : 12,
-                        left: 12,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.person_add_rounded,
-                              size: 14,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              'Shared by ${current.sharedByHandle}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                shadows: [
-                                  Shadow(
-                                    color: Color(0x66000000),
-                                    blurRadius: 4,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (showHint)
-                      Positioned(
-                        left: 12,
-                        bottom: 12,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
+                    // Notes on the photo's lower left, beside the rail.
+                    Positioned(
+                      left: 12,
+                      right: showActions && useRail ? 84 : 12,
+                      bottom: 12,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 8,
+                        children: [
+                          if (showHint)
+                            _photoNote(
                               Icons.swipe_rounded,
-                              size: 14,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
                               AppStrings(state.language).swipeHint,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Colors.white,
-                                shadows: [
-                                  Shadow(
-                                    color: Color(0x66000000),
-                                    blurRadius: 4,
-                                  ),
-                                ],
-                              ),
                             ),
-                          ],
-                        ),
+                          if (current.sharedByHandle != null)
+                            _photoNote(
+                              Icons.person_add_rounded,
+                              'Shared by ${current.sharedByHandle}',
+                            ),
+                          if (current.location != null)
+                            _photoNote(
+                              Icons.location_on_rounded,
+                              current.location!,
+                            ),
+                        ],
                       ),
+                    ),
                     // Shade behind the rail for bright photos.
                     if (showActions && useRail)
                       const Positioned(
