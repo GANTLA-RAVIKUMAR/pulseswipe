@@ -41,7 +41,6 @@ String languageCodeForDisplay(String display) =>
 const Map<String, String> _en = {
   'read_source': 'Read source',
   'save_action': 'Save',
-  'swipe_hint': 'Swipe up/down',
   'nav_news': 'News',
   'nav_chats': 'Chats',
   'nav_post': 'Post',
@@ -215,7 +214,6 @@ const Map<String, Map<String, String>> _localized = {
   'te': {
     'read_source': 'పూర్తి వార్త',
     'save_action': 'సేవ్',
-    'swipe_hint': 'పైకి/కిందికి స్వైప్ చేయండి',
     'nav_news': 'వార్తలు',
     'nav_chats': 'చాట్స్',
     'nav_post': 'పోస్ట్',
@@ -371,7 +369,6 @@ const Map<String, Map<String, String>> _localized = {
   'hi': {
     'read_source': 'पूरी खबर पढ़ें',
     'save_action': 'सेव',
-    'swipe_hint': 'ऊपर/नीचे स्वाइप करें',
     'nav_news': 'समाचार',
     'nav_chats': 'चैट',
     'nav_post': 'पोस्ट',
@@ -529,7 +526,6 @@ const Map<String, Map<String, String>> _localized = {
   'ta': {
     'read_source': 'முழு செய்தி',
     'save_action': 'சேமி',
-    'swipe_hint': 'மேலே/கீழே ஸ்வைப் செய்யவும்',
     'nav_news': 'செய்திகள்',
     'nav_chats': 'அரட்டை',
     'nav_post': 'இடுகை',
@@ -687,7 +683,6 @@ const Map<String, Map<String, String>> _localized = {
   'kn': {
     'read_source': 'ಪೂರ್ಣ ಸುದ್ದಿ',
     'save_action': 'ಉಳಿಸಿ',
-    'swipe_hint': 'ಮೇಲೆ/ಕೆಳಗೆ ಸ್ವೈಪ್ ಮಾಡಿ',
     'nav_news': 'ಸುದ್ದಿಗಳು',
     'nav_chats': 'ಚಾಟ್‌ಗಳು',
     'nav_post': 'ಪೋಸ್ಟ್',
@@ -844,7 +839,6 @@ const Map<String, Map<String, String>> _localized = {
   'ml': {
     'read_source': 'മുഴുവൻ വാർത്ത',
     'save_action': 'സേവ്',
-    'swipe_hint': 'മുകളിലേക്ക്/താഴേക്ക് സ്വൈപ്പ് ചെയ്യുക',
     'nav_news': 'വാർത്തകൾ',
     'nav_chats': 'ചാറ്റുകൾ',
     'nav_post': 'പോസ്റ്റ്',
@@ -1000,7 +994,6 @@ const Map<String, Map<String, String>> _localized = {
   'mr': {
     'read_source': 'पूर्ण बातमी',
     'save_action': 'सेव्ह',
-    'swipe_hint': 'वर/खाली स्वाइप करा',
     'nav_news': 'बातम्या',
     'nav_chats': 'चॅट',
     'nav_post': 'पोस्ट',
@@ -1158,7 +1151,6 @@ const Map<String, Map<String, String>> _localized = {
   'bn': {
     'read_source': 'পুরো খবর',
     'save_action': 'সেভ',
-    'swipe_hint': 'উপরে/নিচে সোয়াইপ করুন',
     'nav_news': 'খবর',
     'nav_chats': 'চ্যাট',
     'nav_post': 'পোস্ট',
@@ -1330,7 +1322,6 @@ class AppStrings {
   String get navSaved => t('nav_saved');
   String get readSource => t('read_source');
   String get saveAction => t('save_action');
-  String get swipeHint => t('swipe_hint');
   String get navMe => t('nav_me');
   String get searchNews => t('search_news');
   String get searchTopicsSub => t('search_topics_sub');

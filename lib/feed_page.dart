@@ -177,15 +177,11 @@ class NewsCardView extends StatelessWidget {
     required this.card,
     required this.state,
     this.showActions = true,
-    this.showHint = false,
   });
 
   final NewsCard card;
   final AppState state;
   final bool showActions;
-
-  /// Shows the gesture hint inside the dock (first feed card only).
-  final bool showHint;
 
   // Editorial duotone covers from the PulseSwipe palette
   // (breaking red / link blue / ink) — Swiss, minimal, geometric.
@@ -466,11 +462,6 @@ class NewsCardView extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 8,
                         children: [
-                          if (showHint)
-                            _photoNote(
-                              Icons.swipe_rounded,
-                              AppStrings(state.language).swipeHint,
-                            ),
                           if (current.sharedByHandle != null)
                             _photoNote(
                               Icons.person_add_rounded,
@@ -1372,11 +1363,8 @@ class _FeedPageState extends State<FeedPage> {
                         }
                         unawaited(_loadMoreIfNeeded(index));
                       },
-                      faceBuilder: (context, index) => NewsCardView(
-                        card: _display[index],
-                        state: state,
-                        showHint: index == 0,
-                      ),
+                      faceBuilder: (context, index) =>
+                          NewsCardView(card: _display[index], state: state),
                       pageBuilder: (context, index) {
                         final card = _display[index];
                         return Stack(
@@ -1386,11 +1374,7 @@ class _FeedPageState extends State<FeedPage> {
                               onPointerSignal: _onPointerSignal,
                               child: GestureDetector(
                                 onDoubleTap: () => _onDoubleTapCard(index),
-                                child: NewsCardView(
-                                  card: card,
-                                  state: state,
-                                  showHint: index == 0,
-                                ),
+                                child: NewsCardView(card: card, state: state),
                               ),
                             ),
                             if (_heartBurstIndex == index && _heartBurstKey > 0)

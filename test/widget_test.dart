@@ -1238,7 +1238,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: NewsCardView(card: card, state: AppState(), showHint: true),
+          body: NewsCardView(card: card, state: AppState()),
         ),
       ),
     );
@@ -1246,9 +1246,6 @@ void main() {
     final author = tester.getRect(find.text(card.authorName));
     expect(place.left, lessThan(60));
     expect(author.top - place.bottom, inInclusiveRange(10, 60));
-    expect(
-      tester.getRect(find.byIcon(Icons.swipe_rounded)).bottom,
-      lessThan(place.top),
-    );
+    expect(find.byIcon(Icons.swipe_rounded), findsNothing);
   });
 }
