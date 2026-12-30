@@ -1,4 +1,4 @@
-// PulseSwipe (Instanews) — social-first AI short news.
+// PulseSwipe (InstaNews) — social-first AI short news.
 //
 // Features:
 //   * Vertical swipe news deck with categories, goal mode, and weighted ranking
@@ -182,7 +182,7 @@ class PulseSwipeApp extends StatelessWidget {
       valueListenable: themeModeNotifier,
       builder: (context, mode, _) {
         return MaterialApp(
-          title: 'Instanews',
+          title: 'InstaNews',
           debugShowCheckedModeBanner: false,
           theme: PulseTheme.data(),
           darkTheme: PulseTheme.data(brightness: Brightness.dark),

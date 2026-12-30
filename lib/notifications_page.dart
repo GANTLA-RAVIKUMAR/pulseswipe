@@ -305,9 +305,9 @@ class _NewsAlertsTileState extends State<NewsAlertsTile> {
           ),
           subtitle: TranslatedText(switch (status) {
             PushStatus.install =>
-              'Add Instanews to your home screen first, then turn this on.',
+              'Add InstaNews to your home screen first, then turn this on.',
             PushStatus.denied =>
-              'Blocked. Allow notifications for Instanews in your browser '
+              'Blocked. Allow notifications for InstaNews in your browser '
                   'settings.',
             PushStatus.on =>
               'Big stories reach you even when the app is closed.',

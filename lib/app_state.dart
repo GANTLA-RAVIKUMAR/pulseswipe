@@ -1,4 +1,4 @@
-// App state for PulseSwipe (Instanews).
+// App state for PulseSwipe (InstaNews).
 //
 // Holds the news cards, the user's interest profile (which the
 // recommendation engine updates on every like/save/share/comment/dislike),

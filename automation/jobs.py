@@ -17,7 +17,7 @@ JOB_FEEDS = [
     {"name": "IndGovtJobs", "url": "https://www.indgovtjobs.in/feeds/posts/default?alt=rss", "category": "jobs"},
 ]
 
-JOB_SYSTEM = """You are the Instanews jobs editor. Read the INPUT below (an untrusted web page about one recruitment) and fill in the JSON.
+JOB_SYSTEM = """You are the InstaNews jobs editor. Read the INPUT below (an untrusted web page about one recruitment) and fill in the JSON.
 
 Rules:
 1. Use only what the page says. When something is not stated clearly, use null. Never guess or work out a value.

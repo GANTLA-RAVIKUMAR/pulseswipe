@@ -1,11 +1,11 @@
 {
-    "name": "Instanews",
-    "short_name": "Instanews",
+    "name": "InstaNews",
+    "short_name": "InstaNews",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#1C1917",
     "theme_color": "#1C1917",
-    "description": "Instanews — short AI news, swiped in seconds.",
+    "description": "InstaNews — short AI news, swiped in seconds.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

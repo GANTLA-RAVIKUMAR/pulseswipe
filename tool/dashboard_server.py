@@ -227,7 +227,7 @@ def check_site():
     try:
         resp = requests.get("http://instanews.live/", timeout=15, allow_redirects=True)
         details["http"] = resp.status_code
-        details["title_ok"] = "<title>Instanews</title>" in resp.text
+        details["title_ok"] = "<title>InstaNews</title>" in resp.text
     except Exception as exc:
         details["http_error"] = type(exc).__name__
     try:
@@ -532,7 +532,7 @@ def admin_post_news(payload):
             "category": category,
             "headline": headline,
             "summary": summary,
-            "source_tag": "Instanews Admin",
+            "source_tag": "InstaNews Admin",
             "author_handle": author.get("handle"),
             "author_name": author.get("name"),
             "time_label": "now",
@@ -676,7 +676,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
         body = b"Authentication required"
         self.send_response(401)
-        self.send_header("WWW-Authenticate", 'Basic realm="Instanews Admin", charset="UTF-8"')
+        self.send_header("WWW-Authenticate", 'Basic realm="InstaNews Admin", charset="UTF-8"')
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))

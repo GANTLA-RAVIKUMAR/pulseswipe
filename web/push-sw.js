@@ -6,7 +6,7 @@ self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('push', function (event) {
   var data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) {}
-  event.waitUntil(self.registration.showNotification(data.title || 'Instanews', {
+  event.waitUntil(self.registration.showNotification(data.title || 'InstaNews', {
     body: data.body || '',
     icon: '/icons/Icon-192.png',
     badge: '/icons/badge.png',

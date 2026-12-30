@@ -23,61 +23,17 @@ class GoogleLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Bundled Icons8 rendering of the official Google G (unmodified,
-    // with attribution on the login page). The canvas painter remains
-    // only as a fallback if the asset cannot load.
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(size * 0.22),
-      child: Image.asset(
-        'assets/branding/google_logo.jpg',
-        width: size,
-        height: size,
-        fit: BoxFit.contain,
-        errorBuilder: (context, error, stackTrace) =>
-            CustomPaint(size: Size.square(size), painter: _GoogleLogoPainter()),
-      ),
+    // Google's own file from its sign-in branding guidelines, unmodified.
+    return Image.asset(
+      'assets/branding/google_g.png',
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
     );
   }
 }
 
-class _GoogleLogoPainter extends CustomPainter {
-  double _rad(double degrees) => degrees * 3.141592653589793 / 180;
-
-  Paint _stroke(Color color, double width) => Paint()
-    ..color = color
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = width
-    ..strokeCap = StrokeCap.butt;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.shortestSide / 2 * 0.86;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    final stroke = radius * 0.36;
-    const blue = Color(0xFF4285F4);
-    const green = Color(0xFF34A853);
-    const yellow = Color(0xFFFBBC05);
-    const red = Color(0xFFEA4335);
-    // Clockwise colour segments (blue right, green bottom, yellow left,
-    // red top) with small gaps, plus the blue horizontal bar.
-    canvas.drawArc(rect, _rad(-50), _rad(82), false, _stroke(blue, stroke));
-    canvas.drawArc(rect, _rad(38), _rad(104), false, _stroke(green, stroke));
-    canvas.drawArc(rect, _rad(148), _rad(74), false, _stroke(yellow, stroke));
-    canvas.drawArc(rect, _rad(228), _rad(76), false, _stroke(red, stroke));
-    canvas.drawLine(
-      center,
-      Offset(center.dx + radius * 0.95, center.dy),
-      _stroke(blue, stroke * 0.92)..strokeCap = StrokeCap.square,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-/// Official Google-button styling (white surface): the bundled logo JPG has
-/// a white background.
+/// Official Google-button styling (white surface).
 class GoogleButton extends StatelessWidget {
   const GoogleButton({super.key, required this.label, required this.onPressed});
 
@@ -235,11 +191,6 @@ class LoginPage extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12.5, color: sub),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  'Google logo by Icons8',
-                  style: TextStyle(fontSize: 10, color: sub),
-                ),
               ],
             ),
           ),
@@ -273,7 +224,7 @@ class InstallCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Instanews is installed',
+                          'InstaNews is installed',
                           style: TextStyle(fontWeight: FontWeight.w600),
                         ),
                         Text(
@@ -307,12 +258,12 @@ class InstallCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Install Instanews app',
+                        'Install InstaNews app',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                       Text(
                         service.canInstall
-                            ? 'Add Instanews to your home screen for a full-screen experience.'
+                            ? 'Add InstaNews to your home screen for a full-screen experience.'
                             : 'Open instanews.live in Chrome/Edge, then use the browser Install option.',
                         style: const TextStyle(
                           fontSize: 12.5,
@@ -368,7 +319,7 @@ class InviteCard extends StatelessWidget {
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   Text(
-                    'Share Instanews with your friends.',
+                    'Share InstaNews with your friends.',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: PulseColors.mutedForeground,
@@ -392,7 +343,7 @@ class InviteCard extends StatelessWidget {
             TextButton.icon(
               onPressed: () async {
                 final text = Uri.encodeComponent(
-                  'Join me on Instanews — short AI news, swiped in seconds: $_inviteLink',
+                  'Join me on InstaNews — short AI news, swiped in seconds: $_inviteLink',
                 );
                 await launchUrlString(
                   'https://wa.me/?text=$text',
@@ -516,7 +467,7 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
                 onTap: () async {
                   Navigator.of(sheetContext).pop();
                   final text = Uri.encodeComponent(
-                    'Join me on Instanews — short AI news, swiped in seconds: $_inviteLink',
+                    'Join me on InstaNews — short AI news, swiped in seconds: $_inviteLink',
                   );
                   await launchUrlString(
                     'https://wa.me/?text=$text',

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Instanews logo (1024x1024 PNG) with PIL.
+"""Generate the InstaNews logo (1024x1024 PNG) with PIL.
 
 Design: deep-red gradient rounded tile (brand tokens #DC2626 -> #450A0A)
 with a bold white pulse line sweeping into a forward arrow — "live

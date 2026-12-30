@@ -344,7 +344,7 @@ class _FeedDrawerState extends State<FeedDrawer> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'Instanews',
+                            'InstaNews',
                             style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(fontSize: 21),
                           ),

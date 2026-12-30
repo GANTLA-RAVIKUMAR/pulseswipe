@@ -217,12 +217,6 @@ class _WelcomePageState extends State<WelcomePage> {
                       onPressed: () => _goTo(1),
                       child: Text(strings.t('continue_guest')),
                     ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Google logo by Icons8',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(fontSize: 10),
-                    ),
                   ],
                 ),
               ],

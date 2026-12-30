@@ -1,4 +1,4 @@
-# PulseSwipe (Instanews)
+# PulseSwipe (InstaNews)
 
 Live at **https://instanews.live** — short AI news, swiped in seconds.
 

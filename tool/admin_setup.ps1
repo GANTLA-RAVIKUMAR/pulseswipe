@@ -8,9 +8,9 @@ $root = Split-Path $PSScriptRoot
 $envFile = Join-Path $root '.env.local'
 $conf = @{}
 Get-Content $envFile | ForEach-Object { if ($_ -match '^\s*(\w+)\s*=\s*(.*)$') { $conf[$matches[1]] = $matches[2].Trim().Trim('"') } }
-$tokenPage = 'https://github.com/settings/personal-access-tokens/new?name=Instanews+newsroom&description=Starts+the+hourly+news+update&target_name=GANTLA-RAVIKUMAR&expires_in=365&actions=write'
+$tokenPage = 'https://github.com/settings/personal-access-tokens/new?name=InstaNews+newsroom&description=Starts+the+hourly+news+update&target_name=GANTLA-RAVIKUMAR&expires_in=365&actions=write'
 
-$form = New-Object Windows.Forms.Form -Property @{ Text = 'Instanews admin'; ClientSize = '520,400'; StartPosition = 'CenterScreen'; TopMost = $true; FormBorderStyle = 'FixedDialog'; MaximizeBox = $false; Font = (New-Object Drawing.Font 'Segoe UI', 10) }
+$form = New-Object Windows.Forms.Form -Property @{ Text = 'InstaNews admin'; ClientSize = '520,400'; StartPosition = 'CenterScreen'; TopMost = $true; FormBorderStyle = 'FixedDialog'; MaximizeBox = $false; Font = (New-Object Drawing.Font 'Segoe UI', 10) }
 function Add($type, $props) { $c = New-Object "Windows.Forms.$type" -Property $props; $form.Controls.Add($c); $c }
 $bold = New-Object Drawing.Font 'Segoe UI', 11, ([Drawing.FontStyle]::Bold)
 
