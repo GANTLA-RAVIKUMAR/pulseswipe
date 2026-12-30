@@ -47,7 +47,6 @@ class AppState extends ChangeNotifier {
     if (initialLanguage != null) _language = initialLanguage;
     profile.location = initialLocation;
     profile.topics = initialTopics;
-    _threads = seedDmThreads();
   }
 
   final bool _isLiveMode;
@@ -65,7 +64,7 @@ class AppState extends ChangeNotifier {
   static const String _prefGoalPrompt = 'pulseswipe_goal_prompt';
 
   late List<NewsCard> _cards;
-  late Map<String, List<DmMessage>> _threads;
+  final Map<String, List<DmMessage>> _threads = {};
   final Map<String, List<CardComment>> _commentsByCard = {};
   final List<AppNotification> _notifications = [];
   final Set<String> _readNotificationIds = {};
@@ -1116,11 +1115,11 @@ class AppState extends ChangeNotifier {
 
   String lastPreviewFor(DemoContact contact) {
     final thread = _threads[contact.id];
-    if (thread == null || thread.isEmpty) return contact.lastPreview;
+    if (thread == null || thread.isEmpty) return '';
     final last = thread.last;
     if (last.text != null && last.text!.isNotEmpty) return last.text!;
     if (last.newsId != null) return 'Shared a news card';
-    return contact.lastPreview;
+    return '';
   }
 
   /// Live relative timestamp of the newest real message in [contact]'s thread.

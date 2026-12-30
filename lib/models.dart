@@ -299,7 +299,6 @@ class DemoContact {
     required this.name,
     required this.handle,
     required this.colorSeed,
-    required this.lastPreview,
     this.unread = 0,
   });
 
@@ -307,7 +306,6 @@ class DemoContact {
   final String name;
   final String handle;
   final int colorSeed;
-  final String lastPreview;
   final int unread;
 }
 
@@ -337,7 +335,6 @@ class DummyUser {
     name: name,
     handle: handle,
     colorSeed: handle.length,
-    lastPreview: '',
     unread: 0,
   );
 }

@@ -293,56 +293,48 @@ const List<DemoContact> seedContacts = [
     name: 'Priya Nair',
     handle: '@priya_moves',
     colorSeed: 0,
-    lastPreview: 'This metro update is actually useful!',
   ),
   DemoContact(
     id: 'u-rahul',
     name: 'Rahul Sharma',
     handle: '@cinephile_rahul',
     colorSeed: 1,
-    lastPreview: 'That trailer... I watched it 5 times',
   ),
   DemoContact(
     id: 'u-sneha',
     name: 'Sneha Kulkarni',
     handle: '@sneha_k',
     colorSeed: 2,
-    lastPreview: 'Sending you the bakery reel now',
   ),
   DemoContact(
     id: 'u-arjun',
     name: 'Arjun Mehta',
     handle: '@moneywith_me',
     colorSeed: 3,
-    lastPreview: 'Sensex up 600! Did you see?',
   ),
   DemoContact(
     id: 'u-kabir',
     name: 'Kabir Singh',
     handle: '@sportsaddaa',
     colorSeed: 4,
-    lastPreview: 'Final over was INSANE',
   ),
   DemoContact(
     id: 'u-ananya',
     name: 'Ananya Iyer',
     handle: '@ananya_reads',
     colorSeed: 5,
-    lastPreview: 'Monsoon alert says heavy rain tonight',
   ),
   DemoContact(
     id: 'u-vikram',
     name: 'Vikram Joshi',
     handle: '@vikram_j',
     colorSeed: 6,
-    lastPreview: 'UPI crossed 16 billion?!',
   ),
   DemoContact(
     id: 'u-meera',
     name: 'Meera Patil',
     handle: '@meera_p',
     colorSeed: 7,
-    lastPreview: 'That sprinter story made my day',
   ),
 ];
 
@@ -420,48 +412,3 @@ const Map<NewsCategory, List<CardComment>> categoryCommentPool = {
     ),
   ],
 };
-
-/// Demo DM threads (contact id -> messages). One thread already contains a
-/// shared news card so the rich-card-in-chat UI is visible immediately.
-Map<String, List<DmMessage>> seedDmThreads() {
-  return {
-    'u-priya': [
-      DmMessage(
-        id: 'm-priya-1',
-        fromMe: false,
-        text: 'Did you see the metro update?',
-      ),
-      DmMessage(
-        id: 'm-priya-2',
-        fromMe: false,
-        newsId: 'local-metro',
-        text: 'This is actually useful for my commute!',
-      ),
-      DmMessage(
-        id: 'm-priya-3',
-        fromMe: true,
-        text: '38 minutes instead of 90. Game changer.',
-      ),
-    ],
-    'u-arjun': [
-      DmMessage(
-        id: 'm-arjun-1',
-        fromMe: false,
-        newsId: 'stock-sensex',
-        text: 'Sensex up 600! Did you see?',
-      ),
-      DmMessage(
-        id: 'm-arjun-2',
-        fromMe: true,
-        text: 'Banking earnings were strong.',
-      ),
-    ],
-    'u-sneha': [
-      DmMessage(
-        id: 'm-sneha-1',
-        fromMe: false,
-        text: 'That bakery reel is everywhere now. We should go this weekend!',
-      ),
-    ],
-  };
-}
