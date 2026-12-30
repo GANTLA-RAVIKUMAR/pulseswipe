@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pulseswipe/account_page.dart';
 import 'package:pulseswipe/app_state.dart';
 import 'package:pulseswipe/localization.dart';
 import 'package:pulseswipe/main.dart';
 import 'package:pulseswipe/models.dart';
+import 'package:pulseswipe/news_wall.dart';
 import 'package:pulseswipe/places.dart';
 import 'package:pulseswipe/reader_prefs.dart';
 import 'package:pulseswipe/recommendation.dart';
+import 'package:pulseswipe/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 NewsCard _card(
@@ -116,6 +119,8 @@ void main() {
       expect(find.text('Continue with Google'), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
 
+      await tester.ensureVisible(find.text('Continue as guest'));
+      await tester.pump();
       await tester.tap(find.text('Continue as guest'));
       await tester.pump();
       FilledButton action() =>
@@ -169,4 +174,77 @@ void main() {
     await tester.pump();
     expect(find.byType(NavigationBar), findsOneWidget);
   });
+
+  test('the start screen shows varied, cheerful stories with photos', () {
+    NewsCard story(String id, NewsCategory category, String headline) =>
+        NewsCard(
+          id: id,
+          category: category,
+          headline: headline,
+          summary: 'Summary',
+          sourceTag: 'AI Digest',
+          authorHandle: '@a',
+          authorName: 'A',
+          timeLabel: 'now',
+          createdAt: DateTime.now(),
+          vScore: 80,
+          tags: const [],
+          imageUrl: id == 'plain' ? null : 'https://example.org/$id.webp',
+        );
+    final picked = wallStories([
+      story('grim', NewsCategory.local, 'Two killed in bus accident'),
+      story('plain', NewsCategory.local, 'Metro opens'),
+      story('l1', NewsCategory.local, 'Park opens'),
+      story('s1', NewsCategory.sports, 'India wins'),
+      story('s2', NewsCategory.sports, 'Final tonight'),
+      story('s3', NewsCategory.sports, 'New captain'),
+    ]);
+    expect(picked.map((c) => c.id), ['l1', 's1', 's2']);
+  });
+
+  for (final language in const ['English', 'தமிழ்']) {
+    testWidgets('sign up checks the form in $language', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final strings = AppStrings(language);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PulseTheme.data(),
+          home: AccountPage(language: language),
+        ),
+      );
+      final submit = find.widgetWithText(
+        FilledButton,
+        strings.t('create_account'),
+      );
+      Future<void> press() async {
+        await tester.ensureVisible(submit);
+        await tester.pump();
+        await tester.tap(submit);
+        await tester.pump();
+      }
+
+      await tester.enterText(find.byType(TextField).at(1), '1x');
+      await tester.enterText(find.byType(TextField).at(2), 'short');
+      await press();
+      expect(find.text(strings.t('username_bad')), findsOneWidget);
+      expect(find.text(strings.t('password_short')), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).at(1), 'sita.reddy');
+      await tester.enterText(find.byType(TextField).at(2), 'longenough1');
+      await press();
+      await tester.pump();
+      // No server in tests: the form stays, with a plain message.
+      expect(find.text(strings.t('try_later')), findsOneWidget);
+
+      final toLogIn = find.text(strings.t('have_account'));
+      await tester.ensureVisible(toLogIn);
+      await tester.pump();
+      await tester.tap(toLogIn);
+      await tester.pump();
+      expect(find.byType(TextField), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

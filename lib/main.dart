@@ -21,6 +21,7 @@ import 'feed_drawer.dart';
 import 'feed_page.dart';
 import 'language_fonts.dart';
 import 'models.dart';
+import 'news_wall.dart';
 import 'post_page.dart';
 import 'places.dart';
 import 'reader_prefs.dart';
@@ -112,7 +113,15 @@ Future<void> main() async {
 
   // The splash is still up: have the first story ready behind it.
   final reader = await readerReady;
-  if (reader.welcomed) await _warmOpening(initialPage?.items, reader);
+  if (reader.welcomed) {
+    await _warmOpening(initialPage?.items, reader);
+  } else {
+    // The start screen's photos, so it does not open half empty.
+    await Future.wait([
+      for (final card in wallStories(initialPage?.items ?? const []).take(6))
+        warmCardPhoto(card.imageUrl!),
+    ]).timeout(const Duration(seconds: 3), onTimeout: () => const []);
+  }
   runApp(
     PulseSwipeApp(
       initialCards: initialPage?.items,
@@ -227,6 +236,9 @@ class _Home extends StatefulWidget {
 
 class _HomeState extends State<_Home> {
   late ReaderPrefs _reader = widget.reader;
+  late final List<NewsCard> _stories = wallStories(
+    widget.initialCards ?? const [],
+  );
   late bool _sharedStory = storyIdFromLink(Uri.base) != null;
 
   Future<void> _welcomed(ReaderPrefs reader) async {
@@ -241,7 +253,11 @@ class _HomeState extends State<_Home> {
   @override
   Widget build(BuildContext context) {
     if (!_reader.welcomed && !_sharedStory) {
-      return WelcomePage(initial: _reader, onDone: _welcomed);
+      return WelcomePage(
+        initial: _reader,
+        onDone: _welcomed,
+        stories: _stories,
+      );
     }
     return _ShellPage(
       initialCards: widget.initialCards,

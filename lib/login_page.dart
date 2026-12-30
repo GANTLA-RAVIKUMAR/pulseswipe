@@ -1,17 +1,16 @@
-// Google-only login UI.
-//
-// PulseSwipe accounts are Google-only: a "Continue with Google" button
-// (Supabase OAuth). Sharing news never requires an account — this page
-// is reached from Profile → Continue with Google.
+// Sign-in buttons and prompts, and the account and invite actions of the
+// Profile page. The sign-up and log-in form is in account_page.dart.
 
 import 'package:flutter/material.dart';
 
 import 'services/auth_service.dart';
 import 'services/install_service.dart';
+import 'services/username_rules.dart';
 
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
+import 'account_page.dart';
 import 'localization.dart';
 import 'theme.dart';
 
@@ -54,6 +53,16 @@ class GoogleButton extends StatelessWidget {
     ),
   );
 }
+
+Future<void> openAccountPage(
+  BuildContext context,
+  String language, {
+  bool signUp = true,
+}) => Navigator.of(context).push<void>(
+  MaterialPageRoute<void>(
+    builder: (_) => AccountPage(language: language, signUp: signUp),
+  ),
+);
 
 /// Shown in place of a page that needs an account.
 class SignInPrompt extends StatelessWidget {
@@ -116,83 +125,12 @@ class SignInPrompt extends StatelessWidget {
                   }
                 },
               ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: () => openAccountPage(context, language),
+                child: Text(AppStrings(language).t('sign_up_or_log_in')),
+              ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class LoginPage extends StatelessWidget {
-  const LoginPage({super.key, this.language = 'English'});
-
-  final String language;
-
-  Future<void> _signInWithGoogle(BuildContext context) async {
-    try {
-      await PulseAuth.signInWithGoogle();
-      if (context.mounted) Navigator.of(context).pop();
-    } catch (e) {
-      debugPrint('Google sign-in failed: $e');
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Google sign-in failed. Please try again.'),
-          ),
-        );
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = AppStrings(language);
-    final sub =
-        Theme.of(context).textTheme.bodySmall?.color ??
-        PulseColors.mutedForeground;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Login')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Image.asset('assets/branding/logo.png', height: 72),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  strings.welcomeTitle,
-                  style: Theme.of(context).textTheme.titleLarge,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  strings.loginSubtitle,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: sub),
-                ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  child: GoogleButton(
-                    label: strings.continueGoogle,
-                    onPressed: () => _signInWithGoogle(context),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  strings.loginNote,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12.5, color: sub),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -377,11 +315,7 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
   static const String _inviteLink = 'https://instanews.live';
 
   Future<void> _openLogin() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => LoginPage(language: widget.language),
-      ),
-    );
+    await openAccountPage(context, widget.language, signUp: false);
     if (mounted) setState(() {});
   }
 
@@ -397,14 +331,18 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
                 leading: CircleAvatar(
                   backgroundColor: PulseColors.primary,
                   child: Text(
-                    email.isNotEmpty ? email[0].toUpperCase() : '?',
+                    email.isNotEmpty ? avatarInitial(email) : '?',
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
-                title: Text(AppStrings(widget.language).signedInGoogle),
+                title: Text(
+                  PulseAuth.isUsernameAccount
+                      ? AppStrings(widget.language).account
+                      : AppStrings(widget.language).signedInGoogle,
+                ),
                 subtitle: Text(
                   email,
                   maxLines: 1,
@@ -485,7 +423,7 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
 
   @override
   Widget build(BuildContext context) {
-    final email = PulseAuth.email;
+    final email = PulseAuth.accountLabel;
     final strings = AppStrings(widget.language);
     final theme = Theme.of(context);
     final ink = theme.textTheme.bodyLarge!.color!;
@@ -504,15 +442,15 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
             Expanded(
               child: _actionItem(
                 tooltip: email == null
-                    ? strings.continueGoogle
+                    ? strings.t('sign_up_or_log_in')
                     : strings.account,
                 icon: email == null
-                    ? const GoogleLogo(size: 20)
+                    ? Icon(Icons.login_rounded, color: ink, size: 20)
                     : CircleAvatar(
                         radius: 10,
                         backgroundColor: PulseColors.primary,
                         child: Text(
-                          email.isNotEmpty ? email[0].toUpperCase() : '?',
+                          email.isNotEmpty ? avatarInitial(email) : '?',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 10,
@@ -520,7 +458,7 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
                           ),
                         ),
                       ),
-                label: email == null ? 'Google' : strings.account,
+                label: email == null ? strings.t('log_in') : strings.account,
                 labelColor: ink,
                 onTap: email == null
                     ? _openLogin
@@ -639,106 +577,6 @@ class _ProfileQuickActionsState extends State<ProfileQuickActions> {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Profile-page auth block: signed-in state with sign-out, or the
-/// Continue-with-Google entry point.
-class AuthSection extends StatefulWidget {
-  const AuthSection({super.key});
-
-  @override
-  State<AuthSection> createState() => _AuthSectionState();
-}
-
-class _AuthSectionState extends State<AuthSection> {
-  @override
-  Widget build(BuildContext context) {
-    final email = PulseAuth.email;
-    if (email != null) {
-      final initial = email.isNotEmpty ? email[0].toUpperCase() : '?';
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: PulseColors.primary,
-                child: Text(
-                  initial,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Signed in with Google',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    Text(
-                      email,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: PulseColors.mutedForeground,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              TextButton(
-                onPressed: () async {
-                  await PulseAuth.signOut();
-                  if (mounted) setState(() {});
-                },
-                child: const Text('Sign out'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'You are browsing as guest',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 2),
-            const Text(
-              'Google sign-in is the only login. Sharing works without an account.',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: PulseColors.mutedForeground,
-              ),
-            ),
-            const SizedBox(height: 10),
-            FilledButton.icon(
-              onPressed: () async {
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(builder: (_) => const LoginPage()),
-                );
-                if (mounted) setState(() {});
-              },
-              icon: const GoogleLogo(size: 20),
-              label: const Text('Continue with Google'),
-            ),
-          ],
         ),
       ),
     );

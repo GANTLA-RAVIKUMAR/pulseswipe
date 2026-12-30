@@ -1,6 +1,7 @@
-// Google-only sign-in (Supabase Auth).
+// Accounts (Supabase Auth): Google, or a username with a password.
 //
-// New users sign in with Google only — no password accounts. Sharing a
+// Username accounts are created by the `accounts` Edge Function, which asks
+// for no email, phone number or code. Sharing a
 // post never requires sign-in (handled in the UI: share sheet does not
 // check auth). The Google provider must be enabled in the Supabase
 // Dashboard (Authentication → Providers → Google) with a Google Cloud
@@ -10,7 +11,18 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'profile_service.dart';
 import 'supabase_client.dart';
+
+/// Why signing up or in failed; [code] is a key of the app's words.
+class AccountError implements Exception {
+  const AccountError(this.code);
+
+  final String code;
+
+  @override
+  String toString() => 'AccountError($code)';
+}
 
 class PulseAuth {
   PulseAuth._();
@@ -19,7 +31,19 @@ class PulseAuth {
 
   static bool get isAvailable => _client != null;
   static bool get isSignedIn => _client?.auth.currentUser != null;
-  static String? get email => _client?.auth.currentUser?.email;
+  static const String _usernameDomain = '@users.instanews.live';
+
+  static bool get isUsernameAccount =>
+      _client?.auth.currentUser?.email?.endsWith(_usernameDomain) ?? false;
+
+  /// What to call the signed-in account: the Google address or `@username`.
+  static String? get accountLabel {
+    final user = _client?.auth.currentUser;
+    if (user == null) return null;
+    if (!isUsernameAccount) return user.email ?? displayName ?? 'Account';
+    return ProfileService.current?.handle ?? displayName ?? 'Account';
+  }
+
   static String? get userId => _client?.auth.currentUser?.id;
 
   /// Google display name when available (used for the profile name).
@@ -55,6 +79,53 @@ class PulseAuth {
       OAuthProvider.google,
       redirectTo: redirectTo,
     );
+  }
+
+  static Future<SupabaseClient> _connected() async {
+    final client = _client ?? await PulseSupabase.init();
+    if (client == null) throw const AccountError('try_later');
+    return client;
+  }
+
+  /// Creates an account and signs in to it.
+  static Future<void> signUp({
+    required String name,
+    required String username,
+    required String password,
+  }) async {
+    final client = await _connected();
+    final String email;
+    try {
+      final response = await client.functions.invoke(
+        'accounts',
+        body: {'name': name, 'username': username, 'password': password},
+      );
+      email = (response.data as Map)['email'] as String;
+    } on FunctionException catch (e) {
+      final details = e.details;
+      final code = details is Map ? details['error'] : null;
+      throw AccountError(code is String ? code : 'try_later');
+    }
+    await client.auth.signInWithPassword(email: email, password: password);
+  }
+
+  static Future<void> logIn({
+    required String username,
+    required String password,
+  }) async {
+    final client = await _connected();
+    final email = await client.rpc(
+      'login_id',
+      params: {'p_username': username},
+    );
+    if (email is! String) throw const AccountError('wrong_login');
+    try {
+      await client.auth.signInWithPassword(email: email, password: password);
+    } on AuthException catch (e) {
+      throw AccountError(
+        e.code == 'invalid_credentials' ? 'wrong_login' : 'try_later',
+      );
+    }
   }
 
   static Future<void> signOut() async {

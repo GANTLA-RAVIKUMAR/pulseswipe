@@ -1,4 +1,4 @@
-// First visit: sign in with Google or continue as guest, then place (which
+// First visit: sign up, log in or continue as guest, then place (which
 // sets the app language) and topics. The place and topic pickers are also
 // used on the Profile page.
 
@@ -12,6 +12,7 @@ import 'language_fonts.dart';
 import 'localization.dart';
 import 'login_page.dart';
 import 'models.dart';
+import 'news_wall.dart';
 import 'places.dart';
 import 'reader_prefs.dart';
 import 'services/auth_service.dart';
@@ -23,7 +24,11 @@ class WelcomePage extends StatefulWidget {
     super.key,
     required this.onDone,
     this.initial = const ReaderPrefs(),
+    this.stories = const [],
   });
+
+  /// Today's stories for the start screen's background ([wallStories]).
+  final List<NewsCard> stories;
 
   /// Earlier choices, offered as the starting point.
   final ReaderPrefs initial;
@@ -149,83 +154,151 @@ class _WelcomePageState extends State<WelcomePage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _goTo(_step - 1);
       },
-      child: Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: switch (_step) {
-                0 => _signInStep(strings),
-                1 => _placeStep(strings, canGoBack: first == 0),
-                _ => _topicStep(strings),
-              },
+      child: _step == 0
+          ? _startStep(strings)
+          : Scaffold(
+              body: SafeArea(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: switch (_step) {
+                      1 => _placeStep(strings, canGoBack: first == 0),
+                      _ => _topicStep(strings),
+                    },
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _startStep(AppStrings strings) {
+    final theme = Theme.of(context);
+    const soft = Color(0xFFD6D3D1);
+    return Scaffold(
+      backgroundColor: wallColor,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          NewsWall(cards: widget.stories, language: _language),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 110, 24, 12),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(9),
+                              child: Image.asset(
+                                'assets/branding/logo.png',
+                                width: 36,
+                                height: 36,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              'InstaNews',
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                color: Colors.white,
+                                fontSize: 21,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          strings.t('start_title'),
+                          style: _titleStyle(theme)
+                              ?.copyWith(color: Colors.white, fontSize: 30),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          strings.t('start_sub'),
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: soft,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        GoogleButton(
+                          label: strings.continueGoogle,
+                          onPressed: _signingIn ? null : _google,
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _darkButton(
+                                strings.t('sign_up'),
+                                () => openAccountPage(context, _language),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _darkButton(
+                                strings.t('log_in'),
+                                () => openAccountPage(
+                                  context,
+                                  _language,
+                                  signUp: false,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        TextButton(
+                          onPressed: () => _goTo(1),
+                          style: TextButton.styleFrom(
+                            foregroundColor: soft,
+                            minimumSize: const Size(48, 48),
+                          ),
+                          child: Text(strings.t('continue_guest')),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
+          if (widget.stories.isNotEmpty)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: IconButton(
+                  tooltip: 'Photo credits',
+                  onPressed: () => showWallCredits(context, widget.stories),
+                  icon: const Icon(
+                    Icons.info_outline_rounded,
+                    size: 20,
+                    color: Color(0xCCFFFFFF),
+                    shadows: [Shadow(blurRadius: 6)],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  Widget _signInStep(AppStrings strings) {
-    final theme = Theme.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const SizedBox.shrink(),
-                Column(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
-                      child: Image.asset(
-                        'assets/branding/logo.png',
-                        width: 88,
-                        height: 88,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      strings.welcomeTitle,
-                      textAlign: TextAlign.center,
-                      style: _titleStyle(theme),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      strings.tagline,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 40),
-                  ],
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    GoogleButton(
-                      label: strings.continueGoogle,
-                      onPressed: _signingIn ? null : _google,
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: () => _goTo(1),
-                      child: Text(strings.t('continue_guest')),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _darkButton(String label, VoidCallback onPressed) => OutlinedButton(
+    onPressed: onPressed,
+    style: OutlinedButton.styleFrom(
+      foregroundColor: Colors.white,
+      backgroundColor: const Color(0x1FFFFFFF),
+      side: const BorderSide(color: Color(0x66FFFFFF)),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+    ),
+    child: Text(label, textAlign: TextAlign.center),
+  );
 
   Widget _placeStep(AppStrings strings, {required bool canGoBack}) {
     final theme = Theme.of(context);

@@ -464,7 +464,9 @@
 
   "functions": {
     // Signs the admin in itself; readers have no accounts.
-    "newsroom-admin": { "verify_jwt": false }
+    "newsroom-admin": { "verify_jwt": false },
+    // Signing up happens before there is a session.
+    "accounts": { "verify_jwt": false }
   },
 
   "edge_runtime": {
