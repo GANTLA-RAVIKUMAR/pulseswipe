@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'localization.dart';
 import 'login_page.dart';
+import 'services/analytics_service.dart';
 import 'services/auth_service.dart';
 import 'services/username_rules.dart';
 
@@ -105,6 +106,7 @@ class _AccountPageState extends State<AccountPage> {
           username: username,
           password: password,
         );
+        Analytics.signedUp('username');
       } else {
         await PulseAuth.logIn(username: username, password: password);
       }
@@ -126,143 +128,148 @@ class _AccountPageState extends State<AccountPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
             child: AutofillGroup(
-              child: ListView(
+              // Not a lazy list: every box stays in place while scrolling.
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                children: [
-                  Text(
-                    strings.t(_signUp ? 'create_account' : 'log_in'),
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontSize: 28,
-                      height: strings.code == 'en' ? 1.25 : 1.5,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      strings.t(_signUp ? 'create_account' : 'log_in'),
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontSize: 28,
+                        height: strings.code == 'en' ? 1.25 : 1.5,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  if (_signUp) ...[
+                    const SizedBox(height: 24),
+                    if (_signUp) ...[
+                      TextField(
+                        controller: _name,
+                        enabled: !_busy,
+                        textInputAction: TextInputAction.next,
+                        textCapitalization: TextCapitalization.words,
+                        autofillHints: const [AutofillHints.name],
+                        inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                        decoration: InputDecoration(
+                          labelText: strings.t('your_name'),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     TextField(
-                      controller: _name,
+                      controller: _username,
                       enabled: !_busy,
+                      autocorrect: false,
+                      enableSuggestions: false,
                       textInputAction: TextInputAction.next,
-                      textCapitalization: TextCapitalization.words,
-                      autofillHints: const [AutofillHints.name],
-                      inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                      autofillHints: [
+                        _signUp
+                            ? AutofillHints.newUsername
+                            : AutofillHints.username,
+                      ],
                       decoration: InputDecoration(
-                        labelText: strings.t('your_name'),
+                        labelText: strings.usernameLabel,
+                        errorText: _usernameError,
+                        errorMaxLines: 3,
                       ),
+                      onChanged: (_) => setState(() => _usernameError = null),
                     ),
                     const SizedBox(height: 14),
-                  ],
-                  TextField(
-                    controller: _username,
-                    enabled: !_busy,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    textInputAction: TextInputAction.next,
-                    autofillHints: [
-                      _signUp
-                          ? AutofillHints.newUsername
-                          : AutofillHints.username,
-                    ],
-                    decoration: InputDecoration(
-                      labelText: strings.usernameLabel,
-                      errorText: _usernameError,
-                      errorMaxLines: 3,
-                    ),
-                    onChanged: (_) => setState(() => _usernameError = null),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _password,
-                    enabled: !_busy,
-                    obscureText: !_showPassword,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    textInputAction: TextInputAction.done,
-                    autofillHints: [
-                      _signUp
-                          ? AutofillHints.newPassword
-                          : AutofillHints.password,
-                    ],
-                    decoration: InputDecoration(
-                      labelText: strings.t('password'),
-                      errorText: _passwordError,
-                      errorMaxLines: 3,
-                      suffixIcon: IconButton(
-                        tooltip: _showPassword
-                            ? 'Hide password'
-                            : 'Show password',
-                        icon: Icon(
-                          _showPassword
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          color: sub,
-                        ),
-                        onPressed: () =>
-                            setState(() => _showPassword = !_showPassword),
-                      ),
-                    ),
-                    onChanged: (_) => setState(() => _passwordError = null),
-                    onSubmitted: (_) => _submit(),
-                  ),
-                  if (_signUp) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      strings.t('password_note'),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                  if (_problem != null) ...[
-                    const SizedBox(height: 14),
-                    Text(
-                      _problem!,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: _busy
-                        ? const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(
-                            strings.t(_signUp ? 'create_account' : 'log_in'),
+                    TextField(
+                      controller: _password,
+                      enabled: !_busy,
+                      obscureText: !_showPassword,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: [
+                        _signUp
+                            ? AutofillHints.newPassword
+                            : AutofillHints.password,
+                      ],
+                      decoration: InputDecoration(
+                        labelText: strings.t('password'),
+                        errorText: _passwordError,
+                        errorMaxLines: 3,
+                        suffixIcon: IconButton(
+                          tooltip: _showPassword
+                              ? 'Hide password'
+                              : 'Show password',
+                          icon: Icon(
+                            _showPassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            color: sub,
                           ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: _busy ? null : () => _switch(!_signUp),
-                    style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.onSurface,
-                      minimumSize: const Size(48, 48),
-                    ),
-                    child: Text(
-                      strings.t(_signUp ? 'have_account' : 'new_here'),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(child: Divider(color: theme.dividerColor)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          strings.t('or'),
-                          style: theme.textTheme.bodySmall,
+                          onPressed: () =>
+                              setState(() => _showPassword = !_showPassword),
                         ),
                       ),
-                      Expanded(child: Divider(color: theme.dividerColor)),
+                      onChanged: (_) => setState(() => _passwordError = null),
+                      onSubmitted: (_) => _submit(),
+                    ),
+                    if (_signUp) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        strings.t('password_note'),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      PrivacyLink(language: widget.language),
                     ],
-                  ),
-                  const SizedBox(height: 16),
-                  GoogleButton(
-                    label: strings.continueGoogle,
-                    onPressed: _busy
-                        ? null
-                        : () => _run(PulseAuth.signInWithGoogle),
-                  ),
-                ],
+                    if (_problem != null) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        _problem!,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      child: _busy
+                          ? const SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(
+                              strings.t(_signUp ? 'create_account' : 'log_in'),
+                            ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: _busy ? null : () => _switch(!_signUp),
+                      style: TextButton.styleFrom(
+                        foregroundColor: theme.colorScheme.onSurface,
+                        minimumSize: const Size(48, 48),
+                      ),
+                      child: Text(
+                        strings.t(_signUp ? 'have_account' : 'new_here'),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(child: Divider(color: theme.dividerColor)),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            strings.t('or'),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                        Expanded(child: Divider(color: theme.dividerColor)),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    GoogleButton(
+                      label: strings.continueGoogle,
+                      onPressed: _busy
+                          ? null
+                          : () => _run(PulseAuth.signInWithGoogle),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

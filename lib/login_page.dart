@@ -32,6 +32,29 @@ class GoogleLogo extends StatelessWidget {
   }
 }
 
+/// Opens the privacy page.
+class PrivacyLink extends StatelessWidget {
+  const PrivacyLink({super.key, required this.language});
+
+  final String language;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton(
+      onPressed: () => launchUrlString(
+        'https://instanews.live/privacy.html',
+        mode: LaunchMode.externalApplication,
+      ),
+      style: TextButton.styleFrom(
+        foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+        padding: EdgeInsets.zero,
+      ),
+      child: Text(AppStrings(language).t('privacy')),
+    ),
+  );
+}
+
 /// Official Google-button styling (white surface).
 class GoogleButton extends StatelessWidget {
   const GoogleButton({super.key, required this.label, required this.onPressed});

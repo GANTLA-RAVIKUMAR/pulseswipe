@@ -15,6 +15,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 import 'app_state.dart';
 import 'card_photo.dart';
+import 'services/analytics_service.dart';
 import 'services/auth_service.dart';
 import 'services/news_repository.dart';
 import 'services/supabase_client.dart';
@@ -1897,6 +1898,7 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
                     children: [
                       TextButton.icon(
                         onPressed: () {
+                          Analytics.share(card, 'link');
                           Clipboard.setData(
                             ClipboardData(text: storyLink(card.id)),
                           );
@@ -1909,6 +1911,7 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
                       ),
                       TextButton.icon(
                         onPressed: () async {
+                          Analytics.share(card, 'whatsapp');
                           final text = Uri.encodeComponent(
                             '${card.headline}\n${storyLink(card.id)}',
                           );
@@ -1932,6 +1935,7 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
                       ),
                       TextButton.icon(
                         onPressed: () async {
+                          Analytics.share(card, 'instagram');
                           await Clipboard.setData(
                             ClipboardData(
                               text: '${card.headline}\n${storyLink(card.id)}',

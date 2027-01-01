@@ -208,6 +208,7 @@ const Map<String, String> _en = {
   'try_later': 'Could not do that right now. Please try again later.',
   'start_title': "Your city's news, in your language",
   'start_sub': 'Cricket, jobs, cinema, markets and more, each in 60 words.',
+  'privacy': 'Privacy',
 };
 
 const Map<String, Map<String, String>> _localized = {
@@ -365,6 +366,7 @@ const Map<String, Map<String, String>> _localized = {
     'start_sub': 'క్రికెట్, ఉద్యోగాలు, సినిమా, మార్కెట్ వార్తలు 60 పదాల్లో.',
     'username_label': 'యూజర్‌నేమ్',
     'username_taken': 'ఈ యూజర్‌నేమ్ ఇప్పటికే ఉంది',
+    'privacy': 'గోప్యత',
   },
   'hi': {
     'read_source': 'पूरी खबर पढ़ें',
@@ -522,6 +524,7 @@ const Map<String, Map<String, String>> _localized = {
         'क्रिकेट, नौकरियाँ, सिनेमा, बाज़ार और बहुत कुछ, 60 शब्दों में।',
     'username_label': 'यूज़रनेम',
     'username_taken': 'यह यूज़रनेम पहले से लिया हुआ है',
+    'privacy': 'गोपनीयता',
   },
   'ta': {
     'read_source': 'முழு செய்தி',
@@ -679,6 +682,7 @@ const Map<String, Map<String, String>> _localized = {
     'start_sub': 'கிரிக்கெட், வேலை, சினிமா, சந்தைச் செய்திகள் 60 சொற்களில்.',
     'username_label': 'பயனர்பெயர்',
     'username_taken': 'இந்தப் பயனர்பெயர் ஏற்கனவே உள்ளது',
+    'privacy': 'தனியுரிமை',
   },
   'kn': {
     'read_source': 'ಪೂರ್ಣ ಸುದ್ದಿ',
@@ -835,6 +839,7 @@ const Map<String, Map<String, String>> _localized = {
     'start_sub': 'ಕ್ರಿಕೆಟ್, ಉದ್ಯೋಗ, ಸಿನಿಮಾ, ಮಾರುಕಟ್ಟೆ ಸುದ್ದಿ 60 ಪದಗಳಲ್ಲಿ.',
     'username_label': 'ಬಳಕೆದಾರ ಹೆಸರು',
     'username_taken': 'ಈ ಹೆಸರು ಈಗಾಗಲೇ ಇದೆ',
+    'privacy': 'ಗೌಪ್ಯತೆ',
   },
   'ml': {
     'read_source': 'മുഴുവൻ വാർത്ത',
@@ -990,6 +995,7 @@ const Map<String, Map<String, String>> _localized = {
     'start_sub': 'ക്രിക്കറ്റ്, ജോലി, സിനിമ, വിപണി വാർത്തകൾ 60 വാക്കിൽ.',
     'username_label': 'യൂസർനെയിം',
     'username_taken': 'ഈ യൂസർനെയിം നിലവിലുണ്ട്',
+    'privacy': 'സ്വകാര്യത',
   },
   'mr': {
     'read_source': 'पूर्ण बातमी',
@@ -1147,6 +1153,7 @@ const Map<String, Map<String, String>> _localized = {
     'start_sub': 'क्रिकेट, नोकऱ्या, सिनेमा, बाजार आणि बरेच काही, 60 शब्दांत.',
     'username_label': 'यूजरनेम',
     'username_taken': 'हे यूजरनेम आधीच घेतले आहे',
+    'privacy': 'गोपनीयता',
   },
   'bn': {
     'read_source': 'পুরো খবর',
@@ -1302,6 +1309,7 @@ const Map<String, Map<String, String>> _localized = {
     'start_sub': 'ক্রিকেট, চাকরি, সিনেমা, বাজার ও আরও অনেক কিছু, ৬০ শব্দে।',
     'username_label': 'ইউজারনেম',
     'username_taken': 'এই ইউজারনেম আগেই নেওয়া হয়েছে',
+    'privacy': 'গোপনীয়তা',
   },
 };
 

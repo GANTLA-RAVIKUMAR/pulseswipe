@@ -21,6 +21,7 @@ import 'models.dart';
 import 'places.dart';
 import 'reader_prefs.dart';
 import 'recommendation.dart';
+import 'services/analytics_service.dart';
 import 'services/news_repository.dart';
 import 'services/profile_service.dart';
 import 'services/supabase_client.dart';
@@ -769,6 +770,7 @@ class AppState extends ChangeNotifier {
     _viewHistory.insert(0, id);
     if (isFirstThisSession) {
       _syncMetric(id, 'view');
+      if (cardById(id) case final card?) Analytics.story(card);
     }
     notifyListeners();
   }
@@ -904,6 +906,7 @@ class AppState extends ChangeNotifier {
     threadFor(contact.id).add(message);
     _logInteraction(card.id, 'share', FeedWeights.share);
     _syncMetric(card.id, 'share');
+    Analytics.share(card, 'chat');
     _persistDmToRemote(contact.id, message);
     notifyListeners();
   }

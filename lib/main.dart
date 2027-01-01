@@ -1544,6 +1544,8 @@ class ProfilePage extends StatelessWidget {
                           _postGridCell(context, state, myPosts[index]),
                     ),
                   ],
+                  const SizedBox(height: 16),
+                  PrivacyLink(language: state.language),
 
                   // Recently viewed
                   const SizedBox(height: 24),
