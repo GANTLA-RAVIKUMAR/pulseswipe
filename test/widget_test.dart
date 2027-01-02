@@ -396,6 +396,39 @@ void main() {
       expect(ranked.first.id, 'fresh');
     });
 
+    test('just-published stories lead, mixed with the home state', () {
+      final now = DateTime.utc(2027, 1, 2, 3);
+      NewsCard story(String id, int hours, {String? place}) => NewsCard(
+        id: id,
+        category: place == null ? NewsCategory.sports : NewsCategory.local,
+        headline: 'Story $id',
+        summary: 'A short summary for the story used in this test.',
+        sourceTag: 'AI Digest',
+        authorHandle: '@a',
+        authorName: 'A',
+        timeLabel: 'now',
+        vScore: 80,
+        tags: const [],
+        location: place,
+        createdAt: now.subtract(Duration(hours: hours)),
+      );
+      final cards = [
+        for (var i = 0; i < 4; i++) story('home$i', 5 + i, place: 'Hyderabad'),
+        for (var i = 0; i < 4; i++) story('new$i', i),
+      ];
+      List<String> ids(Set<String> seen) => rankFeed(
+        cards,
+        InterestProfile()
+          ..location = 'Hyderabad'
+          ..topics = {NewsCategory.local},
+        seenIds: seen,
+        now: now,
+      ).map((c) => c.id).toList();
+      expect(ids({}).take(5), ['new0', 'home0', 'new1', 'home1', 'new2']);
+      // Already read: not pushed to the top again.
+      expect(ids({'new0'}).first, 'new1');
+    });
+
     test('stories older than a week leave the feed', () {
       final now = DateTime(2026, 12, 28, 12);
       final base = byId('tech-gemini');

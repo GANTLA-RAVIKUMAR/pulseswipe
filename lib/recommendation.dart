@@ -14,7 +14,9 @@
 //                 - AgePenalty(12 per day, so today's stories lead)
 //                 + Topic(24 = two days, for categories chosen by the reader)
 //                 + Home(26 own city, 20 own state, -8 other states' local news)
-// Plus a 15% discovery slot so the feed does not become an echo chamber.
+// Plus a 15% discovery slot so the feed does not become an echo chamber, and
+// just-published stories in slots 1, 3 and 5: a reader's own state only gets
+// a story every few hours, so its bonus alone would open the app on old news.
 
 import 'models.dart';
 import 'places.dart';
@@ -121,6 +123,9 @@ double feedScore(
       agePenalty;
 }
 
+/// How long a story counts as just published.
+const Duration freshAge = Duration(hours: 3);
+
 /// Ranked feed with a discovery slot: the best unseen trending card from
 /// outside the top picks is moved to position 7 (0-indexed 6), so roughly
 /// 15% of the feed stays outside the user's usual bubble.
@@ -150,6 +155,23 @@ List<NewsCard> rankFeed(
     if (discovery != null) {
       ranked.remove(discovery);
       ranked.insert(6, discovery);
+    }
+  }
+
+  final clock = now ?? DateTime.now();
+  final fresh = [
+    for (final card in ranked)
+      if (card.createdAt != null &&
+          clock.difference(card.createdAt!) < freshAge &&
+          !seenIds.contains(card.id) &&
+          profile.categoryScore(card.category, now: now) >= 0)
+        card,
+  ]..sort((a, b) => scores[b.id]!.compareTo(scores[a.id]!));
+  for (final (index, card) in fresh.take(3).indexed) {
+    // Never moves a story down that already ranks higher.
+    if (ranked.indexOf(card) > index * 2) {
+      ranked.remove(card);
+      ranked.insert(index * 2, card);
     }
   }
   return ranked;

@@ -73,7 +73,9 @@ class PulseAuth {
       );
     }
     final redirectTo = kIsWeb
-        ? Uri.base.replace(path: '/', queryParameters: {}, fragment: '').toString()
+        ? Uri.base
+              .replace(path: '/', queryParameters: {}, fragment: '')
+              .toString()
         : 'pulseswipe://login-callback';
     await client.auth.signInWithOAuth(
       OAuthProvider.google,
