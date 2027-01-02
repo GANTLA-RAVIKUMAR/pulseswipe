@@ -1,4 +1,4 @@
-// Profile pictures: twelve drawn avatars, or a photo the reader uploaded.
+// Profile pictures: twenty drawn avatars, or a photo the reader uploaded.
 // The avatars are painted, so there is nothing to download.
 
 import 'dart:async';
@@ -8,7 +8,30 @@ import 'package:flutter/material.dart';
 import 'demo_data_generated.dart';
 import 'services/supabase_client.dart';
 
-const int avatarCount = 12;
+const int avatarCount = 20;
+
+// Looks for the invented sample reporters, so that their pictures suit their
+// names. Real readers are never sorted like this: they start with a random
+// avatar and choose for themselves.
+const _womenNames = {
+  'Sara', 'Jasleen', 'Sunita', 'Fatima', 'Divya', 'Geeta', 'Ira', 'Meera', //
+  'Diya', 'Ayesha', 'Pooja', 'Anita', 'Zara', 'Lakshmi', 'Simran', 'Pallavi',
+  'Preeti', 'Kavita', 'Myra', 'Priya', 'Prisha', 'Ananya', 'Seema', 'Deepa',
+  'Shreya',
+};
+const _womenLooks = [2, 13, 4, 14, 9, 16, 15, 11, 17];
+const _menLooks = [1, 18, 3, 12, 8, 20, 7, 10, 19];
+
+Map<String, String> _reporterAvatars() {
+  var women = 0;
+  var men = 0;
+  return {
+    for (final user in seedDummyUsers)
+      user.handle: _womenNames.contains(user.name.split(' ').first)
+          ? 'a${_womenLooks[women++ % _womenLooks.length]}'
+          : 'a${_menLooks[men++ % _menLooks.length]}',
+  };
+}
 
 /// Pictures by handle. Unknown handles are asked for together, once.
 class Avatars extends ChangeNotifier {
@@ -16,10 +39,7 @@ class Avatars extends ChangeNotifier {
 
   static final Avatars instance = Avatars._();
 
-  final Map<String, String?> _known = {
-    // The sample reporters have none.
-    for (final user in seedDummyUsers) user.handle: null,
-  };
+  final Map<String, String?> _known = {..._reporterAvatars()};
   final Set<String> _wanted = {};
   Timer? _timer;
 
@@ -103,7 +123,19 @@ class AvatarPicture extends StatelessWidget {
   }
 }
 
-enum _Hair { short, long, bun, curly, turban, scarf, cap, braid }
+enum _Hair {
+  short,
+  long,
+  bun,
+  curly,
+  turban,
+  scarf,
+  cap,
+  braid,
+  bob,
+  longCurls,
+  bald,
+}
 
 class _Face {
   const _Face(
@@ -116,11 +148,12 @@ class _Face {
     this.beard = false,
     this.moustache = false,
     this.bindi = false,
+    this.earrings = false,
   });
 
   final int back, skin, hair, shirt;
   final _Hair style;
-  final bool glasses, beard, moustache, bindi;
+  final bool glasses, beard, moustache, bindi, earrings;
 }
 
 const _faces = [
@@ -194,6 +227,71 @@ const _faces = [
     0xFF16A34A,
     moustache: true,
   ),
+  _Face(
+    0xFF99F6E4,
+    0xFF9C6237,
+    0xFF17100C,
+    _Hair.long,
+    0xFFEAB308,
+    glasses: true,
+  ),
+  _Face(
+    0xFFDDD6FE,
+    0xFFE0AC7E,
+    0xFF3B2314,
+    _Hair.bob,
+    0xFF0891B2,
+    earrings: true,
+  ),
+  _Face(
+    0xFFFDBA74,
+    0xFFC68642,
+    0xFF1F1410,
+    _Hair.bun,
+    0xFF15803D,
+    bindi: true,
+    earrings: true,
+  ),
+  _Face(
+    0xFFFCA5A5,
+    0xFF8D5524,
+    0xFF17100C,
+    _Hair.longCurls,
+    0xFFF8FAFC,
+    earrings: true,
+  ),
+  _Face(
+    0xFFBAE6FD,
+    0xFFD9A066,
+    0xFF1F1410,
+    _Hair.braid,
+    0xFFBE185D,
+    glasses: true,
+  ),
+  _Face(
+    0xFFA7F3D0,
+    0xFFD9A066,
+    0xFF1F1410,
+    _Hair.short,
+    0xFF7C2D12,
+    glasses: true,
+  ),
+  _Face(
+    0xFFFEF08A,
+    0xFF9C6237,
+    0xFF17100C,
+    _Hair.bald,
+    0xFF1D4ED8,
+    beard: true,
+  ),
+  _Face(
+    0xFFF5D0FE,
+    0xFFC68642,
+    0xFF1F1410,
+    _Hair.curly,
+    0xFF334155,
+    beard: true,
+  ),
 ];
 
 /// A friendly face on a 100 by 100 grid.
@@ -233,6 +331,19 @@ class _FacePainter extends CustomPainter {
         );
       case _Hair.bun:
         oval(50, 15, 11, 10, hair);
+      case _Hair.bob:
+        canvas.drawRRect(
+          RRect.fromLTRBR(25, 19, 75, 69, const Radius.circular(22)),
+          hair,
+        );
+      case _Hair.longCurls:
+        for (final (x, y) in const [
+          (33.0, 24.0), (43.0, 18.0), (57.0, 18.0), (67.0, 24.0), //
+          (26.0, 35.0), (74.0, 35.0), (24.0, 48.0), (76.0, 48.0),
+          (25.0, 61.0), (75.0, 61.0), (29.0, 73.0), (71.0, 73.0),
+        ]) {
+          oval(x, y, 10, 10, hair);
+        }
       case _Hair.braid:
         for (var i = 0; i < 4; i++) {
           oval(74 + i * 0.6, 52 + i * 9, 6.5 - i * 0.6, 6, hair);
@@ -294,7 +405,7 @@ class _FacePainter extends CustomPainter {
             ..close(),
           hair,
         );
-      case _Hair.long || _Hair.bun || _Hair.braid:
+      case _Hair.long || _Hair.bun || _Hair.braid || _Hair.longCurls:
         canvas.drawPath(
           Path()
             ..moveTo(28, 48)
@@ -302,6 +413,21 @@ class _FacePainter extends CustomPainter {
             ..quadraticBezierTo(75, 20, 72, 48)
             ..quadraticBezierTo(68, 32, 50, 25)
             ..quadraticBezierTo(32, 32, 28, 48)
+            ..close(),
+          hair,
+        );
+      case _Hair.bald:
+        break;
+      case _Hair.bob:
+        // A fringe to one side.
+        canvas.drawPath(
+          Path()
+            ..moveTo(28, 50)
+            ..quadraticBezierTo(24, 19, 50, 18)
+            ..quadraticBezierTo(76, 19, 72, 50)
+            ..quadraticBezierTo(71, 36, 62, 27)
+            ..quadraticBezierTo(50, 39, 32, 38)
+            ..quadraticBezierTo(29, 43, 28, 50)
             ..close(),
           hair,
         );
@@ -353,6 +479,10 @@ class _FacePainter extends CustomPainter {
     final brow = line(ink, 1.6);
     canvas.drawLine(const Offset(38, 41), const Offset(45, 40.4), brow);
     canvas.drawLine(const Offset(55, 40.4), const Offset(62, 41), brow);
+    if (face.earrings) {
+      oval(29, 56, 2.2, 2.2, fill(0xFFF59E0B));
+      oval(71, 56, 2.2, 2.2, fill(0xFFF59E0B));
+    }
     if (face.bindi) oval(50, 37, 1.9, 1.9, fill(0xFFB91C1C));
     if (face.glasses) {
       final frame = line(0xFF111827, 1.7);
