@@ -1,6 +1,9 @@
 // Real-time in-app notification center (DMs, comments, new stories, reactions).
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_state.dart';
 import 'chat_pages.dart';
@@ -255,25 +258,49 @@ class NewsAlertsTile extends StatefulWidget {
 
 class _NewsAlertsTileState extends State<NewsAlertsTile> {
   PushStatus? _status;
-  bool _busy = false;
+
+  /// Where the reader put the switch, while the phone and the server follow.
+  bool? _wanted;
 
   @override
   void initState() {
     super.initState();
-    _apply(PushService.status, quiet: true);
+    unawaited(_load());
   }
 
-  Future<void> _apply(
-    Future<PushStatus> Function() change, {
-    bool quiet = false,
-  }) async {
-    if (!quiet) setState(() => _busy = true);
-    PushStatus? result;
+  Future<void> _load() async {
     try {
-      result = await change();
+      final status = await PushService.status();
+      if (mounted && _wanted == null) setState(() => _status = status);
     } catch (e) {
       debugPrint('News alerts: $e');
-      if (!quiet && mounted) {
+    }
+  }
+
+  /// Moves the switch at once and does the slow part behind it. A tap in the
+  /// meantime only changes what is wanted; the running loop sees to it.
+  Future<void> _switch(bool on) async {
+    HapticFeedback.selectionClick();
+    final running = _wanted != null;
+    setState(() => _wanted = on);
+    if (running) return;
+    var done = false;
+    while (!done) {
+      final target = _wanted!;
+      PushStatus? result;
+      try {
+        result = await (target ? PushService.enable() : PushService.disable());
+      } catch (e) {
+        debugPrint('News alerts: $e');
+      }
+      if (!mounted) return;
+      done = _wanted == target || result == null;
+      if (!done) continue;
+      setState(() {
+        _status = result ?? _status;
+        _wanted = null;
+      });
+      if (result == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Could not change news alerts. Please try again.'),
@@ -281,16 +308,15 @@ class _NewsAlertsTileState extends State<NewsAlertsTile> {
         );
       }
     }
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _status = result ?? _status;
-    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final status = _status;
+    final status = switch (_wanted) {
+      true => PushStatus.on,
+      false => PushStatus.off,
+      null => _status,
+    };
     if (status == null || status == PushStatus.unsupported) {
       return const SizedBox.shrink();
     }
@@ -314,9 +340,7 @@ class _NewsAlertsTileState extends State<NewsAlertsTile> {
             _ => 'Get big stories even when the app is closed.',
           }, language: widget.language),
           value: status == PushStatus.on,
-          onChanged: canSwitch && !_busy
-              ? (on) => _apply(on ? PushService.enable : PushService.disable)
-              : null,
+          onChanged: canSwitch ? _switch : null,
         ),
         const Divider(height: 1),
       ],
