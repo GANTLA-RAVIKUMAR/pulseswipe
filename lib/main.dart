@@ -408,6 +408,7 @@ class _ShellPageState extends State<_ShellPage> {
     // Leaving a form or search closes its keyboard.
     if (index != 0) FocusManager.instance.primaryFocus?.unfocus();
     _state.setFeedTabActive(index == 0);
+    HapticFeedback.mediumImpact();
     setState(() => _index = index);
   }
 

@@ -241,7 +241,8 @@ class _StoryFlipState extends State<StoryFlip>
     if (_pull.value > 0) {
       _release();
     } else if (_dragging) {
-      final moved = _position.value - _settled;
+      final from = _settled;
+      final moved = _position.value - from;
       final direction = moved.sign.toInt();
       final along = -velocity * direction;
       if (_caughtMidAir && velocity.abs() > _flingVelocity) {
@@ -253,6 +254,8 @@ class _StoryFlipState extends State<StoryFlip>
             (moved.abs() >= 0.5 && along > -_flingVelocity);
         _flipTo(turn ? _settled + direction : _settled);
       }
+      // Felt as the finger lets go, when the page is sure to turn.
+      if (_target != from) HapticFeedback.mediumImpact();
     }
     _dragging = false;
   }

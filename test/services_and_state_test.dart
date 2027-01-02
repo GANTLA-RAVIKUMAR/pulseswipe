@@ -284,6 +284,20 @@ void main() {
   testWidgets('pulling the first story down refreshes, others turn back', (
     tester,
   ) async {
+    final buzzes = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') buzzes.add(call.arguments);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
     final deck = StoryFlipController();
     var refreshed = 0;
     final done = Completer<void>();
@@ -319,9 +333,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(sign, findsNothing);
 
+    buzzes.clear();
     await pull(-400);
     await tester.pumpAndSettle();
     expect(deck.target, 1);
+    expect(buzzes, ['HapticFeedbackType.mediumImpact']);
     await pull(400);
     await tester.pumpAndSettle();
     expect(deck.target, 0);
