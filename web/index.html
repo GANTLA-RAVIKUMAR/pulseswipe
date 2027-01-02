@@ -138,26 +138,20 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <script>
-    // Keep long-lived tabs (especially mobile/PWA resumes) on the latest
-    // build: ask the browser to check for a newer service worker whenever
-    // the tab becomes visible again and once a minute while it is open.
-    // The Flutter service worker then activates the update and reloads
-    // clients onto the fresh bundle. Without this, a resumed mobile tab
-    // keeps running the cached old build indefinitely.
-    (function () {
-      if (!('serviceWorker' in navigator)) return;
-      function checkForUpdate() {
-        navigator.serviceWorker.getRegistrations().then(function (registrations) {
-          registrations.forEach(function (registration) {
-            registration.update().catch(function () {});
-          });
+    // app-sw.js keeps the app's big files, so a visit does not download them
+    // again. Started after the app, so it never delays the news.
+    if ('serviceWorker' in navigator && window.caches) {
+      window.addEventListener('flutter-first-frame', function () {
+        navigator.serviceWorker.register('/app-sw.js').then(function () {
+          return navigator.serviceWorker.ready;
+        }).then(function (registration) {
+          registration.active.postMessage(
+            performance.getEntriesByType('resource')
+              .map(function (entry) { return entry.name; })
+              .filter(function (name) { return name.indexOf('?v=') > 0; }));
         }).catch(function () {});
-      }
-      document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'visible') checkForUpdate();
-      });
-      setInterval(checkForUpdate, 60000);
-    })();
+      }, { once: true });
+    }
   </script>
   <script src="push.js"></script>
   <script src="analytics.js"></script>

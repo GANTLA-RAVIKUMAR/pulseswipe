@@ -1,4 +1,4 @@
-"""Writes one small page per story into the built site, for link previews.
+"""Finishes the built site: a page per story, and versions on big files.
 
 WhatsApp, Instagram, Telegram and the like read a link's photo and headline
 from its HTML and never run the app. Each page is the app's own index.html
@@ -9,6 +9,7 @@ drafts are invisible to it.
 Usage: python automation/story_pages.py build/web
 """
 
+import hashlib
 import html
 import json
 import os
@@ -117,8 +118,23 @@ def story_page(template, story):
     )
 
 
+def add_versions(site):
+    """Puts a file's fingerprint in its address, for web/app-sw.js."""
+    for name, users in (
+        ("main.dart.js", ("index.html", "flutter_bootstrap.js")),
+        ("splash.webp", ("index.html",)),
+    ):
+        version = hashlib.sha256((site / name).read_bytes()).hexdigest()[:16]
+        for user in users:
+            text = (site / user).read_text(encoding="utf-8")
+            if f'"{name}"' not in text:
+                raise ValueError(f"{user} no longer mentions {name}")
+            (site / user).write_text(text.replace(f'"{name}"', f'"{name}?v={version}"'), encoding="utf-8")
+
+
 def main():
     site = pathlib.Path(sys.argv[1])
+    add_versions(site)
     url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_PUBLISHABLE_KEY")
     if not url or not key:
         print("Supabase is not configured: no story pages.")
