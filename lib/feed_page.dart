@@ -1408,6 +1408,7 @@ class _FeedPageState extends State<FeedPage> {
                       controller: _deck,
                       itemCount: _display.length,
                       idOf: (index) => _display[index].id,
+                      onRefresh: _attemptRefresh,
                       onSettled: (index) {
                         _currentPage = index;
                         if (index > _furthestPage) _furthestPage = index;

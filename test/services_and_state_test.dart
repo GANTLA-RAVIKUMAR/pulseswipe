@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pulseswipe/story_flip.dart';
 import 'package:pulseswipe/app_state.dart';
 import 'package:pulseswipe/demo_data.dart';
 import 'package:pulseswipe/feed_page.dart';
@@ -276,6 +279,53 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -600));
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('pulling the first story down refreshes, others turn back', (
+    tester,
+  ) async {
+    final deck = StoryFlipController();
+    var refreshed = 0;
+    final done = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StoryFlip(
+          controller: deck,
+          itemCount: 3,
+          idOf: (i) => '$i',
+          pageBuilder: (_, i) => Text('page $i'),
+          faceBuilder: (_, i) => const SizedBox(),
+          onRefresh: () {
+            refreshed++;
+            return done.future;
+          },
+        ),
+      ),
+    );
+    final sign = find.byType(RefreshProgressIndicator);
+    Future<void> pull(double distance) =>
+        tester.dragFrom(const Offset(400, 150), Offset(0, distance));
+
+    await pull(70); // Not far enough.
+    await tester.pumpAndSettle();
+    expect(refreshed, 0);
+    expect(sign, findsNothing);
+
+    await pull(220);
+    await tester.pump();
+    expect(refreshed, 1);
+    expect(sign, findsOneWidget);
+    done.complete();
+    await tester.pumpAndSettle();
+    expect(sign, findsNothing);
+
+    await pull(-400);
+    await tester.pumpAndSettle();
+    expect(deck.target, 1);
+    await pull(400);
+    await tester.pumpAndSettle();
+    expect(deck.target, 0);
+    expect(refreshed, 1);
   });
 
   group('FeedPage accessibility and undo UX', () {

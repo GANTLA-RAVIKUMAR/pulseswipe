@@ -8,6 +8,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Builds one full-size story.
 typedef StoryBuilder = Widget Function(BuildContext context, int index);
@@ -39,6 +40,7 @@ class StoryFlip extends StatefulWidget {
     required this.pageBuilder,
     required this.faceBuilder,
     this.onSettled,
+    this.onRefresh,
   });
 
   final StoryFlipController controller;
@@ -55,6 +57,10 @@ class StoryFlip extends StatefulWidget {
 
   /// Called once a different story has come to rest.
   final ValueChanged<int>? onSettled;
+
+  /// Pulling the first story down and letting go calls this; the sign stays
+  /// until it completes. Without it the first story does not move.
+  final Future<void> Function()? onRefresh;
 
   @override
   State<StoryFlip> createState() => _StoryFlipState();
@@ -76,6 +82,29 @@ class _StoryFlipState extends State<StoryFlip>
   int _target = 0;
   double _height = 1;
   bool _dragging = false;
+
+  /// Finger travel, in pixels, from which letting go refreshes.
+  static const double _pullToRefresh = 110;
+
+  /// How far the first story has been pulled down.
+  final ValueNotifier<double> _pull = ValueNotifier(0);
+  bool _refreshing = false;
+
+  Future<void> _release() async {
+    final refresh = _pull.value >= _pullToRefresh && !_refreshing;
+    if (!refresh) {
+      _pull.value = 0;
+      return;
+    }
+    HapticFeedback.lightImpact();
+    setState(() => _refreshing = true);
+    _pull.value = 0;
+    try {
+      await widget.onRefresh!();
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
 
   /// The current touch took over a page that was still turning.
   bool _caughtMidAir = false;
@@ -111,6 +140,7 @@ class _StoryFlipState extends State<StoryFlip>
   void dispose() {
     if (widget.controller._deck == this) widget.controller._deck = null;
     _position.dispose();
+    _pull.dispose();
     super.dispose();
   }
 
@@ -190,6 +220,14 @@ class _StoryFlipState extends State<StoryFlip>
     final delta = details.primaryDelta ?? 0;
     if (delta != 0) _lastMove = _touch.elapsed;
     _moved += delta;
+    if (widget.onRefresh != null &&
+        !_refreshing &&
+        _settled == 0 &&
+        _position.value == 0 &&
+        (delta > 0 || _pull.value > 0)) {
+      _pull.value = math.max(0, _pull.value + delta);
+      return;
+    }
     final lowest = math.max(0, _settled - 1);
     final highest = math.min(widget.itemCount - 1, _settled + 1);
     _position.value = (_position.value - delta / (_height * _travel)).clamp(
@@ -200,7 +238,9 @@ class _StoryFlipState extends State<StoryFlip>
 
   void _onDragEnd(DragEndDetails details) {
     final velocity = _releaseVelocity(details);
-    if (_dragging) {
+    if (_pull.value > 0) {
+      _release();
+    } else if (_dragging) {
       final moved = _position.value - _settled;
       final direction = moved.sign.toInt();
       final along = -velocity * direction;
@@ -220,6 +260,7 @@ class _StoryFlipState extends State<StoryFlip>
   void _onDragCancel() {
     if (_dragging) _flipTo(_settled);
     _dragging = false;
+    _pull.value = 0;
   }
 
   // -- Painting --------------------------------------------------------------
@@ -263,6 +304,33 @@ class _StoryFlipState extends State<StoryFlip>
             child: AnimatedBuilder(
               animation: _position,
               builder: (context, _) => _buildDeck(half, faces, page),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// The round arrow that follows the finger, then turns while loading.
+  Widget _refreshSign() {
+    return ValueListenableBuilder<double>(
+      valueListenable: _pull,
+      builder: (context, pull, _) {
+        final progress = math.min(pull / _pullToRefresh, 1.0);
+        if (pull == 0 && !_refreshing) return const SizedBox.shrink();
+        return Positioned(
+          top:
+              MediaQuery.paddingOf(context).top +
+              (_refreshing ? 64 : 12 + 52 * progress),
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: Center(
+              child: RefreshProgressIndicator(
+                // Nearly closed when letting go is enough.
+                value: _refreshing ? null : progress * 0.9,
+                semanticsLabel: 'Refresh',
+              ),
             ),
           ),
         );
@@ -340,6 +408,7 @@ class _StoryFlipState extends State<StoryFlip>
       children: [
         for (final (index, top) in order) place(index, top),
         Offstage(offstage: !resting, child: page),
+        if (widget.onRefresh != null) _refreshSign(),
       ],
     );
   }
