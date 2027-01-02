@@ -22,6 +22,7 @@ import 'feed_drawer.dart';
 import 'feed_page.dart';
 import 'language_fonts.dart';
 import 'models.dart';
+import 'moderation.dart';
 import 'news_wall.dart';
 import 'post_page.dart';
 import 'places.dart';
@@ -705,17 +706,23 @@ class _ShellPageState extends State<_ShellPage> {
       _commentsChannel = client
           .channel('card_comments_live')
           .onPostgresChanges(
-            event: PostgresChangeEvent.insert,
+            event: PostgresChangeEvent.all,
             schema: 'public',
             table: 'card_comments',
             callback: (payload) {
+              if (payload.eventType == PostgresChangeEvent.delete) {
+                _state.removeComment('${payload.oldRecord['id']}');
+                return;
+              }
               final row = payload.newRecord;
               final cardId = row['card_id'] as String?;
               if (cardId == null || cardId.isEmpty) return;
-              _state.ingestRemoteComment(
-                cardId,
-                SupabaseNewsRepository.commentFromRow(row),
-              );
+              final comment = SupabaseNewsRepository.commentFromRow(row);
+              if (payload.eventType == PostgresChangeEvent.update) {
+                _state.applyChangedComment(cardId, comment);
+              } else {
+                _state.ingestRemoteComment(cardId, comment);
+              }
             },
           )
           .subscribe();
@@ -1962,6 +1969,7 @@ class ProfilePage extends StatelessWidget {
             builder: (_) => NewsDetailPage(state: state, card: post),
           ),
         ),
+        onLongPress: () => showPostMenu(context, state, post),
         child: Stack(
           fit: StackFit.expand,
           children: [

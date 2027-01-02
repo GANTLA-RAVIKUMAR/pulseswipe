@@ -12,6 +12,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 
 import 'avatars.dart';
 import 'demo_data.dart';
@@ -65,6 +66,9 @@ class AppState extends ChangeNotifier {
   static const String _prefMutedContacts = 'pulseswipe_muted_contact_ids';
   static const String _prefReadNotifIds = 'pulseswipe_read_notif_ids';
   static const String _prefGoalPrompt = 'pulseswipe_goal_prompt';
+  static const String _prefDevice = 'pulseswipe_device';
+  static const String _prefOwnComments = 'pulseswipe_own_comments';
+  static const String _prefReported = 'pulseswipe_reported';
   static const String _prefGuestAvatar = 'pulseswipe_guest_avatar';
 
   late List<NewsCard> _cards;
@@ -324,6 +328,9 @@ class AppState extends ChangeNotifier {
         changed = true;
       }
       Avatars.instance.put(guestHandle, prefs.getString(_prefGuestAvatar));
+      _device = prefs.getString(_prefDevice);
+      _ownCommentIds.addAll(prefs.getStringList(_prefOwnComments) ?? const []);
+      _reportedIds.addAll(prefs.getStringList(_prefReported) ?? const []);
       final goal = prefs.getString(_prefGoalPrompt);
       if (goal != null && goal.trim().isNotEmpty) {
         _goalPrompt = goal.trim();
@@ -811,22 +818,154 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  /// Merges comments fetched from Supabase `public.card_comments` (deduped).
+  /// The comments of a story as the server has them now. Own ones that are
+  /// still being sent stay at the end.
   void mergeRemoteComments(String cardId, List<CardComment> remote) {
-    if (remote.isEmpty) return;
     final card = cardById(cardId);
     final list = card != null
         ? commentsFor(card)
         : _commentsByCard.putIfAbsent(cardId, () => []);
-    final existingIds = list.map((c) => c.id).toSet();
-    var changed = false;
-    for (final comment in remote) {
-      if (existingIds.add(comment.id)) {
-        list.add(comment);
-        changed = true;
-      }
+    final sending = list.where(_isSending).toList();
+    list
+      ..clear()
+      ..addAll(remote)
+      ..addAll(sending);
+    if (card != null && card.commentCount != list.length) {
+      _replaceCard(card.copyWith(commentCount: list.length));
     }
-    if (changed) notifyListeners();
+    notifyListeners();
+  }
+
+  static bool _isSending(CardComment comment) =>
+      comment.id.startsWith('user-comment-');
+
+  // -- Own content and reports -------------------------------------------------
+
+  /// Random key that proves a guest's comments are theirs.
+  String? _device;
+  final Set<String> _ownCommentIds = {};
+  final Set<String> _reportedIds = {};
+
+  Future<String> _deviceKey() async {
+    final known = _device;
+    if (known != null) return known;
+    final random = math.Random.secure();
+    final hex = [
+      for (var i = 0; i < 16; i++)
+        switch (i) {
+          6 => 0x40 | random.nextInt(16),
+          8 => 0x80 | random.nextInt(64),
+          _ => random.nextInt(256),
+        }.toRadixString(16).padLeft(2, '0'),
+    ].join();
+    final key =
+        '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-'
+        '${hex.substring(20)}';
+    _device = key;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefDevice, key);
+    return key;
+  }
+
+  static String? get _userId => PulseSupabase.client?.auth.currentUser?.id;
+
+  bool isOwnComment(CardComment comment) => comment.authorId != null
+      ? comment.authorId == _userId
+      : _ownCommentIds.contains(comment.id) || _isSending(comment);
+
+  bool isOwnPost(NewsCard card) =>
+      card.sourceTag == 'User Submitted' &&
+      (PulseSupabase.client == null
+          ? card.authorHandle == _currentHandle
+          : card.authorId != null && card.authorId == _userId);
+
+  /// Things this reader reported are not shown to them again.
+  bool isReported(String id) => _reportedIds.contains(id);
+
+  Future<void> report({
+    required String type,
+    required String id,
+    required String reason,
+    required String details,
+  }) async {
+    final client = PulseSupabase.client;
+    if (client != null) {
+      await SupabaseNewsRepository(client).report(
+        type: type,
+        id: id,
+        reason: reason,
+        details: details,
+        device: await _deviceKey(),
+      );
+    }
+    _reportedIds.add(id);
+    unawaited(_persistSet(_prefReported, _reportedIds));
+    notifyListeners();
+  }
+
+  Future<void> editComment(
+    NewsCard card,
+    CardComment comment,
+    String text,
+  ) async {
+    final client = PulseSupabase.client;
+    final changed = client == null
+        ? CardComment(
+            id: comment.id,
+            authorHandle: comment.authorHandle,
+            text: text,
+            timeLabel: comment.timeLabel,
+            createdAt: comment.createdAt,
+            editedAt: DateTime.now().toUtc(),
+          )
+        : await SupabaseNewsRepository(
+            client,
+          ).editComment(id: comment.id, text: text, device: await _deviceKey());
+    applyChangedComment(card.id, changed);
+  }
+
+  Future<void> deleteComment(NewsCard card, CardComment comment) async {
+    final client = PulseSupabase.client;
+    if (client != null) {
+      await SupabaseNewsRepository(client)
+          .deleteComment(id: comment.id, device: await _deviceKey());
+    }
+    removeComment(comment.id);
+  }
+
+  /// A comment changed, here or by its writer elsewhere.
+  void applyChangedComment(String cardId, CardComment changed) {
+    final list = _commentsByCard[cardId];
+    final index = list?.indexWhere((c) => c.id == changed.id) ?? -1;
+    if (index < 0) return;
+    list![index] = changed;
+    notifyListeners();
+  }
+
+  /// A comment is gone, deleted here or elsewhere.
+  void removeComment(String id) {
+    for (final MapEntry(key: cardId, value: list) in _commentsByCard.entries) {
+      final index = list.indexWhere((c) => c.id == id);
+      if (index < 0) continue;
+      list.removeAt(index);
+      final card = cardById(cardId);
+      if (card != null) {
+        _replaceCard(
+          card.copyWith(commentCount: math.max(0, card.commentCount - 1)),
+        );
+      }
+      notifyListeners();
+      return;
+    }
+  }
+
+  Future<void> deletePost(NewsCard card) async {
+    final client = PulseSupabase.client;
+    if (client != null) {
+      await SupabaseNewsRepository(client).deleteMyPost(card);
+    }
+    removeCardById(card.id);
   }
 
   /// Handles a live realtime `card_comments` INSERT from Supabase.
@@ -841,7 +980,7 @@ class AppState extends ChangeNotifier {
       _replaceCard(card.copyWith(commentCount: card.commentCount + 1));
     }
     // Notify the user when someone else comments on their post or a watched card.
-    final isMine = comment.authorHandle == _currentHandle;
+    final isMine = isOwnComment(comment);
     final isRelevant =
         card != null &&
         (card.authorHandle == _currentHandle || _commentedIds.contains(cardId));
@@ -881,25 +1020,45 @@ class AppState extends ChangeNotifier {
     _logInteraction(card.id, 'comment', FeedWeights.comment);
     final client = PulseSupabase.client;
     if (client != null) {
-      unawaited(
-        SupabaseNewsRepository(client)
-            .insertComment(
-              cardId: card.id,
-              authorHandle: _currentHandle,
-              text: trimmed,
-            )
-            .then((saved) {
-              final idx = list.indexWhere((c) => c.id == local.id);
-              if (idx >= 0) {
-                list[idx] = saved;
-                notifyListeners();
-              }
-            })
-            .catchError((Object e) {
-              debugPrint('Comment sync failed: $e');
-              setSyncError('Comment saved locally only (sync unavailable).');
-            }),
+      unawaited(_sendComment(client, card, list, local));
+    }
+    notifyListeners();
+  }
+
+  Future<void> _sendComment(
+    SupabaseClient client,
+    NewsCard card,
+    List<CardComment> list,
+    CardComment local,
+  ) async {
+    try {
+      final saved = await SupabaseNewsRepository(client).addComment(
+        cardId: card.id,
+        text: local.text,
+        device: await _deviceKey(),
       );
+      if (saved.authorId == null) {
+        _ownCommentIds.add(saved.id);
+        unawaited(_persistSet(_prefOwnComments, _ownCommentIds));
+      }
+      final at = list.indexWhere((c) => c.id == local.id);
+      // The live channel may have brought it already.
+      final twin = list.indexWhere((c) => c.id == saved.id);
+      if (twin >= 0) {
+        if (at >= 0) {
+          list.removeAt(at);
+          final now = cardById(card.id);
+          if (now != null) {
+            _replaceCard(now.copyWith(commentCount: now.commentCount - 1));
+          }
+        }
+      } else if (at >= 0) {
+        list[at] = saved;
+      }
+    } catch (e) {
+      debugPrint('Comment sync failed: $e');
+      removeComment(local.id);
+      setSyncError('Your comment could not be sent. Please try again.');
     }
     notifyListeners();
   }

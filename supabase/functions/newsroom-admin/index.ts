@@ -1,7 +1,7 @@
 // Backend of admin.instanews.live/admin and of phone notifications.
 //
 // Public actions:   login, subscribe, unsubscribe
-// Admin session:    status, fetch-news, publish, discard, notify
+// Admin session:    status, fetch-news, publish, discard, notify, settle-report
 // Database cron:    tick (x-cron-secret), when an hour has passed since the
 //                   last update, whether that one was manual or automatic
 // Newsroom:         highlight (x-newsroom-key), the story of the hour
@@ -136,7 +136,7 @@ async function startNewsroom(perCategory: number, trigger: "manual" | "auto") {
 
 async function status() {
   const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
-  const [state, recent, waiting, feed, phones, runs] = await Promise.all([
+  const [state, recent, waiting, feed, phones, reports, runs] = await Promise.all([
     db.from("newsroom_state").select("last_started_at,last_trigger,next_due_at").single(),
     db.from("news_cards")
       .select("id,headline,summary,category,added_at,image_url")
@@ -148,6 +148,9 @@ async function status() {
       .order("added_at", { ascending: false }).order("v_score", { ascending: false }).limit(100),
     db.from("news_cards").select("category").is("archived_at", null).eq("draft", false).gte("created_at", weekAgo).limit(1000),
     db.from("push_subscriptions").select("endpoint", { count: "exact", head: true }),
+    db.from("reports")
+      .select("target_type,target_id,card_id,reason,details,content,author_handle,created_at")
+      .is("settled_at", null).order("created_at", { ascending: false }).limit(200),
     github(`workflows/${WORKFLOW}/runs?per_page=6`).catch(() => null),
   ]);
   const stories = must(recent) as { added_at: string }[];
@@ -167,6 +170,7 @@ async function status() {
     phones: phones.count ?? 0,
     stories,
     drafts: must(waiting),
+    reports: groupReports(must(reports) as Report[]),
     // deno-lint-ignore no-explicit-any
     runs: (runs?.workflow_runs ?? []).map((r: any) => ({
       status: r.status,
@@ -194,6 +198,56 @@ async function settleDrafts(ids: unknown, publish: boolean): Promise<number> {
       .catch((error) => console.error("Story pages", String(error)));
   }
   return changed.length;
+}
+
+// -- Reports ----------------------------------------------------------------
+
+type Report = {
+  target_type: string;
+  target_id: string;
+  card_id: string;
+  reason: string;
+  details: string | null;
+  content: string;
+  author_handle: string;
+  created_at: string;
+};
+
+/** One entry per reported thing, most reported first. */
+function groupReports(rows: Report[]) {
+  const things = new Map<string, {
+    type: string; id: string; cardId: string; content: string; author: string; latest: string;
+    count: number; reasons: Record<string, number>; details: string[];
+  }>();
+  for (const r of rows) {
+    const key = `${r.target_type}:${r.target_id}`;
+    const thing = things.get(key) ?? {
+      type: r.target_type, id: r.target_id, cardId: r.card_id, content: r.content,
+      author: r.author_handle, latest: r.created_at, count: 0, reasons: {}, details: [],
+    };
+    thing.count++;
+    thing.reasons[r.reason] = (thing.reasons[r.reason] ?? 0) + 1;
+    if (r.details && thing.details.length < 10) thing.details.push(r.details);
+    things.set(key, thing);
+  }
+  return [...things.values()].sort((a, b) => b.count - a.count || b.latest.localeCompare(a.latest));
+}
+
+/** Takes the reported thing down, or keeps it; either way the report is done. */
+async function settleReport(type: string, id: string, remove: boolean) {
+  const now = new Date().toISOString();
+  if (type !== "post" && type !== "comment") throw new Refusal(400, "Unknown report.");
+  if (remove && type === "comment") {
+    must(await db.from("card_comments").delete().eq("id", id).select("id"));
+  } else if (remove) {
+    // Hidden from every reader, and never fetched or published again.
+    must(await db.from("news_cards").update({ draft: true, archived_at: now }).eq("id", id).select("id"));
+  }
+  const settled = must(
+    await db.from("reports").update({ settled_at: now, removed: remove })
+      .eq("target_type", type).eq("target_id", id).is("settled_at", null).select("id"),
+  ) as unknown[];
+  return { count: settled.length };
 }
 
 // -- Notifications ----------------------------------------------------------
@@ -356,6 +410,8 @@ async function handle(req: Request, body: any): Promise<unknown> {
       return { count: await settleDrafts(body.ids, true) };
     case "discard":
       return { count: await settleDrafts(body.ids, false) };
+    case "settle-report":
+      return await settleReport(String(body.type ?? ""), String(body.id ?? "").slice(0, 100), body.remove === true);
     case "notify":
       return await notify(
         String(body.title ?? ""),

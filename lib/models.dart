@@ -159,6 +159,7 @@ class NewsCard {
     required this.vScore,
     required this.tags,
     this.createdAt,
+    this.authorId,
     this.location,
     this.sharedByHandle,
     this.likeCount = 0,
@@ -201,6 +202,9 @@ class NewsCard {
   /// Real publish timestamp from Supabase (`created_at`) or local post time.
   /// When set, [displayTime] formats it live relative to now.
   final DateTime? createdAt;
+
+  /// Account of the reader who posted it; null for newsroom stories.
+  final String? authorId;
 
   /// Live relative time when [createdAt] is known; falls back to [timeLabel]
   /// for offline seed/legacy cards.
@@ -257,6 +261,7 @@ class NewsCard {
       authorName: authorName ?? this.authorName,
       timeLabel: timeLabel,
       createdAt: createdAt ?? this.createdAt,
+      authorId: authorId,
       vScore: vScore,
       tags: tags,
       location: location,
@@ -282,6 +287,8 @@ class CardComment {
     required this.text,
     required this.timeLabel,
     this.createdAt,
+    this.authorId,
+    this.editedAt,
   });
 
   final String id;
@@ -289,6 +296,10 @@ class CardComment {
   final String text;
   final String timeLabel;
   final DateTime? createdAt;
+
+  /// Account that wrote it; null for guests.
+  final String? authorId;
+  final DateTime? editedAt;
 
   String get displayTime =>
       createdAt != null ? formatRelativeTime(createdAt!) : timeLabel;

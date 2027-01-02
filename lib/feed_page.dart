@@ -24,6 +24,7 @@ import 'services/supabase_client.dart';
 import 'job_card.dart';
 import 'localization.dart';
 import 'models.dart';
+import 'moderation.dart';
 import 'recommendation.dart';
 import 'story_flip.dart';
 import 'theme.dart';
@@ -458,345 +459,355 @@ class NewsCardView extends StatelessWidget {
         final maxTextHeight = useRail
             ? totalH - 320
             : totalH * (job == null ? 0.55 : 0.68);
-        return Column(
-          children: [
-            // ---- Visual (smaller share: text gets more room) -------------
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: gradient,
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
+        return GestureDetector(
+          onLongPress: () => showPostMenu(context, state, current),
+          child: Column(
+            children: [
+              // ---- Visual (smaller share: text gets more room) -------------
+              Expanded(
+                child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: gradient,
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
                   ),
-                ),
-                child: Stack(
-                  children: [
-                    if (current.localImageBytes != null)
-                      Positioned.fill(
-                        child: Image.memory(
-                          current.localImageBytes!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              const SizedBox.shrink(),
-                        ),
-                      )
-                    else if ((current.imageUrl ?? '').isNotEmpty)
-                      Positioned.fill(
-                        child: CardPhoto(
-                          url: current.imageUrl!,
-                          fallback: categoryCover,
-                        ),
-                      )
-                    else
-                      Positioned.fill(child: categoryCover),
-                    Positioned.fill(
-                      child: GestureDetector(
-                        key: const ValueKey('photo-tap'),
-                        behavior: HitTestBehavior.opaque,
-                        excludeFromSemantics: true,
-                        onTap: () => photoOnly.value = !photoOnly.value,
-                      ),
-                    ),
-                    // Clean cover: no decorative circles.
-                    // No category/source banners — only a minimal
-                    // location label (see below), so photos stay clean.
-                    // Notes on the photo's lower left, beside the rail.
-                    Positioned(
-                      left: 12,
-                      right: showActions && useRail ? 84 : 12,
-                      bottom: 12,
-                      child: _HiddenForPhoto(
-                        photoOnly: photoOnly,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 8,
-                          children: [
-                            if (current.sharedByHandle != null)
-                              _photoNote(
-                                Icons.person_add_rounded,
-                                'Shared by ${current.sharedByHandle}',
-                              ),
-                            if (current.location != null)
-                              _photoNote(
-                                Icons.location_on_rounded,
-                                current.location!,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    // Shade behind the rail for bright photos.
-                    if (showActions && useRail)
-                      Positioned(
-                        top: 0,
-                        right: 0,
-                        bottom: 0,
-                        width: 110,
-                        child: _HiddenForPhoto(
-                          photoOnly: photoOnly,
-                          child: const IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Color(0x00000000),
-                                    Color(0x73000000),
-                                  ],
-                                ),
-                              ),
-                            ),
+                  child: Stack(
+                    children: [
+                      if (current.localImageBytes != null)
+                        Positioned.fill(
+                          child: Image.memory(
+                            current.localImageBytes!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                const SizedBox.shrink(),
                           ),
+                        )
+                      else if ((current.imageUrl ?? '').isNotEmpty)
+                        Positioned.fill(
+                          child: CardPhoto(
+                            url: current.imageUrl!,
+                            fallback: categoryCover,
+                          ),
+                        )
+                      else
+                        Positioned.fill(child: categoryCover),
+                      Positioned.fill(
+                        child: GestureDetector(
+                          key: const ValueKey('photo-tap'),
+                          behavior: HitTestBehavior.opaque,
+                          excludeFromSemantics: true,
+                          onTap: () => photoOnly.value = !photoOnly.value,
                         ),
                       ),
-                    if (showActions && useRail)
+                      // Clean cover: no decorative circles.
+                      // No category/source banners — only a minimal
+                      // location label (see below), so photos stay clean.
+                      // Notes on the photo's lower left, beside the rail.
                       Positioned(
-                        // Reserve the top-bar zone (menu/title/refresh) so
-                        // the rail's top button never slides under it.
-                        top: 60,
-                        // Centred 36 from the edge, like the refresh button.
-                        right: 2,
-                        width: 68,
+                        left: 12,
+                        right: showActions && useRail ? 84 : 12,
                         bottom: 12,
                         child: _HiddenForPhoto(
                           photoOnly: photoOnly,
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final h = constraints.maxHeight.isFinite
-                                  ? constraints.maxHeight
-                                  : 400.0;
-                              final (size, gap) = switch (h) {
-                                >= 324 => (48.0, 10.0),
-                                >= 308 => (44.0, 10.0),
-                                >= 278 => (40.0, 6.0),
-                                _ => (36.0, 1.0),
-                              };
-                              return Column(
-                                mainAxisSize: MainAxisSize.min,
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  _railAction(
-                                    context,
-                                    icon: state.isLiked(current.id)
-                                        ? Icons.favorite_rounded
-                                        : Icons.favorite_border_rounded,
-                                    semanticLabel:
-                                        'Like, ${formatCount(current.likeCount)} likes',
-                                    underLabel: '${current.likeCount}',
-                                    iconColor: state.isLiked(current.id)
-                                        ? PulseColors.primary
-                                        : Colors.white,
-                                    active: state.isLiked(current.id),
-                                    size: size,
-                                    onPressed: () => state.toggleLike(current),
-                                  ),
-                                  SizedBox(height: gap),
-                                  _railAction(
-                                    context,
-                                    icon: Icons.mode_comment_outlined,
-                                    semanticLabel:
-                                        'Comment, ${formatCount(current.commentCount)} comments',
-                                    underLabel: '${current.commentCount}',
-                                    iconColor: Colors.white,
-                                    size: size,
-                                    onPressed: () => showCommentsSheet(
-                                      context,
-                                      state,
-                                      current,
-                                    ),
-                                  ),
-                                  SizedBox(height: gap),
-                                  _railAction(
-                                    context,
-                                    icon: state.isSaved(current.id)
-                                        ? Icons.bookmark_rounded
-                                        : Icons.bookmark_border_rounded,
-                                    semanticLabel: 'Save',
-                                    underLabel: AppStrings(state.language)
-                                        .saveAction,
-                                    iconColor: Colors.white,
-                                    active: state.isSaved(current.id),
-                                    size: size,
-                                    onPressed: () {
-                                      final wasSaved = state.isSaved(
-                                        current.id,
-                                      );
-                                      state.toggleSave(current);
-                                      if (wasSaved) {
-                                        ScaffoldMessenger.of(context)
-                                          ..hideCurrentSnackBar()
-                                          ..showSnackBar(
-                                            SnackBar(
-                                              persist: false,
-                                              content: const Text(
-                                                'Removed from Saved',
-                                              ),
-                                              action: SnackBarAction(
-                                                label: 'Undo',
-                                                onPressed: () =>
-                                                    state.toggleSave(current),
-                                              ),
-                                            ),
-                                          );
-                                      }
-                                    },
-                                  ),
-                                  SizedBox(height: gap),
-                                  _railAction(
-                                    context,
-                                    icon: Icons.send_rounded,
-                                    semanticLabel: 'Share news card',
-                                    underLabel: '${current.shareCount}',
-                                    iconColor: Colors.white,
-                                    size: size + 4,
-                                    onPressed: () =>
-                                        showShareSheet(context, state, current),
-                                  ),
-                                ],
-                              );
-                            },
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 8,
+                            children: [
+                              if (current.sharedByHandle != null)
+                                _photoNote(
+                                  Icons.person_add_rounded,
+                                  'Shared by ${current.sharedByHandle}',
+                                ),
+                              if (current.location != null)
+                                _photoNote(
+                                  Icons.location_on_rounded,
+                                  current.location!,
+                                ),
+                            ],
                           ),
                         ),
                       ),
-                  ],
-                ),
-              ),
-            ),
-
-            // ---- Headline + summary ----------------------------------------
-            Container(
-              width: double.infinity,
-              color: Theme.of(context).colorScheme.surface,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Flexible(
-                                child: InkWell(
-                                  onTap: () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => UserProfilePage(
-                                        handle: current.authorHandle,
-                                        state: state,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      ContactAvatar(
-                                        name: current.authorName,
-                                        handle: current.authorHandle,
-                                        colorSeed: current.coverIndex + 2,
-                                        radius: 16,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          current.authorName,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 14,
-                                            color: Theme.of(context)
-                                                .textTheme
-                                                .bodyLarge!
-                                                .color,
-                                          ),
-                                        ),
-                                      ),
+                      // Shade behind the rail for bright photos.
+                      if (showActions && useRail)
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          bottom: 0,
+                          width: 110,
+                          child: _HiddenForPhoto(
+                            photoOnly: photoOnly,
+                            child: const IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      Color(0x00000000),
+                                      Color(0x73000000),
                                     ],
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              FollowButton(
-                                state: state,
-                                handle: current.authorHandle,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          current.displayTime,
-                          style: TextStyle(
-                            color: Theme.of(context).textTheme.bodySmall!.color,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  // Heights: padding, author row, gaps and the button below.
-                  if (job != null)
-                    JobDetails(
-                      card: current,
-                      job: job,
-                      language: state.language,
-                      maxHeight: maxTextHeight - 20 - 40 - 4 - 10 - 48,
-                    )
-                  else
-                    _StoryText(
-                      card: current,
-                      language: state.language,
-                      maxHeight: maxTextHeight - 20 - 40 - 4 - 10 - 40,
-                      comfortable: useRail
-                          ? totalH - 352 - 20 - 40 - 4 - 10 - 40
-                          : 0,
-                    ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      if (job != null) ...[
-                        Flexible(
-                          child: ApplyButton(
-                            job: job,
-                            language: state.language,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      OutlinedButton.icon(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => SourcePage(
-                              card: current,
-                              language: state.language,
                             ),
                           ),
                         ),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                        label: Text(AppStrings(state.language).readSource),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Theme.of(context)
-                              .colorScheme
-                              .onSurface,
-                          side: BorderSide(
-                            color: Theme.of(context).colorScheme.outline,
+                      if (showActions && useRail)
+                        Positioned(
+                          // Reserve the top-bar zone (menu/title/refresh) so
+                          // the rail's top button never slides under it.
+                          top: 60,
+                          // Centred 36 from the edge, like the refresh button.
+                          right: 2,
+                          width: 68,
+                          bottom: 12,
+                          child: _HiddenForPhoto(
+                            photoOnly: photoOnly,
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final h = constraints.maxHeight.isFinite
+                                    ? constraints.maxHeight
+                                    : 400.0;
+                                final (size, gap) = switch (h) {
+                                  >= 324 => (48.0, 10.0),
+                                  >= 308 => (44.0, 10.0),
+                                  >= 278 => (40.0, 6.0),
+                                  _ => (36.0, 1.0),
+                                };
+                                return Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    _railAction(
+                                      context,
+                                      icon: state.isLiked(current.id)
+                                          ? Icons.favorite_rounded
+                                          : Icons.favorite_border_rounded,
+                                      semanticLabel:
+                                          'Like, ${formatCount(current.likeCount)} likes',
+                                      underLabel: '${current.likeCount}',
+                                      iconColor: state.isLiked(current.id)
+                                          ? PulseColors.primary
+                                          : Colors.white,
+                                      active: state.isLiked(current.id),
+                                      size: size,
+                                      onPressed: () =>
+                                          state.toggleLike(current),
+                                    ),
+                                    SizedBox(height: gap),
+                                    _railAction(
+                                      context,
+                                      icon: Icons.mode_comment_outlined,
+                                      semanticLabel:
+                                          'Comment, ${formatCount(current.commentCount)} comments',
+                                      underLabel: '${current.commentCount}',
+                                      iconColor: Colors.white,
+                                      size: size,
+                                      onPressed: () => showCommentsSheet(
+                                        context,
+                                        state,
+                                        current,
+                                      ),
+                                    ),
+                                    SizedBox(height: gap),
+                                    _railAction(
+                                      context,
+                                      icon: state.isSaved(current.id)
+                                          ? Icons.bookmark_rounded
+                                          : Icons.bookmark_border_rounded,
+                                      semanticLabel: 'Save',
+                                      underLabel: AppStrings(state.language)
+                                          .saveAction,
+                                      iconColor: Colors.white,
+                                      active: state.isSaved(current.id),
+                                      size: size,
+                                      onPressed: () {
+                                        final wasSaved = state.isSaved(
+                                          current.id,
+                                        );
+                                        state.toggleSave(current);
+                                        if (wasSaved) {
+                                          ScaffoldMessenger.of(context)
+                                            ..hideCurrentSnackBar()
+                                            ..showSnackBar(
+                                              SnackBar(
+                                                persist: false,
+                                                content: const Text(
+                                                  'Removed from Saved',
+                                                ),
+                                                action: SnackBarAction(
+                                                  label: 'Undo',
+                                                  onPressed: () =>
+                                                      state.toggleSave(current),
+                                                ),
+                                              ),
+                                            );
+                                        }
+                                      },
+                                    ),
+                                    SizedBox(height: gap),
+                                    _railAction(
+                                      context,
+                                      icon: Icons.send_rounded,
+                                      semanticLabel: 'Share news card',
+                                      underLabel: '${current.shareCount}',
+                                      iconColor: Colors.white,
+                                      size: size + 4,
+                                      onPressed: () => showShareSheet(
+                                        context,
+                                        state,
+                                        current,
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
                           ),
-                          visualDensity: VisualDensity.compact,
                         ),
-                      ),
                     ],
                   ),
-                ],
+                ),
               ),
-            ),
-            if (!useRail && showActions) _miniDock(context, current),
-          ],
+
+              // ---- Headline + summary ----------------------------------------
+              Container(
+                width: double.infinity,
+                color: Theme.of(context).colorScheme.surface,
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      height: 40,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: InkWell(
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => UserProfilePage(
+                                          handle: current.authorHandle,
+                                          state: state,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ContactAvatar(
+                                          name: current.authorName,
+                                          handle: current.authorHandle,
+                                          colorSeed: current.coverIndex + 2,
+                                          radius: 16,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            current.authorName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 14,
+                                              color: Theme.of(context)
+                                                  .textTheme
+                                                  .bodyLarge!
+                                                  .color,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                FollowButton(
+                                  state: state,
+                                  handle: current.authorHandle,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            current.displayTime,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall!
+                                  .color,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    // Heights: padding, author row, gaps and the button below.
+                    if (job != null)
+                      JobDetails(
+                        card: current,
+                        job: job,
+                        language: state.language,
+                        maxHeight: maxTextHeight - 20 - 40 - 4 - 10 - 48,
+                      )
+                    else
+                      _StoryText(
+                        card: current,
+                        language: state.language,
+                        maxHeight: maxTextHeight - 20 - 40 - 4 - 10 - 40,
+                        comfortable: useRail
+                            ? totalH - 352 - 20 - 40 - 4 - 10 - 40
+                            : 0,
+                      ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        if (job != null) ...[
+                          Flexible(
+                            child: ApplyButton(
+                              job: job,
+                              language: state.language,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => SourcePage(
+                                card: current,
+                                language: state.language,
+                              ),
+                            ),
+                          ),
+                          icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                          label: Text(AppStrings(state.language).readSource),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Theme.of(context)
+                                .colorScheme
+                                .onSurface,
+                            side: BorderSide(
+                              color: Theme.of(context).colorScheme.outline,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (!useRail && showActions) _miniDock(context, current),
+            ],
+          ),
         );
       },
     );
@@ -1226,7 +1237,9 @@ class _FeedPageState extends State<FeedPage> {
   }
 
   List<NewsCard> _filteredCards() {
-    final fresh = state.cards.where(isFeedFresh).toList();
+    final fresh = state.cards
+        .where((c) => isFeedFresh(c) && !state.isReported(c.id))
+        .toList();
     final List<NewsCard> base;
     if (_filter == NewsCategory.all) {
       base = fresh;
@@ -2086,7 +2099,11 @@ void showCommentsSheet(BuildContext context, AppState state, NewsCard card) {
         animation: state,
         builder: (context, _) {
           final current = state.cardById(card.id) ?? card;
-          final comments = state.commentsFor(current);
+          final comments = state
+              .commentsFor(current)
+              .where((c) => !state.isReported(c.id))
+              .toList();
+          final strings = AppStrings(state.language);
           return SizedBox(
             height: MediaQuery.of(context).size.height * 0.75,
             child: Column(
@@ -2112,37 +2129,72 @@ void showCommentsSheet(BuildContext context, AppState state, NewsCard card) {
                               const SizedBox(height: 10),
                           itemBuilder: (context, index) {
                             final comment = comments[index];
-                            return Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                ContactAvatar(
-                                  handle: comment.authorHandle,
-                                  name: comment.authorHandle.replaceFirst(
-                                    '@',
-                                    '',
+                            return InkWell(
+                              key: ValueKey(comment.id),
+                              borderRadius: BorderRadius.circular(8),
+                              onLongPress: () => showCommentMenu(
+                                context,
+                                state,
+                                current,
+                                comment,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ContactAvatar(
+                                    handle: comment.authorHandle,
+                                    name: comment.authorHandle.replaceFirst(
+                                      '@',
+                                      '',
+                                    ),
+                                    colorSeed: comment.authorHandle.length,
+                                    radius: 18,
                                   ),
-                                  colorSeed: comment.authorHandle.length,
-                                  radius: 18,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${comment.authorHandle} • ${comment.displayTime}',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13,
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${comment.authorHandle} • ${comment.displayTime}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 13,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(comment.text),
-                                    ],
+                                        const SizedBox(height: 2),
+                                        Text(comment.text),
+                                        if (comment.editedAt case final edited?)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 4,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  Icons.edit_rounded,
+                                                  size: 11,
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  '${strings.t('edited')} · '
+                                                  '${formatRelativeTime(edited)}',
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .bodySmall,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             );
                           },
                         ),

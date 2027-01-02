@@ -161,26 +161,64 @@ class SupabaseNewsRepository implements NewsRepository {
     return rows.map(commentFromRow).toList();
   }
 
-  /// Inserts a comment into `public.card_comments` (Postgres generates UUID id).
-  Future<CardComment> insertComment({
+  /// Adds a comment. The server puts the account's name on it; [device] marks
+  /// a guest's comment as theirs.
+  Future<CardComment> addComment({
     required String cardId,
-    required String authorHandle,
     required String text,
-  }) async {
-    final trimmed = text.trim();
-    final safeText = trimmed.length > 500 ? trimmed.substring(0, 500) : trimmed;
-    final row = await _client
-        .from('card_comments')
-        .insert({
-          'card_id': cardId,
-          'author_handle': authorHandle,
-          'text': safeText,
-          'time_label': 'now',
-        })
-        .select()
-        .single();
-    return commentFromRow(row);
+    required String device,
+  }) async => commentFromRow(
+    await _client.rpc(
+      'add_comment',
+      params: {'p_card_id': cardId, 'p_text': text, 'p_device': device},
+    ),
+  );
+
+  Future<CardComment> editComment({
+    required String id,
+    required String text,
+    required String device,
+  }) async => commentFromRow(
+    await _client.rpc(
+      'edit_comment',
+      params: {'p_id': id, 'p_text': text, 'p_device': device},
+    ),
+  );
+
+  Future<void> deleteComment({
+    required String id,
+    required String device,
+  }) async =>
+      _client.rpc('delete_comment', params: {'p_id': id, 'p_device': device});
+
+  /// Deletes the signed-in reader's own post, and its photo.
+  Future<void> deleteMyPost(NewsCard card) async {
+    await _client.rpc('delete_my_post', params: {'p_id': card.id});
+    final file = (card.imageUrl ?? '').split('/public/news-media/').last;
+    if (!file.startsWith('posts/')) return;
+    try {
+      await _client.storage.from('news-media').remove([file]);
+    } catch (_) {
+      // The post itself is gone; the file is no longer shown anywhere.
+    }
   }
+
+  Future<void> report({
+    required String type,
+    required String id,
+    required String reason,
+    required String details,
+    required String device,
+  }) async => _client.rpc(
+    'report_content',
+    params: {
+      'p_type': type,
+      'p_id': id,
+      'p_reason': reason,
+      'p_details': details,
+      'p_device': device,
+    },
+  );
 
   /// Logs a ranking interaction in `public.user_interactions`.
   Future<void> recordInteraction({
@@ -325,6 +363,8 @@ class SupabaseNewsRepository implements NewsRepository {
       text: row['text'] as String? ?? '',
       timeLabel: row['time_label'] as String? ?? 'now',
       createdAt: _parseDate(row['created_at']),
+      authorId: row['author_id'] as String?,
+      editedAt: _parseDate(row['edited_at']),
     );
   }
 
@@ -373,6 +413,7 @@ class SupabaseNewsRepository implements NewsRepository {
       authorName: row['author_name'] as String? ?? 'Unknown',
       timeLabel: row['time_label'] as String? ?? 'now',
       createdAt: _parseDate(row['created_at']),
+      authorId: row['author_id'] as String?,
       vScore: (row['v_score'] as num? ?? 50).toDouble(),
       tags: ((row['tags'] as List?) ?? const [])
           .map((tag) => tag.toString())

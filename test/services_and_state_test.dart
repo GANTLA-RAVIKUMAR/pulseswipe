@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pulseswipe/moderation.dart';
 import 'package:pulseswipe/avatar_picker.dart';
 import 'package:pulseswipe/avatars.dart';
 import 'package:pulseswipe/story_flip.dart';
@@ -143,25 +144,25 @@ void main() {
       expect(s.nextRemoteOffset, 3);
     });
 
-    test('mergeRemoteComments dedupes existing comment IDs', () {
+    test('the comments of a story are the ones the server has', () {
+      CardComment comment(String id) => CardComment(
+        id: id,
+        authorHandle: '@a',
+        text: 'Text $id',
+        timeLabel: 'now',
+      );
       final s = AppState();
-      final card = s.cards.first;
-      final before = s.commentsFor(card).length;
-      s.mergeRemoteComments(card.id, [
-        const CardComment(
-          id: 'remote-c1',
-          authorHandle: '@remote',
-          text: 'Persisted comment',
-          timeLabel: 'now',
-        ),
-        const CardComment(
-          id: 'remote-c1',
-          authorHandle: '@remote',
-          text: 'Duplicate',
-          timeLabel: 'now',
-        ),
+      final card = seedCards.first;
+      s.mergeRemoteComments(card.id, [comment('1'), comment('2')]);
+      s.addComment(s.cardById(card.id)!, 'still being sent');
+      // Comment 1 was deleted by its writer, 3 is new.
+      s.mergeRemoteComments(card.id, [comment('2'), comment('3')]);
+      expect(s.commentsFor(card).map((c) => c.text), [
+        'Text 2',
+        'Text 3',
+        'still being sent',
       ]);
-      expect(s.commentsFor(card).length, before + 1);
+      expect(s.cardById(card.id)!.commentCount, 3);
     });
 
     test('toggleDislike off clears 24h category suppression', () {
@@ -386,6 +387,93 @@ void main() {
       final codec = await ui.instantiateImageCodec(png);
       final image = (await codec.getNextFrame()).image;
       expect((image.width, image.height), (256, 256));
+    });
+  });
+
+  group('long press', () {
+    Future<(AppState, NewsCard)> open(
+      WidgetTester tester, {
+      required void Function(BuildContext, AppState, NewsCard) menu,
+    }) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final state = AppState();
+      final card = seedCards.first;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => menu(context, state, card),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      return (state, card);
+    }
+
+    testWidgets('reports a story with a reason or with words', (tester) async {
+      final (state, card) = await open(tester, menu: showPostMenu);
+      FilledButton send() =>
+          tester.widget(find.widgetWithText(FilledButton, 'Send report'));
+      expect(send().onPressed, isNull);
+      await tester.ensureVisible(find.text('Something else'));
+      await tester.tap(find.text('Something else'));
+      await tester.pump();
+      // "Something else" needs a word about what.
+      expect(send().onPressed, isNull);
+      await tester.enterText(find.byType(TextField), 'The date is wrong');
+      await tester.pump();
+      expect(send().onPressed, isNotNull);
+      await tester.ensureVisible(find.text('Send report'));
+      await tester.tap(find.text('Send report'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Thank you'), findsOneWidget);
+      expect(state.isReported(card.id), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('an own comment can be changed and deleted', (tester) async {
+      final (state, card) = await open(
+        tester,
+        menu: (context, state, card) {
+          state.addComment(card, 'First words');
+          showCommentsSheet(context, state, card);
+        },
+      );
+      await tester.longPress(find.text('First words'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit comment'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Better words',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Better words'), findsOneWidget);
+      expect(find.textContaining('Edited'), findsOneWidget);
+
+      await tester.longPress(find.text('Better words'));
+      await tester.pumpAndSettle();
+      expect(find.text('Report this comment'), findsNothing);
+      await tester.tap(find.text('Delete comment'));
+      await tester.pumpAndSettle();
+      expect(find.text('Better words'), findsNothing);
+      expect(
+        state.commentsFor(card).any((c) => c.text == 'Better words'),
+        isFalse,
+      );
     });
   });
 
