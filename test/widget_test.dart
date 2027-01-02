@@ -396,37 +396,45 @@ void main() {
       expect(ranked.first.id, 'fresh');
     });
 
-    test('just-published stories lead, mixed with the home state', () {
+    test('own topics first, then everything by time', () {
       final now = DateTime.utc(2027, 1, 2, 3);
-      NewsCard story(String id, int hours, {String? place}) => NewsCard(
+      NewsCard story(String id, NewsCategory category, int hours) => NewsCard(
         id: id,
-        category: place == null ? NewsCategory.sports : NewsCategory.local,
+        category: category,
         headline: 'Story $id',
         summary: 'A short summary for the story used in this test.',
         sourceTag: 'AI Digest',
         authorHandle: '@a',
         authorName: 'A',
         timeLabel: 'now',
-        vScore: 80,
+        vScore: hours * 10,
         tags: const [],
-        location: place,
         createdAt: now.subtract(Duration(hours: hours)),
       );
       final cards = [
-        for (var i = 0; i < 4; i++) story('home$i', 5 + i, place: 'Hyderabad'),
-        for (var i = 0; i < 4; i++) story('new$i', i),
+        for (var i = 9; i >= 3; i--) story('movie$i', NewsCategory.movies, i),
+        story('tech1', NewsCategory.tech, 1),
+        story('sport8', NewsCategory.sports, 8),
+        story('stock0', NewsCategory.stock, 0),
       ];
-      List<String> ids(Set<String> seen) => rankFeed(
+      List<String> ids({
+        Set<NewsCategory> topics = const {NewsCategory.movies},
+        Set<String> seen = const {},
+      }) => rankFeed(
         cards,
-        InterestProfile()
-          ..location = 'Hyderabad'
-          ..topics = {NewsCategory.local},
+        InterestProfile()..topics = topics,
         seenIds: seen,
         now: now,
       ).map((c) => c.id).toList();
-      expect(ids({}).take(5), ['new0', 'home0', 'new1', 'home1', 'new2']);
-      // Already read: not pushed to the top again.
-      expect(ids({'new0'}).first, 'new1');
+      expect(ids(), [
+        for (var i = 3; i <= 7; i++) 'movie$i',
+        ...['stock0', 'tech1', 'movie8', 'sport8', 'movie9'],
+      ]);
+      // No topics chosen: the newest story opens the feed.
+      expect(ids(topics: {}).take(3), ['stock0', 'tech1', 'movie3']);
+      // A story already read does not come first again.
+      expect(ids(seen: {'movie3'}).first, 'movie4');
+      expect(ids(seen: {'movie3'}).last, 'movie3');
     });
 
     test('stories older than a week leave the feed', () {

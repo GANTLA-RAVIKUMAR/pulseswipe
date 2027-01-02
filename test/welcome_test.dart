@@ -92,7 +92,8 @@ void main() {
       profile,
       seenIds: const {},
     );
-    expect(ranked.map((c) => c.id), ['home', 'movie', 'away', 'stock']);
+    // Local news of another state is not the reader's own.
+    expect(ranked.take(2).map((c) => c.id).toSet(), {'home', 'movie'});
   });
 
   test(

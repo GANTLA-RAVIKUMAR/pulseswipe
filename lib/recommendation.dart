@@ -14,9 +14,10 @@
 //                 - AgePenalty(12 per day, so today's stories lead)
 //                 + Topic(24 = two days, for categories chosen by the reader)
 //                 + Home(26 own city, 20 own state, -8 other states' local news)
-// Plus a 15% discovery slot so the feed does not become an echo chamber, and
-// just-published stories in slots 1, 3 and 5: a reader's own state only gets
-// a story every few hours, so its bonus alone would open the app on old news.
+// Plus a 15% discovery slot so the feed does not become an echo chamber.
+//
+// The score orders undated (demo) cards. Real stories follow the clock: see
+// [rankFeed].
 
 import 'models.dart';
 import 'places.dart';
@@ -45,6 +46,14 @@ class InterestProfile {
   String location = allIndia;
 
   double topicScore(NewsCard card) => topics.contains(card.category) ? 24 : 0;
+
+  /// About the reader's own place, or one of the chosen topics. Local news of
+  /// other states is not, even when Local is chosen.
+  bool isOwn(NewsCard card) => switch (matchHome(card, location)) {
+    HomeMatch.city || HomeMatch.state => true,
+    HomeMatch.elsewhere => false,
+    HomeMatch.none => topics.contains(card.category),
+  };
 
   double homeScore(NewsCard card) => switch (matchHome(card, location)) {
     HomeMatch.city => 26,
@@ -123,13 +132,53 @@ double feedScore(
       agePenalty;
 }
 
-/// How long a story counts as just published.
-const Duration freshAge = Duration(hours: 3);
+/// How many of the reader's own stories open the feed, and how old they may be.
+const int ownStoriesFirst = 5;
+const Duration ownStoryAge = Duration(hours: 24);
+
+/// The feed: first the newest unread stories of the reader's own topics and
+/// place, then everything else by time, newest first. Stories already read
+/// follow after the unread ones, disliked categories come last.
+List<NewsCard> rankFeed(
+  List<NewsCard> cards,
+  InterestProfile profile, {
+  required Set<String> seenIds,
+  DateTime? now,
+}) {
+  final clock = now ?? DateTime.now();
+  final dated = cards.where((card) => card.createdAt != null).toList()
+    ..sort((a, b) => b.createdAt!.compareTo(a.createdAt!));
+  final own = <NewsCard>[];
+  final unread = <NewsCard>[];
+  final read = <NewsCard>[];
+  final disliked = <NewsCard>[];
+  for (final card in dated) {
+    if (profile.categoryScore(card.category, now: now) <= -1.5) {
+      disliked.add(card);
+    } else if (seenIds.contains(card.id)) {
+      read.add(card);
+    } else if (own.length < ownStoriesFirst &&
+        clock.difference(card.createdAt!) < ownStoryAge &&
+        profile.isOwn(card)) {
+      own.add(card);
+    } else {
+      unread.add(card);
+    }
+  }
+  final undated = cards.where((card) => card.createdAt == null).toList();
+  return [
+    ...own,
+    ...unread,
+    ...read,
+    ...disliked,
+    ..._rankByScore(undated, profile, seenIds: seenIds, now: now),
+  ];
+}
 
 /// Ranked feed with a discovery slot: the best unseen trending card from
 /// outside the top picks is moved to position 7 (0-indexed 6), so roughly
 /// 15% of the feed stays outside the user's usual bubble.
-List<NewsCard> rankFeed(
+List<NewsCard> _rankByScore(
   List<NewsCard> cards,
   InterestProfile profile, {
   required Set<String> seenIds,
@@ -155,23 +204,6 @@ List<NewsCard> rankFeed(
     if (discovery != null) {
       ranked.remove(discovery);
       ranked.insert(6, discovery);
-    }
-  }
-
-  final clock = now ?? DateTime.now();
-  final fresh = [
-    for (final card in ranked)
-      if (card.createdAt != null &&
-          clock.difference(card.createdAt!) < freshAge &&
-          !seenIds.contains(card.id) &&
-          profile.categoryScore(card.category, now: now) >= 0)
-        card,
-  ]..sort((a, b) => scores[b.id]!.compareTo(scores[a.id]!));
-  for (final (index, card) in fresh.take(3).indexed) {
-    // Never moves a story down that already ranks higher.
-    if (ranked.indexOf(card) > index * 2) {
-      ranked.remove(card);
-      ranked.insert(index * 2, card);
     }
   }
   return ranked;
