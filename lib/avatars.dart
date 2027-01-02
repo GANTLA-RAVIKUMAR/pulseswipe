@@ -20,7 +20,7 @@ const _womenNames = {
   'Shreya',
 };
 const _womenLooks = [2, 13, 4, 14, 9, 16, 15, 11, 17];
-const _menLooks = [1, 18, 3, 12, 8, 20, 7, 10, 19];
+const _menLooks = [1, 18, 3, 12, 20, 7, 10, 19];
 
 Map<String, String> _reporterAvatars() {
   var women = 0;
@@ -28,8 +28,8 @@ Map<String, String> _reporterAvatars() {
   return {
     for (final user in seedDummyUsers)
       user.handle: _womenNames.contains(user.name.split(' ').first)
-          ? 'a${_womenLooks[women++ % _womenLooks.length]}'
-          : 'a${_menLooks[men++ % _menLooks.length]}',
+          ? 'a${_womenLooks[women % _womenLooks.length]}r${women++ % 4}'
+          : 'a${_menLooks[men % _menLooks.length]}r${(men + men++ ~/ _menLooks.length) % 4}',
   };
 }
 
@@ -98,12 +98,14 @@ class AvatarPicture extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final avatar = this.avatar ?? '';
-    final number = int.tryParse(avatar.replaceFirst('a', ''));
-    if (number != null && number >= 1 && number <= avatarCount) {
+    // 'a7' is a drawn avatar, 'a7r2' the same person at work as a reporter.
+    final drawn = RegExp(r'^a(\d{1,2})(?:r([0-3]))?$').firstMatch(avatar);
+    final number = int.parse(drawn?[1] ?? '0');
+    if (number >= 1 && number <= avatarCount) {
       return ClipOval(
         child: CustomPaint(
           size: Size.square(radius * 2),
-          painter: _FacePainter(number - 1),
+          painter: _FacePainter(number - 1, int.tryParse(drawn?[2] ?? '')),
         ),
       );
     }
@@ -296,9 +298,12 @@ const _faces = [
 
 /// A friendly face on a 100 by 100 grid.
 class _FacePainter extends CustomPainter {
-  const _FacePainter(this.index);
+  const _FacePainter(this.index, this.kit);
 
   final int index;
+
+  /// A reporter's tool: microphone, press card, headset or camera.
+  final int? kit;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -321,6 +326,12 @@ class _FacePainter extends CustomPainter {
     final hair = fill(face.hair);
 
     canvas.drawRect(const Rect.fromLTWH(0, 0, 100, 100), fill(face.back));
+    final kit = this.kit;
+    if (kit != null) {
+      // A little smaller, which leaves room for the jacket.
+      canvas.translate(9, 2);
+      canvas.scale(0.82);
+    }
 
     // Behind the head.
     switch (face.style) {
@@ -365,7 +376,26 @@ class _FacePainter extends CustomPainter {
     }
 
     // Shoulders, neck, ears, head.
-    oval(50, 110, 38, 32, fill(face.shirt));
+    const jackets = [0xFF1E293B, 0xFF7F1D1D, 0xFF1E3A8A, 0xFF3F3F46];
+    final jacket = jackets[(index + (kit ?? 0)) % jackets.length];
+    oval(
+      50,
+      110,
+      kit == null ? 38 : 42,
+      32,
+      fill(kit == null ? face.shirt : jacket),
+    );
+    if (kit != null) {
+      // Shirt between the lapels.
+      canvas.drawPath(
+        Path()
+          ..moveTo(36, 80)
+          ..lineTo(64, 80)
+          ..lineTo(50, 122)
+          ..close(),
+        fill(0xFFF8FAFC),
+      );
+    }
     if (face.style == _Hair.scarf) {
       oval(50, 78, 21, 14, hair);
     } else {
@@ -376,6 +406,7 @@ class _FacePainter extends CustomPainter {
       oval(29, 48, 4, 5.5, shade);
       oval(71, 48, 4, 5.5, shade);
     }
+    if (kit != null) _paintJacket(canvas, face, jacket);
     oval(50, 46, 21, 24, skin);
 
     if (face.beard) {
@@ -509,8 +540,107 @@ class _FacePainter extends CustomPainter {
         ..close(),
       fill(0xFFFFFFFF),
     );
+    if (kit != null) _paintKit(canvas, kit);
+  }
+
+  void _paintJacket(Canvas canvas, _Face face, int jacket) {
+    final lapel = Paint()
+      ..color = Color.lerp(Color(jacket), Colors.white, 0.16)!;
+    for (final side in const [-1.0, 1.0]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(50 + side * 11, 77)
+          ..lineTo(50 + side * 21, 84)
+          ..lineTo(50 + side * 15, 92)
+          ..lineTo(50 + side * 17, 95)
+          ..lineTo(50, 121)
+          ..close(),
+        lapel,
+      );
+    }
+    // A tie in the colour the person wears otherwise.
+    if (_menLooks.contains(index + 1)) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(46.5, 85)
+          ..lineTo(53.5, 85)
+          ..lineTo(52, 90)
+          ..lineTo(55, 108)
+          ..lineTo(50, 117)
+          ..lineTo(45, 108)
+          ..lineTo(48, 90)
+          ..close(),
+        Paint()..color = Color(face.shirt),
+      );
+    }
+  }
+
+  void _paintKit(Canvas canvas, int kit) {
+    Paint fill(int color) => Paint()..color = Color(color);
+    RRect box(double l, double t, double r, double b, double radius) =>
+        RRect.fromLTRBR(l, t, r, b, Radius.circular(radius));
+    switch (kit) {
+      case 0: // Microphone with the channel's cube.
+        canvas.save();
+        canvas.translate(78, 88);
+        canvas.rotate(-0.28);
+        canvas.drawRRect(box(-3.5, 8, 3.5, 40, 2), fill(0xFF111827));
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: 19, height: 21),
+          fill(0xFF374151),
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: const Offset(-3, -4), width: 6, height: 7),
+          fill(0xFF6B7280),
+        );
+        canvas.drawRRect(box(-9, 10, 9, 24, 2), fill(0xFFDC2626));
+        canvas.drawRRect(box(-5.5, 15.5, 5.5, 18.5, 1), fill(0xFFFFFFFF));
+        canvas.restore();
+      case 1: // Press card on a ribbon.
+        final ribbon = Paint()
+          ..color = const Color(0xFFDC2626)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3;
+        canvas.drawLine(const Offset(37, 79), const Offset(50, 98), ribbon);
+        canvas.drawLine(const Offset(63, 79), const Offset(50, 98), ribbon);
+        canvas.drawRRect(box(37, 97, 63, 117, 3), fill(0xFFFFFFFF));
+        canvas.drawRRect(box(37, 97, 63, 104, 3), fill(0xFFDC2626));
+        canvas.drawRRect(box(41, 107, 49, 115, 1.5), fill(0xFF94A3B8));
+        canvas.drawRRect(box(52, 108, 60, 110, 1), fill(0xFF94A3B8));
+        canvas.drawRRect(box(52, 112, 58, 114, 1), fill(0xFF94A3B8));
+      case 2: // Studio headset.
+        final band = Paint()
+          ..color = const Color(0xFF111827)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4.5
+          ..strokeCap = StrokeCap.round;
+        canvas.drawArc(
+          const Rect.fromLTRB(26, 14, 74, 80),
+          3.35,
+          2.72,
+          false,
+          band,
+        );
+        canvas.drawRRect(box(22, 40, 31, 57, 4.5), fill(0xFFDC2626));
+        canvas.drawRRect(box(69, 40, 78, 57, 4.5), fill(0xFFDC2626));
+        canvas.drawPath(
+          Path()
+            ..moveTo(27, 56)
+            ..quadraticBezierTo(28, 68, 39, 66),
+          band..strokeWidth = 2.4,
+        );
+        canvas.drawCircle(const Offset(40, 65.5), 3.2, fill(0xFF111827));
+      case 3: // Camera.
+        canvas.drawRRect(box(60, 91, 70, 98, 2), fill(0xFF111827));
+        canvas.drawRRect(box(54, 95, 96, 121, 4), fill(0xFF1F2937));
+        canvas.drawRRect(box(54, 100, 96, 103, 0), fill(0xFFDC2626));
+        canvas.drawCircle(const Offset(75, 109), 11, fill(0xFF9CA3AF));
+        canvas.drawCircle(const Offset(75, 109), 8.5, fill(0xFF0F172A));
+        canvas.drawCircle(const Offset(72, 106), 2.6, fill(0xFF93C5FD));
+    }
   }
 
   @override
-  bool shouldRepaint(_FacePainter oldDelegate) => oldDelegate.index != index;
+  bool shouldRepaint(_FacePainter oldDelegate) =>
+      oldDelegate.index != index || oldDelegate.kit != kit;
 }
