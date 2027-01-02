@@ -60,10 +60,12 @@
 
   <title>InstaNews</title>
   <!-- manifest.json is for Android, which shows an icon of its own before this
-       page's animation. It takes the maskable icon closest to 192dp for that
-       and to 83dp for the home screen, so the 512 px icon there is plain
-       background, and the real one is listed as 380 px to be the home screen
-       icon on every phone. Other systems get the manifest without it. -->
+       page's animation, fixed when the app is installed. Chrome takes the
+       smallest maskable icon that is at least 192dp for that, and at least
+       108dp for the home screen. So by screen density: 378 (3.5x) and 432
+       (4x) px must find the real icon, 384 (2x) and 480 px up a plain
+       background. Only the stated sizes matter, the files are all 512 px.
+       Other systems get the manifest without the plain one. -->
   <link rel="manifest" id="manifest" href="manifest.json">
   <script>
     if (!/Android/.test(navigator.userAgent)) {
