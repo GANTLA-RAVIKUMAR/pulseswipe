@@ -27,24 +27,12 @@
         },
         {
             "src": "icons/Icon-maskable-512.png",
-            "sizes": "380x380",
+            "sizes": "334x334",
             "type": "image/png",
             "purpose": "maskable"
         },
         {
-            "src": "icons/splash-blank-512.png",
-            "sizes": "400x400",
-            "type": "image/png",
-            "purpose": "maskable"
-        },
-        {
-            "src": "icons/Icon-maskable-512.png",
-            "sizes": "440x440",
-            "type": "image/png",
-            "purpose": "maskable"
-        },
-        {
-            "src": "icons/splash-blank-512.png",
+            "src": "icons/opening-512.png",
             "sizes": "512x512",
             "type": "image/png",
             "purpose": "maskable"

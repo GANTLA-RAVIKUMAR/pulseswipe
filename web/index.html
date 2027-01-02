@@ -59,13 +59,13 @@
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>InstaNews</title>
-  <!-- manifest.json is for Android, which shows an icon of its own before this
-       page's animation, fixed when the app is installed. Chrome takes the
-       smallest maskable icon that is at least 192dp for that, and at least
-       108dp for the home screen. So by screen density: 378 (3.5x) and 432
-       (4x) px must find the real icon, 384 (2x) and 480 px up a plain
-       background. Only the stated sizes matter, the files are all 512 px.
-       Other systems get the manifest without the plain one. -->
+  <!-- manifest.json is for Android, where Chrome shows a picture of its own
+       before this page's animation, fixed when the app is installed: here the
+       animation's first frame, in the same size. Chrome takes the smallest
+       maskable icon of at least 128dp for it and of at least 83dp for the home
+       screen: 336 px up and 332 px at most on screens of density 2.6 to 4.
+       Only the stated sizes matter, both files are 512 px. Other systems get
+       the manifest without that picture. -->
   <link rel="manifest" id="manifest" href="manifest.json">
   <script>
     if (!/Android/.test(navigator.userAgent)) {
@@ -120,6 +120,12 @@
           navigator.standalone === true;
       var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       var image = splash.querySelector('img');
+      // Android's pictures before this one are centred on the whole screen, the
+      // page only on the part below the status bar.
+      if (installed && /Android/.test(navigator.userAgent)) {
+        var bar = Math.min(Math.max(screen.height - window.innerHeight, 0), 60);
+        image.style.transform = 'translateY(' + -bar / 2 + 'px)';
+      }
       var animated = !installed || reduced ? Promise.resolve() : new Promise(function (resolve) {
         function play() { setTimeout(resolve, 1840); }
         if (image.complete) play();
