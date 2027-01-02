@@ -1,6 +1,7 @@
 name: Translate stories
 
-# Stores every new story in the app's languages (automation/translate.py).
+# Finds a photo for stories without one (automation/photos.py) and stores every
+# new story in the app's languages (automation/translate.py).
 # After each newsroom run; the admin backend also starts it when waiting
 # stories are published.
 on:
@@ -31,4 +32,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-        run: python -u automation/translate.py
+        # Both run, whatever becomes of the first.
+        run: |
+          python -u automation/photos.py || photos=failed
+          python -u automation/translate.py
+          [ -z "$photos" ]

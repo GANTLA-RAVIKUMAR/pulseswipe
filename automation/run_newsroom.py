@@ -770,11 +770,15 @@ def find_photo(headline, subjects, category, used, client=None):
         photos = unused_photos([n for n in names if n], used, 7)
         if not photos:
             continue
-        try:
-            fits = rate_photos(client, [(headline, p) for p in photos]) if client else ["ok"] * len(photos)
-        except Exception as exc:
-            print(f"Photo check failed ({type(exc).__name__})")
-            fits = []
+        fits = [] if client else ["ok"] * len(photos)
+        for pause in (0, 5, 20) if client else ():
+            # Gemini has short hiccups; a story should not lose its photo to one.
+            time.sleep(pause)
+            try:
+                fits = rate_photos(client, [(headline, p) for p in photos])
+                break
+            except Exception as exc:
+                print(f"Photo check failed ({type(exc).__name__})")
         ranked = dict(zip(reversed(fits), reversed(photos)))  # the first of each kind
         chosen = ranked.get("good") or ranked.get("ok")
         if chosen:

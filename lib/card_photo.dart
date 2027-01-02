@@ -31,22 +31,77 @@ Future<void> warmCardPhoto(
   stream.removeListener(listener);
 }
 
-/// A story photo that fades in over a quiet dark surface. [fallback] (the
-/// colour cover) appears only when the photo cannot be loaded at all, never
-/// while it is still on its way.
-class CardPhoto extends StatelessWidget {
+/// A story photo that fades in over a quiet dark surface. A photo that does
+/// not load (weak signal) is asked for again a few times; [fallback], the
+/// colour cover, appears only when it never comes.
+class CardPhoto extends StatefulWidget {
   const CardPhoto({super.key, required this.url, required this.fallback});
 
   final String url;
   final Widget fallback;
 
+  /// Pauses before the second, third and fourth try.
+  static const List<Duration> retries = [
+    Duration(seconds: 1),
+    Duration(seconds: 3),
+    Duration(seconds: 8),
+  ];
+
+  @override
+  State<CardPhoto> createState() => _CardPhotoState();
+}
+
+class _CardPhotoState extends State<CardPhoto> {
+  int _tries = 0;
+  bool _waiting = false;
+  Timer? _timer;
+
+  @override
+  void didUpdateWidget(CardPhoto oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      _timer?.cancel();
+      _waiting = false;
+      _tries = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _retryLater() {
+    if (_waiting) return;
+    _waiting = true;
+    _timer = Timer(CardPhoto.retries[_tries], () async {
+      await cardPhoto(widget.url).evict();
+      if (mounted) {
+        setState(() {
+          _waiting = false;
+          _tries++;
+        });
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Image(
-      image: cardPhoto(url),
+      // A new widget for each try: a failed image does not load again.
+      key: ValueKey(_tries),
+      image: cardPhoto(widget.url),
       fit: BoxFit.cover,
       gaplessPlayback: true,
-      errorBuilder: (context, error, stackTrace) => fallback,
+      errorBuilder: (context, error, stackTrace) {
+        if (_tries >= CardPhoto.retries.length) return widget.fallback;
+        _retryLater();
+        return const ColoredBox(
+          color: Color(0xFF292524),
+          child: SizedBox.expand(),
+        );
+      },
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (wasSynchronouslyLoaded) return child;
         return ColoredBox(
