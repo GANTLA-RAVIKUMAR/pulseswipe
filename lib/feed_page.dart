@@ -928,6 +928,8 @@ class _FeedPageState extends State<FeedPage> {
   int _knownCardCount = -1;
   late int _knownRanking = state.rankingVersion;
   int _currentPage = 0;
+
+  /// Stays as the reader left it from story to story.
   final ValueNotifier<bool> _photoOnly = ValueNotifier(false);
   int _furthestPage = 0;
   int _heartBurstKey = 0;
@@ -1285,7 +1287,6 @@ class _FeedPageState extends State<FeedPage> {
     }
     _knownCardCount = state.cards.length;
     if (jumpToFirst) {
-      _photoOnly.value = false;
       _currentPage = 0;
       _furthestPage = 0;
       _deck.jumpTo(0);
@@ -1408,8 +1409,6 @@ class _FeedPageState extends State<FeedPage> {
                       itemCount: _display.length,
                       idOf: (index) => _display[index].id,
                       onSettled: (index) {
-                        // The next story starts with its buttons.
-                        if (index != _currentPage) _photoOnly.value = false;
                         _currentPage = index;
                         if (index > _furthestPage) _furthestPage = index;
                         _preloadPhotos();

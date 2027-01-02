@@ -309,6 +309,13 @@ void main() {
       await settle();
       expect(menu, findsNothing);
       expect(share, findsNothing);
+      // The next story stays clear too, until the photo is tapped again.
+      await tester.fling(photo, const Offset(0, -400), 1500);
+      await tester.pumpAndSettle();
+      expect(menu, findsNothing);
+      expect(share, findsNothing);
+      await tester.fling(photo, const Offset(0, 400), 1500);
+      await tester.pumpAndSettle();
       await tester.tap(photo);
       await settle();
       expect(menu, findsOneWidget);
