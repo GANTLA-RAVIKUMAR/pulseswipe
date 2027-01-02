@@ -456,7 +456,7 @@ def wiki_get(host, **params):
 # things, never a city, which would look like the same story again.
 TOPIC_PHOTOS = {
     "local": [
-        "Newspaper", "Microphone", "Gavel", "Courtroom", "Police car", "Ambulance",
+        "Microphone", "Gavel", "Courtroom", "Police car", "Ambulance",
         "Fire engine", "Traffic light", "Ballot box", "Electronic voting machine", "Loudspeaker", "Megaphone",
         "School bus", "Bus", "Auto rickshaw", "Motorcycle", "Lorry", "Dump truck",
         "Road roller", "Excavator", "Water tank", "Tap (valve)", "Borewell", "Hand pump",
@@ -529,7 +529,7 @@ TOPIC_PHOTOS = {
 TOO_GENERIC = {"Politician", "Stockbroker", "Prisoner", "Taxpayer", "Batting (cricket)", "Cricketer", "Protest", "Demonstration (people)", "Share (finance)", "Foreign exchange market", "Stock market", "Censorship", "Smuggling", "Actor", "Celebrity", "Employment", "Businessperson", "Police officer", "Student", "Crime", "Fraud"}
 
 # When nothing fits a story: plain signs of news rather than an odd object.
-PLAIN_NEWS = ["Newspaper", "Microphone", "News conference", "Newsagent's shop", "Printing press", "Newsroom", "Outside broadcasting", "Professional video camera", "Journalist", "Radio studio", "Television studio", "Notebook"]
+PLAIN_NEWS = ["Microphone", "News conference", "Newsagent's shop", "Printing press", "Newsroom", "Outside broadcasting", "Professional video camera", "Journalist", "Radio studio", "Television studio", "Notebook"]
 
 # Lead images that are not photographs of the subject.
 NOT_A_PHOTO = re.compile(r"logo|map|flag|locator|coat[ _]of|emblem|seal|chart|diagram|poster|signature|landsat|satellite", re.IGNORECASE)
