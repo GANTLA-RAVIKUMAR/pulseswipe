@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../avatars.dart';
 import '../demo_data.dart';
+import '../localization.dart';
 import '../models.dart';
 
 /// One paginated slice of news cards with cursor metadata.
@@ -400,6 +401,12 @@ class SupabaseNewsRepository implements NewsRepository {
       (c) => c.name == categoryName,
       orElse: () => NewsCategory.local,
     );
+    if (row['source_tag'] == 'User Submitted') {
+      TranslationService.markWrittenByReader([
+        '${row['headline'] ?? ''}',
+        '${row['summary'] ?? ''}',
+      ]);
+    }
     return NewsCard(
       id: row['id'] as String? ?? '',
       category:

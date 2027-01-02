@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'language_fonts.dart';
 import 'models.dart';
 
 /// Picker display name (as stored in AppState.language) -> MT code.
@@ -1654,6 +1655,45 @@ String parseMyMemoryBody(String body) {
   return (data?['translatedText'] ?? '').toString();
 }
 
+/// The language Google recognised in a response body, such as `te`.
+String? parseGoogleSourceLanguage(String body) {
+  final decoded = jsonDecode(body);
+  return decoded is List && decoded.length > 2 ? decoded[2] as String? : null;
+}
+
+/// Parses a Google Input Tools body: text typed in Latin letters, in the
+/// letters of its own language. Null when it gives none.
+String? parseInputToolsBody(String body) {
+  final decoded = jsonDecode(body);
+  if (decoded is! List || decoded.length < 2 || decoded[0] != 'SUCCESS') {
+    return null;
+  }
+  return [
+    for (final part in decoded[1] as List)
+      ((part as List)[1] as List).isEmpty ? part[0] : (part[1] as List).first,
+  ].join().replaceAllMapped(
+    // Numbers stay as people read them: 20, not in the script's own digits.
+    RegExp(
+      '[\u0966-\u096F\u09E6-\u09EF\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0D66-\u0D6F]',
+    ),
+    (digit) => '${(digit[0]!.codeUnitAt(0) - 6) % 16}',
+  );
+}
+
+/// Language of [text] by its letters, or null for Latin ones. Hindi stands
+/// for Marathi too: both use the same letters.
+String? scriptLanguage(String text) {
+  for (final rune in text.runes) {
+    if (rune >= 0x0900 && rune <= 0x097F) return 'hi';
+    if (rune >= 0x0980 && rune <= 0x09FF) return 'bn';
+    if (rune >= 0x0B80 && rune <= 0x0BFF) return 'ta';
+    if (rune >= 0x0C00 && rune <= 0x0C7F) return 'te';
+    if (rune >= 0x0C80 && rune <= 0x0CFF) return 'kn';
+    if (rune >= 0x0D00 && rune <= 0x0D7F) return 'ml';
+  }
+  return null;
+}
+
 /// Runtime MT for news text with an in-memory cache. Google gtx is
 /// tried first, MyMemory as fallback; any failure returns the source.
 class TranslationService {
@@ -1667,6 +1707,23 @@ class TranslationService {
   static Timer? _saveTimer;
 
   static String _key(String code, String text) => '$code|$text';
+
+  /// Texts that readers wrote, in any language and also in Latin letters
+  /// ("Maa oorilo"). Everything else comes from the newsroom, in English.
+  static final Set<String> _byReaders = {};
+
+  static void markWrittenByReader(Iterable<String> texts) {
+    for (final text in texts) {
+      if (!_byReaders.add(text)) continue;
+      // Shown as written until the translation is there.
+      final script = scriptLanguage(text);
+      if (script != null) unawaited(loadLanguageFonts(script));
+    }
+  }
+
+  /// Whether [text] has to be translated for a reader of language [code].
+  static bool needed(String code, String text) =>
+      code != 'en' || _byReaders.contains(text);
 
   /// Restores recent translations so the first story opens translated.
   static Future<void> restore() async {
@@ -1705,14 +1762,73 @@ class TranslationService {
 
   static Future<String> translateTo(String displayLanguage, String text) async {
     final code = languageCodeForDisplay(displayLanguage);
-    if (code == 'en' || text.trim().isEmpty) return text;
+    if (!needed(code, text) || text.trim().isEmpty) return text;
     final key = _key(code, text);
     final hit = _cache[key];
     if (hit != null) return hit;
     // The same text is often on screen more than once: ask only once.
-    return _inFlight[key] ??= _fetch(code, text, key).whenComplete(() {
+    final fetch = _byReaders.contains(text) ? _fetchReaderText : _fetch;
+    return _inFlight[key] ??= fetch(code, text, key).whenComplete(() {
       _inFlight.remove(key);
     });
+  }
+
+  static Future<String> _google(String from, String to, String text) async {
+    final resp = await http
+        .get(
+          Uri.parse(
+            'https://translate.googleapis.com/translate_a/single'
+            '?client=gtx&sl=$from&tl=$to&dt=t'
+            '&q=${Uri.encodeQueryComponent(text)}',
+          ),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (resp.statusCode != 200) throw StateError('HTTP ${resp.statusCode}');
+    return resp.body;
+  }
+
+  /// From whatever language the reader wrote in.
+  static Future<String> _fetchReaderText(
+    String code,
+    String text,
+    String key,
+  ) async {
+    try {
+      final body = await _google('auto', code, text);
+      final from = parseGoogleSourceLanguage(body);
+      var result = parseGoogleTranslateBody(body);
+      if (from != null &&
+          scriptLanguage(text) == null &&
+          _languageCodes.containsValue(from) &&
+          from != 'en') {
+        // Typed in Latin letters, which Google does not translate well: first
+        // into the letters of the language.
+        final resp = await http
+            .get(
+              Uri.parse(
+                'https://inputtools.google.com/request'
+                '?itc=$from-t-i0-und&num=1&ie=utf-8&oe=utf-8'
+                '&text=${Uri.encodeQueryComponent(text)}',
+              ),
+            )
+            .timeout(const Duration(seconds: 10));
+        final native = resp.statusCode == 200
+            ? parseInputToolsBody(utf8.decode(resp.bodyBytes))
+            : null;
+        if (native != null) {
+          result = from == code
+              ? native
+              : parseGoogleTranslateBody(await _google(from, code, native));
+        }
+      }
+      if (result.trim().isNotEmpty) {
+        _remember(key, result);
+        return result;
+      }
+    } catch (e) {
+      debugPrint('Translation of a reader text failed: $e');
+    }
+    return text;
   }
 
   static Future<String> _fetch(String code, String text, String key) async {
@@ -1805,7 +1921,7 @@ class _TranslatedTextState extends State<TranslatedText> {
     final requestedText = widget.text;
     final requestedLanguage = widget.language;
     final code = languageCodeForDisplay(requestedLanguage);
-    if (code == 'en') return;
+    if (!TranslationService.needed(code, requestedText)) return;
     final cached = TranslationService.cached(code, requestedText);
     if (cached != null) {
       if (mounted) setState(() => _shown = cached);
@@ -1882,7 +1998,9 @@ class _TranslatedBuilderState extends State<TranslatedBuilder> {
     final code = languageCodeForDisplay(widget.language);
     return [
       for (final text in widget.texts)
-        code == 'en' ? text : TranslationService.cached(code, text),
+        TranslationService.needed(code, text)
+            ? TranslationService.cached(code, text)
+            : text,
     ];
   }
 

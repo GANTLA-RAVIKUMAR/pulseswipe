@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pulseswipe/localization.dart';
 import 'package:pulseswipe/moderation.dart';
 import 'package:pulseswipe/avatar_picker.dart';
 import 'package:pulseswipe/avatars.dart';
@@ -514,6 +515,42 @@ void main() {
         state.commentsFor(card).any((c) => c.text == 'Better words'),
         isFalse,
       );
+    });
+  });
+
+  group('posts in any language', () {
+    test('the language is known by its letters', () {
+      expect(scriptLanguage('మా ఊరిలో bus stand'), 'te');
+      expect(scriptLanguage('हमारे गाँव'), 'hi');
+      expect(scriptLanguage('எங்கள் ஊர்'), 'ta');
+      expect(scriptLanguage('Maa oorilo'), isNull);
+    });
+
+    test('Google answers are read', () {
+      expect(parseGoogleSourceLanguage('[[["a","b"]],null,"te"]'), 'te');
+      // A comma starts a new part; a part without a match stays as typed.
+      expect(
+        parseInputToolsBody(
+          '["SUCCESS",[["nedu",["నేడు"],[],{}],[", ",[],[],{}],'
+          '["varsham 20",["వర్షం ౨౦"],[],{}]]]',
+        ),
+        'నేడు, వర్షం 20',
+      );
+      expect(parseInputToolsBody('["FAILED"]'), isNull);
+    });
+
+    test('only reader posts are translated for English readers', () {
+      final card = SupabaseNewsRepository.cardFromRow({
+        'id': 'user-9',
+        'headline': 'మా ఊరిలో కొత్త బస్ స్టాండ్',
+        'summary': 'వందల మంది ప్రయాణికులకు ఇది ఉపయోగపడుతుంది.',
+        'source_tag': 'User Submitted',
+      });
+      for (final text in card.displayTexts) {
+        expect(TranslationService.needed('en', text), isTrue);
+      }
+      expect(TranslationService.needed('en', 'Markets close higher'), isFalse);
+      expect(TranslationService.needed('te', 'Markets close higher'), isTrue);
     });
   });
 
