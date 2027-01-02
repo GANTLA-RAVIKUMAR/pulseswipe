@@ -95,7 +95,9 @@
       transition: opacity 250ms ease-out;
     }
     #splash.done { opacity: 0; pointer-events: none; }
-    #splash img { width: min(44vw, 200px); height: auto; aspect-ratio: 1; }
+    /* Its tile is then 160px wide: the size in which Android shows the app
+       icon while starting. */
+    #splash img { width: 174.5px; height: auto; aspect-ratio: 1; }
   </style>
 </head>
 <body>
