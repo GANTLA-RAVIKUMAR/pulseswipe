@@ -13,6 +13,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'avatars.dart';
 import 'demo_data.dart';
 import 'demo_data_generated.dart';
 import 'language_fonts.dart';
@@ -64,6 +65,7 @@ class AppState extends ChangeNotifier {
   static const String _prefMutedContacts = 'pulseswipe_muted_contact_ids';
   static const String _prefReadNotifIds = 'pulseswipe_read_notif_ids';
   static const String _prefGoalPrompt = 'pulseswipe_goal_prompt';
+  static const String _prefGuestAvatar = 'pulseswipe_guest_avatar';
 
   late List<NewsCard> _cards;
   final Map<String, List<DmMessage>> _threads = {};
@@ -321,6 +323,7 @@ class AppState extends ChangeNotifier {
         profile.topics = ReaderPrefs.parseTopics(topics);
         changed = true;
       }
+      Avatars.instance.put(guestHandle, prefs.getString(_prefGuestAvatar));
       final goal = prefs.getString(_prefGoalPrompt);
       if (goal != null && goal.trim().isNotEmpty) {
         _goalPrompt = goal.trim();
@@ -408,6 +411,7 @@ class AppState extends ChangeNotifier {
   /// Also retags already-loaded own cards to the real handle.
   void applyOwnProfile(OwnProfile profile) {
     final previous = _currentHandle;
+    Avatars.instance.put(profile.handle, profile.avatar);
     _currentHandle = profile.handle;
     _currentName = profile.name;
     _handleChangedAt = profile.handleChangedAt;
@@ -423,6 +427,18 @@ class AppState extends ChangeNotifier {
             card,
       ];
     }
+    notifyListeners();
+  }
+
+  /// Changes the reader's own picture; a guest's stays on this device.
+  Future<void> setAvatar(String avatar) async {
+    if (ProfileService.current != null) {
+      await ProfileService.saveAvatar(avatar);
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefGuestAvatar, avatar);
+    }
+    Avatars.instance.put(_currentHandle, avatar);
     notifyListeners();
   }
 

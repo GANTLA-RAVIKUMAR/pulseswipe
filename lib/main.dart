@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, PostgresChangeEvent, RealtimeChannel;
 
+import 'avatar_picker.dart';
 import 'app_state.dart';
 import 'card_photo.dart';
 import 'chat_pages.dart';
@@ -1029,15 +1030,42 @@ class ProfilePage extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            CircleAvatar(
-                              radius: 28,
-                              backgroundColor: PulseColors.primary,
-                              child: Text(
-                                avatarInitial(state.currentHandle),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
+                            Semantics(
+                              button: true,
+                              label: strings.t('profile_picture'),
+                              child: InkWell(
+                                key: const ValueKey('own-picture'),
+                                customBorder: const CircleBorder(),
+                                onTap: () => showAvatarPicker(context, state),
+                                child: Stack(
+                                  children: [
+                                    ContactAvatar(
+                                      name: state.currentName,
+                                      handle: state.currentHandle,
+                                      colorSeed: state.currentHandle.length,
+                                      radius: 32,
+                                    ),
+                                    Positioned(
+                                      right: 0,
+                                      bottom: 0,
+                                      child: Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: BoxDecoration(
+                                          color: ink,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: surface,
+                                            width: 2,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          Icons.photo_camera_rounded,
+                                          size: 11,
+                                          color: surface,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),

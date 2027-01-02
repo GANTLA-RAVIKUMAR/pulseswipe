@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pulseswipe/avatar_picker.dart';
+import 'package:pulseswipe/avatars.dart';
 import 'package:pulseswipe/story_flip.dart';
 import 'package:pulseswipe/app_state.dart';
 import 'package:pulseswipe/demo_data.dart';
@@ -342,6 +345,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(deck.target, 0);
     expect(refreshed, 1);
+  });
+
+  testWidgets('a guest picks one of the drawn profile pictures', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final state = AppState();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showAvatarPicker(context, state),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AvatarPicture), findsNWidgets(avatarCount));
+    await tester.tap(find.byKey(const ValueKey('a5')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AvatarPicture), findsNothing);
+    expect(Avatars.instance.of(state.currentHandle), 'a5');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('pulseswipe_guest_avatar'), 'a5');
+  });
+
+  testWidgets('an uploaded picture becomes a small square', (tester) async {
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.teal, BlendMode.src);
+      final wide = await recorder.endRecording().toImage(900, 500);
+      final file = await wide.toByteData(format: ui.ImageByteFormat.png);
+      final png = await squarePng(file!.buffer.asUint8List());
+      final codec = await ui.instantiateImageCodec(png);
+      final image = (await codec.getNextFrame()).image;
+      expect((image.width, image.height), (256, 256));
+    });
   });
 
   group('FeedPage accessibility and undo UX', () {

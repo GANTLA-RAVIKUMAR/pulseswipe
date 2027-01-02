@@ -87,6 +87,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                             children: [
                               ContactAvatar(
                                 name: isYou ? 'You' : profile.name,
+                                handle: profile.handle,
                                 colorSeed: profile.handle.length,
                                 radius: 32,
                               ),
@@ -350,6 +351,7 @@ class SocialListPage extends StatelessWidget {
                 return ListTile(
                   leading: ContactAvatar(
                     name: profile.name,
+                    handle: profile.handle,
                     colorSeed: profile.handle.length,
                     radius: 24,
                   ),

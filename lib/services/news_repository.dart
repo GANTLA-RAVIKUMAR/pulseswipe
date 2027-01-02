@@ -8,6 +8,7 @@
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../avatars.dart';
 import '../demo_data.dart';
 import '../models.dart';
 
@@ -235,6 +236,7 @@ class SupabaseNewsRepository implements NewsRepository {
 
   static DemoContact _personFromRow(Map<String, dynamic> row) {
     final handle = row['handle'] as String? ?? '';
+    Avatars.instance.put(handle, row['avatar'] as String?);
     return DemoContact(
       id: row['auth_uid'] as String,
       name: row['name'] as String? ?? handle,
@@ -248,7 +250,7 @@ class SupabaseNewsRepository implements NewsRepository {
     if (ids.isEmpty) return const [];
     final rows = await _client
         .from('profiles')
-        .select('auth_uid,name,handle')
+        .select('auth_uid,name,handle,avatar')
         .inFilter('auth_uid', ids.toList());
     return rows.map(_personFromRow).toList();
   }
@@ -257,7 +259,7 @@ class SupabaseNewsRepository implements NewsRepository {
   Future<List<DemoContact>> fetchNewestPeople() async {
     final rows = await _client
         .from('profiles')
-        .select('auth_uid,name,handle')
+        .select('auth_uid,name,handle,avatar')
         .not('auth_uid', 'is', null)
         .order('created_at', ascending: false)
         .limit(15);
@@ -273,7 +275,7 @@ class SupabaseNewsRepository implements NewsRepository {
     if (q.length < 2) return const [];
     final rows = await _client
         .from('profiles')
-        .select('auth_uid,name,handle')
+        .select('auth_uid,name,handle,avatar')
         .not('auth_uid', 'is', null)
         .or('name.ilike.%$q%,handle.ilike.%$q%')
         .limit(20);

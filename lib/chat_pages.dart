@@ -56,6 +56,7 @@ class _DmListPageState extends State<DmListPage> {
     return ListTile(
       leading: ContactAvatar(
         name: contact.name,
+        handle: contact.handle,
         colorSeed: contact.colorSeed,
         radius: 26,
       ),
@@ -223,6 +224,7 @@ class _DmListPageState extends State<DmListPage> {
                               ListTile(
                                 leading: ContactAvatar(
                                   name: reporter.name,
+                                  handle: reporter.handle,
                                   colorSeed: reporter.handle.length,
                                   radius: 22,
                                 ),
@@ -366,6 +368,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                 children: [
                   ContactAvatar(
                     name: widget.contact.name,
+                    handle: widget.contact.handle,
                     colorSeed: widget.contact.colorSeed,
                     radius: 18,
                   ),

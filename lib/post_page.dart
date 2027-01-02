@@ -405,6 +405,7 @@ class _PostNewsPageState extends State<PostNewsPage> {
                 children: [
                   ContactAvatar(
                     name: widget.state.currentName,
+                    handle: widget.state.currentHandle,
                     colorSeed: widget.state.currentHandle.length,
                     radius: 18,
                   ),

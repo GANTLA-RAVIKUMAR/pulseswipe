@@ -7,6 +7,8 @@
 // feedback) and then lets the database trigger be the final judge
 // (uniqueness, vulgar words, one-change-per-24h).
 
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'supabase_client.dart';
@@ -19,6 +21,7 @@ class OwnProfile {
     required this.name,
     required this.handle,
     this.handleChangedAt,
+    this.avatar,
   });
 
   /// profiles.id (text PK; for real users it mirrors the auth uid).
@@ -28,6 +31,9 @@ class OwnProfile {
   /// Stored handle WITH the leading '@'.
   final String handle;
   final DateTime? handleChangedAt;
+
+  /// See avatars.dart: a drawn avatar or the address of an uploaded photo.
+  final String? avatar;
 
   /// 24h cooldown left after the last handle change, or null when the
   /// user may change their username right now.
@@ -71,6 +77,7 @@ class ProfileService {
       handleChangedAt: row['handle_changed_at'] == null
           ? null
           : DateTime.tryParse(row['handle_changed_at'].toString())?.toUtc(),
+      avatar: row['avatar'] as String?,
     );
   }
 
@@ -88,7 +95,7 @@ class ProfileService {
     try {
       final rows = await client
           .from('profiles')
-          .select('id,name,handle,handle_changed_at')
+          .select('id,name,handle,handle_changed_at,avatar')
           .eq('auth_uid', user.id)
           .limit(1);
       if (rows.isNotEmpty) {
@@ -132,7 +139,7 @@ class ProfileService {
               'handle': '@$safeCandidate',
               'auth_uid': user.id,
             })
-            .select('id,name,handle,handle_changed_at')
+            .select('id,name,handle,handle_changed_at,avatar')
             .single();
         current = _fromRow(inserted);
         return current;
@@ -143,7 +150,7 @@ class ProfileService {
           try {
             final rows = await client
                 .from('profiles')
-                .select('id,name,handle,handle_changed_at')
+                .select('id,name,handle,handle_changed_at,avatar')
                 .eq('auth_uid', user.id)
                 .limit(1);
             if (rows.isNotEmpty) {
@@ -161,7 +168,7 @@ class ProfileService {
     try {
       final rows = await client
           .from('profiles')
-          .select('id,name,handle,handle_changed_at')
+          .select('id,name,handle,handle_changed_at,avatar')
           .eq('auth_uid', user.id)
           .limit(1);
       if (rows.isNotEmpty) {
@@ -234,7 +241,7 @@ class ProfileService {
           .from('profiles')
           .update({'handle': '@$normalized'})
           .eq('auth_uid', user.id)
-          .select('id,name,handle,handle_changed_at')
+          .select('id,name,handle,handle_changed_at,avatar')
           .single();
       final next = _fromRow(updated);
       current = next;
@@ -246,6 +253,47 @@ class ProfileService {
         'Could not update username. Please try again.',
       );
     }
+  }
+
+  /// Saves [avatar] as the signed-in user's picture.
+  static Future<void> saveAvatar(String avatar) async {
+    final client = _client!;
+    final user = client.auth.currentUser!;
+    final previous = current?.avatar ?? '';
+    current = _fromRow(
+      await client
+          .from('profiles')
+          .update({'avatar': avatar})
+          .eq('auth_uid', user.id)
+          .select('id,name,handle,handle_changed_at,avatar')
+          .single(),
+    );
+    final file = previous.split('/avatars/').last;
+    if (previous != avatar && file.startsWith('${user.id}/')) {
+      try {
+        await client.storage.from('avatars').remove([file]);
+      } catch (_) {
+        // The old photo is no longer shown anywhere.
+      }
+    }
+  }
+
+  /// Uploads a square PNG and returns its address, for [saveAvatar].
+  static Future<String> uploadAvatar(Uint8List png) async {
+    final client = _client!;
+    final path =
+        '${client.auth.currentUser!.id}/'
+        '${DateTime.now().millisecondsSinceEpoch}.png';
+    final bucket = client.storage.from('avatars');
+    await bucket.uploadBinary(
+      path,
+      png,
+      fileOptions: const FileOptions(
+        contentType: 'image/png',
+        cacheControl: '31536000',
+      ),
+    );
+    return bucket.getPublicUrl(path);
   }
 
   static String _friendlyDbError(PostgrestException e, String normalized) {

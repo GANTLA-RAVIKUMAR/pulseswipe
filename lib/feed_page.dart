@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
+import 'avatars.dart';
 import 'app_state.dart';
 import 'card_photo.dart';
 import 'services/analytics_service.dart';
@@ -70,16 +71,20 @@ String formatCount(int value) {
   return '$value';
 }
 
-/// Circular avatar with initials (demo avatars — no image assets needed).
+/// Round profile picture; initials for those who have none.
 class ContactAvatar extends StatelessWidget {
   const ContactAvatar({
     super.key,
     required this.name,
+    required this.handle,
     required this.colorSeed,
     this.radius = 22,
   });
 
   final String name;
+
+  /// Whose picture to show, with the leading '@'.
+  final String handle;
   final int colorSeed;
   final double radius;
 
@@ -103,7 +108,7 @@ class ContactAvatar extends StatelessWidget {
         .take(2)
         .map((p) => p[0].toUpperCase())
         .join();
-    return CircleAvatar(
+    final letters = CircleAvatar(
       radius: radius,
       backgroundColor: palette[colorSeed.abs() % palette.length],
       child: Text(
@@ -113,6 +118,14 @@ class ContactAvatar extends StatelessWidget {
           fontWeight: FontWeight.bold,
           fontSize: radius * 0.8,
         ),
+      ),
+    );
+    return ListenableBuilder(
+      listenable: Avatars.instance,
+      builder: (context, _) => AvatarPicture(
+        avatar: Avatars.instance.of(handle),
+        radius: radius,
+        fallback: letters,
       ),
     );
   }
@@ -683,6 +696,7 @@ class NewsCardView extends StatelessWidget {
                                     children: [
                                       ContactAvatar(
                                         name: current.authorName,
+                                        handle: current.authorHandle,
                                         colorSeed: current.coverIndex + 2,
                                         radius: 16,
                                       ),
@@ -1944,6 +1958,7 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
                                   children: [
                                     ContactAvatar(
                                       name: contact.name,
+                                      handle: contact.handle,
                                       colorSeed: contact.colorSeed,
                                       radius: 28,
                                     ),
@@ -2101,6 +2116,7 @@ void showCommentsSheet(BuildContext context, AppState state, NewsCard card) {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 ContactAvatar(
+                                  handle: comment.authorHandle,
                                   name: comment.authorHandle.replaceFirst(
                                     '@',
                                     '',

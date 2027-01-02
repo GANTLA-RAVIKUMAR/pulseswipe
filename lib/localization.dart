@@ -209,6 +209,10 @@ const Map<String, String> _en = {
   'start_title': "Your city's news, in your language",
   'start_sub': 'Cricket, jobs, cinema, markets and more, each in 60 words.',
   'privacy': 'Privacy',
+  'profile_picture': 'Profile picture',
+  'own_photo': 'Choose a photo',
+  'photo_needs_account': 'Log in to use your own photo.',
+  'picture_failed': 'The picture could not be saved. Please try again.',
 };
 
 const Map<String, Map<String, String>> _localized = {
@@ -367,6 +371,10 @@ const Map<String, Map<String, String>> _localized = {
     'username_label': 'యూజర్‌నేమ్',
     'username_taken': 'ఈ యూజర్‌నేమ్ ఇప్పటికే ఉంది',
     'privacy': 'గోప్యత',
+    'profile_picture': 'ప్రొఫైల్ ఫోటో',
+    'own_photo': 'ఫోటో ఎంచుకోండి',
+    'photo_needs_account': 'మీ సొంత ఫోటో పెట్టడానికి లాగిన్ అవ్వండి.',
+    'picture_failed': 'ఫోటో సేవ్ కాలేదు. మళ్లీ ప్రయత్నించండి.',
   },
   'hi': {
     'read_source': 'पूरी खबर पढ़ें',
@@ -525,6 +533,10 @@ const Map<String, Map<String, String>> _localized = {
     'username_label': 'यूज़रनेम',
     'username_taken': 'यह यूज़रनेम पहले से लिया हुआ है',
     'privacy': 'गोपनीयता',
+    'profile_picture': 'प्रोफ़ाइल फ़ोटो',
+    'own_photo': 'फ़ोटो चुनें',
+    'photo_needs_account': 'अपनी फ़ोटो लगाने के लिए लॉग इन करें।',
+    'picture_failed': 'फ़ोटो सेव नहीं हुई। फिर से कोशिश करें।',
   },
   'ta': {
     'read_source': 'முழு செய்தி',
@@ -683,6 +695,10 @@ const Map<String, Map<String, String>> _localized = {
     'username_label': 'பயனர்பெயர்',
     'username_taken': 'இந்தப் பயனர்பெயர் ஏற்கனவே உள்ளது',
     'privacy': 'தனியுரிமை',
+    'profile_picture': 'சுயவிவரப் படம்',
+    'own_photo': 'படத்தைத் தேர்வுசெய்யவும்',
+    'photo_needs_account': 'உங்கள் சொந்தப் படத்தை வைக்க உள்நுழையவும்.',
+    'picture_failed': 'படத்தைச் சேமிக்க முடியவில்லை. மீண்டும் முயலவும்.',
   },
   'kn': {
     'read_source': 'ಪೂರ್ಣ ಸುದ್ದಿ',
@@ -840,6 +856,10 @@ const Map<String, Map<String, String>> _localized = {
     'username_label': 'ಬಳಕೆದಾರ ಹೆಸರು',
     'username_taken': 'ಈ ಹೆಸರು ಈಗಾಗಲೇ ಇದೆ',
     'privacy': 'ಗೌಪ್ಯತೆ',
+    'profile_picture': 'ಪ್ರೊಫೈಲ್ ಚಿತ್ರ',
+    'own_photo': 'ಫೋಟೋ ಆಯ್ಕೆಮಾಡಿ',
+    'photo_needs_account': 'ನಿಮ್ಮ ಸ್ವಂತ ಫೋಟೋ ಹಾಕಲು ಲಾಗಿನ್ ಆಗಿ.',
+    'picture_failed': 'ಚಿತ್ರ ಉಳಿಸಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   },
   'ml': {
     'read_source': 'മുഴുവൻ വാർത്ത',
@@ -996,6 +1016,10 @@ const Map<String, Map<String, String>> _localized = {
     'username_label': 'യൂസർനെയിം',
     'username_taken': 'ഈ യൂസർനെയിം നിലവിലുണ്ട്',
     'privacy': 'സ്വകാര്യത',
+    'profile_picture': 'പ്രൊഫൈൽ ചിത്രം',
+    'own_photo': 'ഫോട്ടോ തിരഞ്ഞെടുക്കുക',
+    'photo_needs_account': 'സ്വന്തം ഫോട്ടോ ഉപയോഗിക്കാൻ ലോഗിൻ ചെയ്യുക.',
+    'picture_failed': 'ചിത്രം സേവ് ചെയ്യാനായില്ല. വീണ്ടും ശ്രമിക്കുക.',
   },
   'mr': {
     'read_source': 'पूर्ण बातमी',
@@ -1154,6 +1178,10 @@ const Map<String, Map<String, String>> _localized = {
     'username_label': 'यूजरनेम',
     'username_taken': 'हे यूजरनेम आधीच घेतले आहे',
     'privacy': 'गोपनीयता',
+    'profile_picture': 'प्रोफाइल फोटो',
+    'own_photo': 'फोटो निवडा',
+    'photo_needs_account': 'स्वतःचा फोटो लावण्यासाठी लॉग इन करा.',
+    'picture_failed': 'फोटो सेव्ह झाला नाही. पुन्हा प्रयत्न करा.',
   },
   'bn': {
     'read_source': 'পুরো খবর',
@@ -1310,6 +1338,10 @@ const Map<String, Map<String, String>> _localized = {
     'username_label': 'ইউজারনেম',
     'username_taken': 'এই ইউজারনেম আগেই নেওয়া হয়েছে',
     'privacy': 'গোপনীয়তা',
+    'profile_picture': 'প্রোফাইল ছবি',
+    'own_photo': 'ছবি বাছুন',
+    'photo_needs_account': 'নিজের ছবি দিতে লগ ইন করুন।',
+    'picture_failed': 'ছবি সেভ করা যায়নি। আবার চেষ্টা করুন।',
   },
 };
 
