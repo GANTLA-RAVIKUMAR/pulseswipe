@@ -101,7 +101,8 @@
   </style>
 </head>
 <body>
-  <!-- Logo animation shown while the app loads (plays once, 2.24s). -->
+  <!-- Logo animation shown while the app loads (plays once, 1.84s).
+       It starts with the whole tile, where Android has just shown the icon. -->
   <div id="splash" aria-hidden="true">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="icons/Icon-512.png">
@@ -118,7 +119,7 @@
       var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       var image = splash.querySelector('img');
       var animated = !installed || reduced ? Promise.resolve() : new Promise(function (resolve) {
-        function play() { setTimeout(resolve, 2240); }
+        function play() { setTimeout(resolve, 1840); }
         if (image.complete) play();
         else { image.onload = play; image.onerror = resolve; }
       });
