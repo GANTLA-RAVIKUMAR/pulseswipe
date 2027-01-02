@@ -1992,73 +1992,77 @@ void showShareSheet(BuildContext context, AppState state, NewsCard card) {
                   ],
                   const SizedBox(height: 8),
                   const Divider(),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      TextButton.icon(
-                        onPressed: () {
-                          Analytics.share(card, 'link');
-                          Clipboard.setData(
-                            ClipboardData(text: storyLink(card.id)),
-                          );
-                          messenger.showSnackBar(
-                            const SnackBar(content: Text('Link copied')),
-                          );
-                        },
-                        icon: const Icon(Icons.link_rounded),
-                        label: const Text('Copy link'),
-                      ),
-                      TextButton.icon(
-                        onPressed: () async {
-                          Analytics.share(card, 'whatsapp');
-                          final text = Uri.encodeComponent(
-                            '${card.headline}\n${storyLink(card.id)}',
-                          );
-                          final ok = await launchUrlString(
-                            'https://wa.me/?text=$text',
-                            mode: LaunchMode.externalApplication,
-                          );
-                          if (!ok) {
+                  // Takes a second line on narrow phones.
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceEvenly,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () {
+                            Analytics.share(card, 'link');
+                            Clipboard.setData(
+                              ClipboardData(text: storyLink(card.id)),
+                            );
                             messenger.showSnackBar(
-                              const SnackBar(
-                                content: Text('Could not open WhatsApp'),
+                              const SnackBar(content: Text('Link copied')),
+                            );
+                          },
+                          icon: const Icon(Icons.link_rounded),
+                          label: const Text('Copy link'),
+                        ),
+                        TextButton.icon(
+                          onPressed: () async {
+                            Analytics.share(card, 'whatsapp');
+                            final text = Uri.encodeComponent(
+                              '${card.headline}\n${storyLink(card.id)}',
+                            );
+                            final ok = await launchUrlString(
+                              'https://wa.me/?text=$text',
+                              mode: LaunchMode.externalApplication,
+                            );
+                            if (!ok) {
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text('Could not open WhatsApp'),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(
+                            Icons.chat_rounded,
+                            color: Colors.green,
+                          ),
+                          label: const Text('WhatsApp'),
+                        ),
+                        TextButton.icon(
+                          onPressed: () async {
+                            Analytics.share(card, 'instagram');
+                            await Clipboard.setData(
+                              ClipboardData(
+                                text: '${card.headline}\n${storyLink(card.id)}',
                               ),
                             );
-                          }
-                        },
-                        icon: const Icon(
-                          Icons.chat_rounded,
-                          color: Colors.green,
-                        ),
-                        label: const Text('WhatsApp'),
-                      ),
-                      TextButton.icon(
-                        onPressed: () async {
-                          Analytics.share(card, 'instagram');
-                          await Clipboard.setData(
-                            ClipboardData(
-                              text: '${card.headline}\n${storyLink(card.id)}',
-                            ),
-                          );
-                          await launchUrlString(
-                            'https://www.instagram.com/',
-                            mode: LaunchMode.externalApplication,
-                          );
-                          messenger.showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Caption copied — paste it in Instagram',
+                            await launchUrlString(
+                              'https://www.instagram.com/',
+                              mode: LaunchMode.externalApplication,
+                            );
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Caption copied — paste it in Instagram',
+                                ),
                               ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.photo_camera_rounded,
-                          color: Colors.pink,
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.photo_camera_rounded,
+                            color: Colors.pink,
+                          ),
+                          label: const Text('Instagram'),
                         ),
-                        label: const Text('Instagram'),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),

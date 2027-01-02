@@ -439,6 +439,46 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('an own post can be shared and deleted', (tester) async {
+      late NewsCard post;
+      final (state, _) = await open(
+        tester,
+        menu: (context, state, _) {
+          post = NewsCard(
+            id: 'user-1',
+            category: NewsCategory.tech,
+            headline: 'My own story',
+            summary: 'A short summary for the story used in this test.',
+            sourceTag: 'User Submitted',
+            authorHandle: state.currentHandle,
+            authorName: state.currentName,
+            timeLabel: 'now',
+            vScore: 72,
+            tags: const [],
+          );
+          if (state.cardById(post.id) == null) state.addUserCard(post);
+          showPostMenu(context, state, post);
+        },
+      );
+      expect(find.text('Report this post'), findsNothing);
+      await tester.tap(find.text('Share'));
+      await tester.pumpAndSettle();
+      expect(find.text('WhatsApp'), findsOneWidget);
+      Navigator.of(tester.element(find.text('WhatsApp'))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      // Asked once more before it is gone.
+      expect(state.cardById(post.id), isNotNull);
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(state.cardById(post.id), isNull);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('an own comment can be changed and deleted', (tester) async {
       final (state, card) = await open(
         tester,

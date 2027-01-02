@@ -7,14 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_state.dart';
+import 'feed_page.dart' show showShareSheet;
 import 'localization.dart';
 import 'models.dart';
 
-/// Long press on a story: delete an own post, report any other.
+/// Long press on a story: share or delete an own post, report any other.
 void showPostMenu(BuildContext context, AppState state, NewsCard card) {
   HapticFeedback.mediumImpact();
   if (state.isOwnPost(card)) {
-    unawaited(_confirmDeletePost(context, state, card));
+    unawaited(_showOwnPostMenu(context, state, card));
   } else {
     unawaited(
       _showReportSheet(
@@ -30,6 +31,45 @@ void showPostMenu(BuildContext context, AppState state, NewsCard card) {
       ),
     );
   }
+}
+
+Future<void> _showOwnPostMenu(
+  BuildContext context,
+  AppState state,
+  NewsCard card,
+) {
+  final strings = AppStrings(state.language);
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      final danger = Theme.of(sheetContext).colorScheme.error;
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.send_rounded),
+              title: Text(strings.t('share')),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                showShareSheet(context, state, card);
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.delete_outline_rounded, color: danger),
+              title: Text(strings.t('delete'), style: TextStyle(color: danger)),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                unawaited(_confirmDeletePost(context, state, card));
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 /// Long press on a comment: edit or delete an own one, report any other.

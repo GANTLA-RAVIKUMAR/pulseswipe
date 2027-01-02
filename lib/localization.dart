@@ -236,6 +236,7 @@ const Map<String, String> _en = {
   'cancel': 'Cancel',
   'save': 'Save',
   'ok': 'OK',
+  'share': 'Share',
 };
 
 const Map<String, Map<String, String>> _localized = {
@@ -420,6 +421,7 @@ const Map<String, Map<String, String>> _localized = {
     'cancel': 'వద్దు',
     'save': 'సేవ్ చేయండి',
     'ok': 'సరే',
+    'share': 'షేర్ చేయండి',
   },
   'hi': {
     'read_source': 'पूरी खबर पढ़ें',
@@ -605,6 +607,7 @@ const Map<String, Map<String, String>> _localized = {
     'cancel': 'रद्द करें',
     'save': 'सेव करें',
     'ok': 'ठीक है',
+    'share': 'शेयर करें',
   },
   'ta': {
     'read_source': 'முழு செய்தி',
@@ -790,6 +793,7 @@ const Map<String, Map<String, String>> _localized = {
     'cancel': 'ரத்துசெய்',
     'save': 'சேமி',
     'ok': 'சரி',
+    'share': 'பகிர்',
   },
   'kn': {
     'read_source': 'ಪೂರ್ಣ ಸುದ್ದಿ',
@@ -974,6 +978,7 @@ const Map<String, Map<String, String>> _localized = {
     'cancel': 'ರದ್ದುಮಾಡಿ',
     'save': 'ಉಳಿಸಿ',
     'ok': 'ಸರಿ',
+    'share': 'ಹಂಚಿಕೊಳ್ಳಿ',
   },
   'ml': {
     'read_source': 'മുഴുവൻ വാർത്ത',
@@ -1157,6 +1162,7 @@ const Map<String, Map<String, String>> _localized = {
     'cancel': 'റദ്ദാക്കുക',
     'save': 'സേവ് ചെയ്യുക',
     'ok': 'ശരി',
+    'share': 'ഷെയർ ചെയ്യുക',
   },
   'mr': {
     'read_source': 'पूर्ण बातमी',
@@ -1342,6 +1348,7 @@ const Map<String, Map<String, String>> _localized = {
     'cancel': 'रद्द करा',
     'save': 'सेव्ह करा',
     'ok': 'ठीक आहे',
+    'share': 'शेअर करा',
   },
   'bn': {
     'read_source': 'পুরো খবর',
@@ -1524,6 +1531,7 @@ const Map<String, Map<String, String>> _localized = {
     'cancel': 'বাতিল',
     'save': 'সেভ করুন',
     'ok': 'ঠিক আছে',
+    'share': 'শেয়ার করুন',
   },
 };
 
