@@ -279,6 +279,51 @@ void main() {
   });
 
   group('FeedPage accessibility and undo UX', () {
+    testWidgets('a tap on the photo hides what is on it, the next shows it', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final state = AppState(initialCards: seedCards);
+      final top = rankFeed(seedCards, state.profile, seenIds: {}).first;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PulseTheme.data(),
+          home: FeedPage(state: state),
+        ),
+      );
+      await tester.pump();
+      final photo = find.byKey(const ValueKey('photo-tap')).first;
+      final menu = find.byIcon(Icons.menu_rounded).hitTestable();
+      final share = find.byIcon(Icons.send_rounded).hitTestable();
+      Future<void> settle() async {
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+
+      expect(menu, findsOneWidget);
+      expect(share, findsOneWidget);
+      await tester.tap(photo);
+      await settle();
+      expect(menu, findsNothing);
+      expect(share, findsNothing);
+      await tester.tap(photo);
+      await settle();
+      expect(menu, findsOneWidget);
+      expect(share, findsOneWidget);
+
+      // Two quick taps like the story and hide nothing.
+      expect(state.isLiked(top.id), isFalse);
+      await tester.tap(photo);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(photo);
+      await tester.pump(const Duration(seconds: 1));
+      expect(state.isLiked(top.id), isTrue);
+      expect(menu, findsOneWidget);
+    });
+
     testWidgets('unsave shows Undo snackbar that restores bookmark', (
       tester,
     ) async {
@@ -360,7 +405,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: NewsCardView(card: card, state: state),
+          body: NewsCardView(
+            photoOnly: ValueNotifier(false),
+            card: card,
+            state: state,
+          ),
         ),
       ),
     );

@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -172,17 +173,44 @@ class FollowButton extends StatelessWidget {
   }
 }
 
+/// Fades [child] away, and makes it untouchable, while only the photo shows.
+class _HiddenForPhoto extends StatelessWidget {
+  const _HiddenForPhoto({required this.photoOnly, required this.child});
+
+  final ValueListenable<bool> photoOnly;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: photoOnly,
+    child: child,
+    builder: (context, hidden, child) => IgnorePointer(
+      ignoring: hidden,
+      child: AnimatedOpacity(
+        opacity: hidden ? 0 : 1,
+        duration: const Duration(milliseconds: 150),
+        child: child,
+      ),
+    ),
+  );
+}
+
 class NewsCardView extends StatelessWidget {
   const NewsCardView({
     super.key,
     required this.card,
     required this.state,
+    required this.photoOnly,
     this.showActions = true,
   });
 
   final NewsCard card;
   final AppState state;
   final bool showActions;
+
+  /// A tap on the photo switches this: everything on top of it hides, so the
+  /// photo can be seen clearly, and the next tap brings it back.
+  final ValueNotifier<bool> photoOnly;
 
   // Editorial duotone covers from the PulseSwipe palette
   // (breaking red / link blue / ink) — Swiss, minimal, geometric.
@@ -450,6 +478,14 @@ class NewsCardView extends StatelessWidget {
                       )
                     else
                       Positioned.fill(child: categoryCover),
+                    Positioned.fill(
+                      child: GestureDetector(
+                        key: const ValueKey('photo-tap'),
+                        behavior: HitTestBehavior.opaque,
+                        excludeFromSemantics: true,
+                        onTap: () => photoOnly.value = !photoOnly.value,
+                      ),
+                    ),
                     // Clean cover: no decorative circles.
                     // No category/source banners — only a minimal
                     // location label (see below), so photos stay clean.
@@ -458,36 +494,45 @@ class NewsCardView extends StatelessWidget {
                       left: 12,
                       right: showActions && useRail ? 84 : 12,
                       bottom: 12,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 8,
-                        children: [
-                          if (current.sharedByHandle != null)
-                            _photoNote(
-                              Icons.person_add_rounded,
-                              'Shared by ${current.sharedByHandle}',
-                            ),
-                          if (current.location != null)
-                            _photoNote(
-                              Icons.location_on_rounded,
-                              current.location!,
-                            ),
-                        ],
+                      child: _HiddenForPhoto(
+                        photoOnly: photoOnly,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 8,
+                          children: [
+                            if (current.sharedByHandle != null)
+                              _photoNote(
+                                Icons.person_add_rounded,
+                                'Shared by ${current.sharedByHandle}',
+                              ),
+                            if (current.location != null)
+                              _photoNote(
+                                Icons.location_on_rounded,
+                                current.location!,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                     // Shade behind the rail for bright photos.
                     if (showActions && useRail)
-                      const Positioned(
+                      Positioned(
                         top: 0,
                         right: 0,
                         bottom: 0,
                         width: 110,
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [Color(0x00000000), Color(0x73000000)],
+                        child: _HiddenForPhoto(
+                          photoOnly: photoOnly,
+                          child: const IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Color(0x00000000),
+                                    Color(0x73000000),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -502,99 +547,104 @@ class NewsCardView extends StatelessWidget {
                         right: 2,
                         width: 68,
                         bottom: 12,
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final h = constraints.maxHeight.isFinite
-                                ? constraints.maxHeight
-                                : 400.0;
-                            final (size, gap) = switch (h) {
-                              >= 324 => (48.0, 10.0),
-                              >= 308 => (44.0, 10.0),
-                              >= 278 => (40.0, 6.0),
-                              _ => (36.0, 1.0),
-                            };
-                            return Column(
-                              mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                _railAction(
-                                  context,
-                                  icon: state.isLiked(current.id)
-                                      ? Icons.favorite_rounded
-                                      : Icons.favorite_border_rounded,
-                                  semanticLabel:
-                                      'Like, ${formatCount(current.likeCount)} likes',
-                                  underLabel: '${current.likeCount}',
-                                  iconColor: state.isLiked(current.id)
-                                      ? PulseColors.primary
-                                      : Colors.white,
-                                  active: state.isLiked(current.id),
-                                  size: size,
-                                  onPressed: () => state.toggleLike(current),
-                                ),
-                                SizedBox(height: gap),
-                                _railAction(
-                                  context,
-                                  icon: Icons.mode_comment_outlined,
-                                  semanticLabel:
-                                      'Comment, ${formatCount(current.commentCount)} comments',
-                                  underLabel: '${current.commentCount}',
-                                  iconColor: Colors.white,
-                                  size: size,
-                                  onPressed: () => showCommentsSheet(
+                        child: _HiddenForPhoto(
+                          photoOnly: photoOnly,
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final h = constraints.maxHeight.isFinite
+                                  ? constraints.maxHeight
+                                  : 400.0;
+                              final (size, gap) = switch (h) {
+                                >= 324 => (48.0, 10.0),
+                                >= 308 => (44.0, 10.0),
+                                >= 278 => (40.0, 6.0),
+                                _ => (36.0, 1.0),
+                              };
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  _railAction(
                                     context,
-                                    state,
-                                    current,
+                                    icon: state.isLiked(current.id)
+                                        ? Icons.favorite_rounded
+                                        : Icons.favorite_border_rounded,
+                                    semanticLabel:
+                                        'Like, ${formatCount(current.likeCount)} likes',
+                                    underLabel: '${current.likeCount}',
+                                    iconColor: state.isLiked(current.id)
+                                        ? PulseColors.primary
+                                        : Colors.white,
+                                    active: state.isLiked(current.id),
+                                    size: size,
+                                    onPressed: () => state.toggleLike(current),
                                   ),
-                                ),
-                                SizedBox(height: gap),
-                                _railAction(
-                                  context,
-                                  icon: state.isSaved(current.id)
-                                      ? Icons.bookmark_rounded
-                                      : Icons.bookmark_border_rounded,
-                                  semanticLabel: 'Save',
-                                  underLabel: AppStrings(state.language)
-                                      .saveAction,
-                                  iconColor: Colors.white,
-                                  active: state.isSaved(current.id),
-                                  size: size,
-                                  onPressed: () {
-                                    final wasSaved = state.isSaved(current.id);
-                                    state.toggleSave(current);
-                                    if (wasSaved) {
-                                      ScaffoldMessenger.of(context)
-                                        ..hideCurrentSnackBar()
-                                        ..showSnackBar(
-                                          SnackBar(
-                                            persist: false,
-                                            content: const Text(
-                                              'Removed from Saved',
+                                  SizedBox(height: gap),
+                                  _railAction(
+                                    context,
+                                    icon: Icons.mode_comment_outlined,
+                                    semanticLabel:
+                                        'Comment, ${formatCount(current.commentCount)} comments',
+                                    underLabel: '${current.commentCount}',
+                                    iconColor: Colors.white,
+                                    size: size,
+                                    onPressed: () => showCommentsSheet(
+                                      context,
+                                      state,
+                                      current,
+                                    ),
+                                  ),
+                                  SizedBox(height: gap),
+                                  _railAction(
+                                    context,
+                                    icon: state.isSaved(current.id)
+                                        ? Icons.bookmark_rounded
+                                        : Icons.bookmark_border_rounded,
+                                    semanticLabel: 'Save',
+                                    underLabel: AppStrings(state.language)
+                                        .saveAction,
+                                    iconColor: Colors.white,
+                                    active: state.isSaved(current.id),
+                                    size: size,
+                                    onPressed: () {
+                                      final wasSaved = state.isSaved(
+                                        current.id,
+                                      );
+                                      state.toggleSave(current);
+                                      if (wasSaved) {
+                                        ScaffoldMessenger.of(context)
+                                          ..hideCurrentSnackBar()
+                                          ..showSnackBar(
+                                            SnackBar(
+                                              persist: false,
+                                              content: const Text(
+                                                'Removed from Saved',
+                                              ),
+                                              action: SnackBarAction(
+                                                label: 'Undo',
+                                                onPressed: () =>
+                                                    state.toggleSave(current),
+                                              ),
                                             ),
-                                            action: SnackBarAction(
-                                              label: 'Undo',
-                                              onPressed: () =>
-                                                  state.toggleSave(current),
-                                            ),
-                                          ),
-                                        );
-                                    }
-                                  },
-                                ),
-                                SizedBox(height: gap),
-                                _railAction(
-                                  context,
-                                  icon: Icons.send_rounded,
-                                  semanticLabel: 'Share news card',
-                                  underLabel: '${current.shareCount}',
-                                  iconColor: Colors.white,
-                                  size: size + 4,
-                                  onPressed: () =>
-                                      showShareSheet(context, state, current),
-                                ),
-                              ],
-                            );
-                          },
+                                          );
+                                      }
+                                    },
+                                  ),
+                                  SizedBox(height: gap),
+                                  _railAction(
+                                    context,
+                                    icon: Icons.send_rounded,
+                                    semanticLabel: 'Share news card',
+                                    underLabel: '${current.shareCount}',
+                                    iconColor: Colors.white,
+                                    size: size + 4,
+                                    onPressed: () =>
+                                        showShareSheet(context, state, current),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
                         ),
                       ),
                   ],
@@ -878,6 +928,7 @@ class _FeedPageState extends State<FeedPage> {
   int _knownCardCount = -1;
   late int _knownRanking = state.rankingVersion;
   int _currentPage = 0;
+  final ValueNotifier<bool> _photoOnly = ValueNotifier(false);
   int _furthestPage = 0;
   int _heartBurstKey = 0;
   int _heartBurstIndex = -1;
@@ -935,6 +986,7 @@ class _FeedPageState extends State<FeedPage> {
 
   @override
   void dispose() {
+    _photoOnly.dispose();
     _pollTimer?.cancel();
     state.upcomingCards = null;
     _insertDebounce?.cancel();
@@ -1233,6 +1285,7 @@ class _FeedPageState extends State<FeedPage> {
     }
     _knownCardCount = state.cards.length;
     if (jumpToFirst) {
+      _photoOnly.value = false;
       _currentPage = 0;
       _furthestPage = 0;
       _deck.jumpTo(0);
@@ -1355,6 +1408,8 @@ class _FeedPageState extends State<FeedPage> {
                       itemCount: _display.length,
                       idOf: (index) => _display[index].id,
                       onSettled: (index) {
+                        // The next story starts with its buttons.
+                        if (index != _currentPage) _photoOnly.value = false;
                         _currentPage = index;
                         if (index > _furthestPage) _furthestPage = index;
                         _preloadPhotos();
@@ -1364,8 +1419,11 @@ class _FeedPageState extends State<FeedPage> {
                         }
                         unawaited(_loadMoreIfNeeded(index));
                       },
-                      faceBuilder: (context, index) =>
-                          NewsCardView(card: _display[index], state: state),
+                      faceBuilder: (context, index) => NewsCardView(
+                        card: _display[index],
+                        state: state,
+                        photoOnly: _photoOnly,
+                      ),
                       pageBuilder: (context, index) {
                         final card = _display[index];
                         return Stack(
@@ -1375,7 +1433,11 @@ class _FeedPageState extends State<FeedPage> {
                               onPointerSignal: _onPointerSignal,
                               child: GestureDetector(
                                 onDoubleTap: () => _onDoubleTapCard(index),
-                                child: NewsCardView(card: card, state: state),
+                                child: NewsCardView(
+                                  card: card,
+                                  state: state,
+                                  photoOnly: _photoOnly,
+                                ),
                               ),
                             ),
                             if (_heartBurstIndex == index && _heartBurstKey > 0)
@@ -1469,14 +1531,17 @@ class _FeedPageState extends State<FeedPage> {
                     top: 0,
                     left: 0,
                     right: 0,
-                    child: IgnorePointer(
-                      child: Container(
-                        height: MediaQuery.of(context).padding.top + 72,
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Color(0x73000000), Color(0x00000000)],
+                    child: _HiddenForPhoto(
+                      photoOnly: _photoOnly,
+                      child: IgnorePointer(
+                        child: Container(
+                          height: MediaQuery.of(context).padding.top + 72,
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0x73000000), Color(0x00000000)],
+                            ),
                           ),
                         ),
                       ),
@@ -1487,38 +1552,44 @@ class _FeedPageState extends State<FeedPage> {
                     top: MediaQuery.of(context).padding.top + 8,
                     left: 12,
                     right: 12,
-                    child: Row(
-                      children: [
-                        _topBarButton(
-                          icon: Icons.menu_rounded,
-                          tooltip: 'Categories',
-                          onPressed: () =>
-                              _drawerKey.currentState?.openDrawer(),
-                        ),
-                        Expanded(
-                          child: Text(
-                            state.hasGoal
-                                ? '${strings.categoryLabel(_filter)} • ${strings.goalSuffix}'
-                                : strings.categoryLabel(_filter),
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 17,
-                              shadows: [
-                                Shadow(color: Color(0x59000000), blurRadius: 6),
-                              ],
+                    child: _HiddenForPhoto(
+                      photoOnly: _photoOnly,
+                      child: Row(
+                        children: [
+                          _topBarButton(
+                            icon: Icons.menu_rounded,
+                            tooltip: 'Categories',
+                            onPressed: () =>
+                                _drawerKey.currentState?.openDrawer(),
+                          ),
+                          Expanded(
+                            child: Text(
+                              state.hasGoal
+                                  ? '${strings.categoryLabel(_filter)} • ${strings.goalSuffix}'
+                                  : strings.categoryLabel(_filter),
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 17,
+                                shadows: [
+                                  Shadow(
+                                    color: Color(0x59000000),
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        _topBarButton(
-                          icon: Icons.refresh_rounded,
-                          tooltip: 'Refresh feed',
-                          onPressed: () => unawaited(_attemptRefresh()),
-                        ),
-                      ],
+                          _topBarButton(
+                            icon: Icons.refresh_rounded,
+                            tooltip: 'Refresh feed',
+                            onPressed: () => unawaited(_attemptRefresh()),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],

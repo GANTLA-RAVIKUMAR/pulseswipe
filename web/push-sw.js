@@ -9,6 +9,7 @@ self.addEventListener('push', function (event) {
   event.waitUntil(self.registration.showNotification(data.title || 'InstaNews', {
     body: data.body || '',
     icon: '/icons/Icon-192.png',
+    image: data.image,
     badge: '/icons/badge.png',
     data: { url: data.url || '/' }
   }));

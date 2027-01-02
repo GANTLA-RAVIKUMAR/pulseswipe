@@ -691,17 +691,34 @@ class _NewsMiniCard extends StatelessWidget {
 // Full news card opened from a DM mini-card
 // ---------------------------------------------------------------------------
 
-class NewsDetailPage extends StatelessWidget {
+class NewsDetailPage extends StatefulWidget {
   const NewsDetailPage({super.key, required this.state, required this.card});
 
   final AppState state;
   final NewsCard card;
 
   @override
+  State<NewsDetailPage> createState() => _NewsDetailPageState();
+}
+
+class _NewsDetailPageState extends State<NewsDetailPage> {
+  final ValueNotifier<bool> _photoOnly = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _photoOnly.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('News')),
-      body: NewsCardView(card: card, state: state),
+      body: NewsCardView(
+        card: widget.card,
+        state: widget.state,
+        photoOnly: _photoOnly,
+      ),
     );
   }
 }

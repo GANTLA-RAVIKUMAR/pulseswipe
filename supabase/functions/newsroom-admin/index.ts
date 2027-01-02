@@ -4,6 +4,7 @@
 // Admin session:    status, fetch-news, publish, discard, notify
 // Database cron:    tick (x-cron-secret), when an hour has passed since the
 //                   last update, whether that one was manual or automatic
+// Newsroom:         highlight (x-newsroom-key), the story of the hour
 //
 // verify_jwt is off: readers have no accounts and the admin signs in here.
 
@@ -226,7 +227,7 @@ async function subscribe(subscription: any) {
   must(await db.from("push_subscriptions").upsert({ endpoint, p256dh, auth }));
 }
 
-async function notify(title: string, body: string, cardId: string | null) {
+async function notify(title: string, body: string, cardId: string | null, image?: string) {
   title = title.trim().slice(0, 100);
   body = body.trim().slice(0, 240);
   if (!title) throw new Refusal(400, "Write a title first.");
@@ -244,6 +245,7 @@ async function notify(title: string, body: string, cardId: string | null) {
     title,
     body,
     url: cardId ? `${SITE}/?news=${encodeURIComponent(cardId)}` : `${SITE}/`,
+    image,
   });
   let sent = 0, failed = 0;
   const gone: string[] = [];
@@ -279,6 +281,35 @@ async function notify(title: string, body: string, cardId: string | null) {
   return { sent, failed, removed: gone.length };
 }
 
+// Automatic notifications: more than this and people block them for good.
+const HIGHLIGHTS_PER_DAY = 6;
+const HIGHLIGHT_GAP_HOURS = 2;
+const HIGHLIGHT_FROM = 7, HIGHLIGHT_UNTIL = 22; // o'clock in India
+
+/** Sends the newsroom's pick, unless it is night or one went out recently. */
+async function highlight(title: string, body: string, cardId: string) {
+  const hour = new Date(Date.now() + 5.5 * 3_600_000).getUTCHours();
+  if (hour < HIGHLIGHT_FROM || hour >= HIGHLIGHT_UNTIL) return { skipped: "night in India" };
+  const dayAgo = new Date(Date.now() - 24 * 3_600_000).toISOString();
+  // Ones sent by hand on the admin site count too.
+  const recent = must(
+    await db.from("notifications").select("created_at").eq("kind", "news")
+      .gte("created_at", dayAgo).order("created_at", { ascending: false }).limit(50),
+  ) as { created_at: string }[];
+  if (recent.length >= HIGHLIGHTS_PER_DAY) return { skipped: "enough for today" };
+  if (recent[0] && Date.now() - Date.parse(recent[0].created_at) < (HIGHLIGHT_GAP_HOURS * 60 - 5) * 60_000) {
+    return { skipped: "one was sent recently" };
+  }
+  const card = must(
+    await db.from("news_cards").select("image_url").eq("id", cardId)
+      .eq("draft", false).is("archived_at", null).maybeSingle(),
+  ) as { image_url: string | null } | null;
+  if (!card) throw new Refusal(404, "No such story.");
+  // The JPEG that automation/run_newsroom.py keeps beside each photo.
+  const image = card.image_url?.replace(/(\/newsroom\/[0-9a-f]+)\.webp$/, "$1-share.jpg");
+  return await notify(title, body, cardId, image ?? undefined);
+}
+
 // -- Entry ------------------------------------------------------------------
 
 // deno-lint-ignore no-explicit-any
@@ -301,6 +332,15 @@ async function handle(req: Request, body: any): Promise<unknown> {
       if (!known) throw new Refusal(401, "Not allowed.");
       await startNewsroom(1, "auto");
       return { ok: true };
+    }
+    case "highlight": {
+      const key = req.headers.get("x-newsroom-key") ?? "";
+      if (!key || !(await same(key, serviceKey()))) throw new Refusal(401, "Not allowed.");
+      return await highlight(
+        String(body.title ?? ""),
+        String(body.body ?? ""),
+        String(body.cardId ?? "").slice(0, 100),
+      );
     }
   }
   await requireAdmin(req);

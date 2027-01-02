@@ -1279,7 +1279,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: NewsCardView(card: card, state: AppState()),
+          body: NewsCardView(
+            photoOnly: ValueNotifier(false),
+            card: card,
+            state: AppState(),
+          ),
         ),
       ),
     );

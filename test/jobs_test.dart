@@ -61,6 +61,7 @@ void main() {
           theme: PulseTheme.data(),
           home: Scaffold(
             body: NewsCardView(
+              photoOnly: ValueNotifier(false),
               card: card,
               state: AppState(initialCards: [card]),
             ),
