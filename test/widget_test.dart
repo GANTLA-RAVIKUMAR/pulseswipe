@@ -546,7 +546,10 @@ void main() {
       timeLabel: 'now',
       vScore: vScore,
       tags: const ['tech'],
-      createdAt: DateTime.now(),
+      // Newest first is the order of the feed.
+      createdAt: DateTime.now().subtract(
+        Duration(minutes: 100 - vScore.toInt()),
+      ),
     );
     final state = AppState(
       initialCards: [story('a', 90), story('b', 80), story('c', 70)],
