@@ -539,6 +539,26 @@ void main() {
       expect(parseInputToolsBody('["FAILED"]'), isNull);
     });
 
+    test('translations made by the server come with the story', () {
+      SupabaseNewsRepository.cardFromRow({
+        'id': 'auto-9',
+        'headline': 'Rain in Hyderabad',
+        'summary': 'Heavy rain fell today.',
+        'source_tag': 'AI Digest',
+        'card_translations': [
+          {
+            'lang': 'te',
+            'texts': ['హైదరాబాద్‌లో వర్షం', 'ఈరోజు భారీ వర్షం కురిసింది.'],
+          },
+        ],
+      });
+      expect(
+        TranslationService.cached('te', 'Rain in Hyderabad'),
+        'హైదరాబాద్‌లో వర్షం',
+      );
+      expect(TranslationService.cached('hi', 'Rain in Hyderabad'), isNull);
+    });
+
     test('only reader posts are translated for English readers', () {
       final card = SupabaseNewsRepository.cardFromRow({
         'id': 'user-9',

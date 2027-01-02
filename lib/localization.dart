@@ -1754,6 +1754,27 @@ class TranslationService {
     });
   }
 
+  /// Keeps a translation that the server made.
+  static void keep(String code, String text, String translated) {
+    if (translated.trim().isNotEmpty) _cache[_key(code, text)] = translated;
+  }
+
+  /// While the server's translations are on their way nothing is asked of
+  /// the free services, which refuse a phone that asks too often.
+  static Future<void>? _stored;
+
+  static void waitFor(Future<void> stored) {
+    final wait = stored
+        .catchError((Object _) {})
+        .timeout(const Duration(seconds: 5), onTimeout: () {});
+    _stored = wait;
+    unawaited(
+      wait.whenComplete(() {
+        if (identical(_stored, wait)) _stored = null;
+      }),
+    );
+  }
+
   /// Translates [texts] before they are shown.
   static Future<void> prepare(String displayLanguage, Iterable<String> texts) =>
       Future.wait([for (final t in texts) translateTo(displayLanguage, t)]);
@@ -1764,6 +1785,7 @@ class TranslationService {
     final code = languageCodeForDisplay(displayLanguage);
     if (!needed(code, text) || text.trim().isEmpty) return text;
     final key = _key(code, text);
+    if (!_cache.containsKey(key)) await _stored;
     final hit = _cache[key];
     if (hit != null) return hit;
     // The same text is often on screen more than once: ask only once.

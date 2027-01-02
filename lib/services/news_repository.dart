@@ -12,6 +12,7 @@ import '../avatars.dart';
 import '../demo_data.dart';
 import '../localization.dart';
 import '../models.dart';
+import '../reader_prefs.dart';
 
 /// One paginated slice of news cards with cursor metadata.
 class NewsPage {
@@ -85,10 +86,12 @@ class SupabaseNewsRepository implements NewsRepository {
   }) async {
     final safeLimit = limit.clamp(1, 200);
     final safeOffset = offset < 0 ? 0 : offset;
+    final lang = await _readerLanguage();
     // Fetch one extra row to determine whether another page exists.
     final rows = await _client
         .from('news_cards')
-        .select()
+        .select(_withTranslation)
+        .eq('card_translations.lang', lang)
         .isFilter('archived_at', null)
         .gte(
           'created_at',
@@ -107,11 +110,46 @@ class SupabaseNewsRepository implements NewsRepository {
     );
   }
 
+  /// A story together with its stored translation (automation/translate.py),
+  /// filtered to one language.
+  static const String _withTranslation = '*,card_translations(lang,texts)';
+
+  static Future<String> _readerLanguage() async =>
+      languageCodeForDisplay((await ReaderPrefs.load()).language ?? 'English');
+
+  /// Makes the stored translations of [cards] into [code] known to the app.
+  Future<void> loadTranslations(List<NewsCard> cards, String code) async {
+    final byId = {for (final card in cards) card.id: card};
+    final ids = byId.keys.toList();
+    for (var i = 0; i < ids.length; i += 100) {
+      final end = i + 100 < ids.length ? i + 100 : ids.length;
+      final rows = await _client
+          .from('card_translations')
+          .select('card_id,lang,texts')
+          .eq('lang', code)
+          .inFilter('card_id', ids.sublist(i, end));
+      for (final row in rows) {
+        _keepTranslation(byId['${row['card_id']}']!, row);
+      }
+    }
+  }
+
+  static void _keepTranslation(NewsCard card, Map<String, dynamic> row) {
+    final texts = card.displayTexts;
+    final translated = row['texts'] as List;
+    if (texts.length != translated.length) return;
+    for (var i = 0; i < texts.length; i++) {
+      TranslationService.keep('${row['lang']}', texts[i], '${translated[i]}');
+    }
+  }
+
   /// Everything [handle] ever published, newest first, however old.
   Future<List<NewsCard>> fetchByAuthor(String handle) async {
+    final lang = await _readerLanguage();
     final rows = await _client
         .from('news_cards')
-        .select()
+        .select(_withTranslation)
+        .eq('card_translations.lang', lang)
         .eq('author_handle', handle)
         .isFilter('archived_at', null)
         .order('created_at', ascending: false)
@@ -123,11 +161,13 @@ class SupabaseNewsRepository implements NewsRepository {
   Future<List<NewsCard>> fetchByIds(Iterable<String> ids) async {
     final all = ids.toList();
     final cards = <NewsCard>[];
+    final lang = await _readerLanguage();
     for (var i = 0; i < all.length; i += 100) {
       final end = i + 100 < all.length ? i + 100 : all.length;
       final rows = await _client
           .from('news_cards')
-          .select()
+          .select(_withTranslation)
+          .eq('card_translations.lang', lang)
           .inFilter('id', all.sublist(i, end));
       cards.addAll(rows.map(cardFromRow));
     }
@@ -407,7 +447,7 @@ class SupabaseNewsRepository implements NewsRepository {
         '${row['summary'] ?? ''}',
       ]);
     }
-    return NewsCard(
+    final card = NewsCard(
       id: row['id'] as String? ?? '',
       category:
           category == NewsCategory.all || category == NewsCategory.following
@@ -437,5 +477,9 @@ class SupabaseNewsRepository implements NewsRepository {
       sourceUrl: row['source_url'] as String?,
       job: category == NewsCategory.jobs ? JobInfo.fromJson(row['job']) : null,
     );
+    for (final stored in (row['card_translations'] as List?) ?? const []) {
+      _keepTranslation(card, stored as Map<String, dynamic>);
+    }
+    return card;
   }
 }

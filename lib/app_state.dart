@@ -505,6 +505,7 @@ class AppState extends ChangeNotifier {
   /// for more than a few seconds.
   Future<void> switchLanguage(String value) async {
     if (value == _language) return;
+    _loadTranslations(value);
     await Future.wait([
       loadLanguageFonts(languageCodeForDisplay(value)),
       TranslationService.prepare(value, [
@@ -516,6 +517,35 @@ class AppState extends ChangeNotifier {
     ]).timeout(const Duration(seconds: 4), onTimeout: () => const []);
     setLanguage(value);
   }
+
+  /// Gets the server's translations of the newest stories that are not known
+  /// yet, before anything is asked of the free services.
+  void _loadTranslations(String language) {
+    final client = PulseSupabase.client;
+    if (client == null) return;
+    final code = languageCodeForDisplay(language);
+    final missing = [
+      for (final card in _cards)
+        if (card.displayTexts.any(
+          (text) =>
+              TranslationService.needed(code, text) &&
+              TranslationService.cached(code, text) == null,
+        ))
+          card,
+    ].take(300).toList();
+    if (missing.isEmpty) return;
+    final loading = SupabaseNewsRepository(client)
+        .loadTranslations(missing, code);
+    TranslationService.waitFor(loading);
+    unawaited(
+      loading
+          .then((_) => notifyListeners())
+          .catchError((Object e) => debugPrint('Translations: $e')),
+    );
+  }
+
+  /// For a reader who chose the language after the stories had loaded.
+  void loadMissingTranslations() => _loadTranslations(_language);
 
   void setLanguage(String value) {
     _language = value;

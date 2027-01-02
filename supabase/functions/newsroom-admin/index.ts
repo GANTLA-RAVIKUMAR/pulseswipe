@@ -193,9 +193,12 @@ async function settleDrafts(ids: unknown, publish: boolean): Promise<number> {
       .in("id", list).eq("draft", true).is("archived_at", null).select("id"),
   ) as unknown[];
   if (publish && changed.length) {
-    // Pages for shared links; the next hourly run makes them if this fails.
-    await github("workflows/deploy-web.yml/dispatches", { ref: "main" })
-      .catch((error) => console.error("Story pages", String(error)));
+    // Pages for shared links, and the other languages; the next hourly run
+    // makes them if this fails.
+    for (const work of ["deploy-web.yml", "translate.yml"]) {
+      await github(`workflows/${work}/dispatches`, { ref: "main" })
+        .catch((error) => console.error(work, String(error)));
+    }
   }
   return changed.length;
 }

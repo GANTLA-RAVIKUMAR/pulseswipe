@@ -385,6 +385,7 @@ class _ShellPageState extends State<_ShellPage> {
   /// Loads persisted read timestamps/prefs BEFORE fetching remote DMs &
   /// notifications so old messages never flash falsely unread.
   Future<void> _bootstrapAsync() async {
+    _state.loadMissingTranslations();
     await _loadOwnProfile();
     await _localState;
     await Future.wait([
