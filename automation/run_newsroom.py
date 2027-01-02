@@ -543,8 +543,35 @@ def find_photo(subjects, category, used):
     return None, None
 
 
+def share_jpeg(photo):
+    """Wide crop for previews of shared links; WhatsApp is unsure with WebP."""
+    from PIL import ImageOps
+
+    buffer = io.BytesIO()
+    # Tall photos are cut nearer the top, where faces are.
+    ImageOps.fit(photo, (840, 441), centering=(0.5, 0.25)).save(buffer, "JPEG", quality=80, optimize=True)
+    return buffer.getvalue()
+
+
+def upload_photo(path, data, content_type, supabase_url, secret_key):
+    requests.post(
+        f"{supabase_url.rstrip('/')}/storage/v1/object/{path}",
+        headers={
+            "apikey": secret_key,
+            "Authorization": f"Bearer {secret_key}",
+            "Content-Type": content_type,
+            "Cache-Control": "max-age=31536000",
+            "x-upsert": "true",
+        },
+        data=data,
+        timeout=30,
+    ).raise_for_status()
+
+
 def store_photo(image_url, supabase_url, secret_key):
     """Copies a photo to our storage as a small WebP; returns its URL.
+
+    A JPEG for link previews goes beside it (see story_pages.py).
 
     Wikimedia originals are 250-750 KB and sent without cache headers, so
     phones downloaded them again and again. Falls back to the original.
@@ -565,21 +592,10 @@ def store_photo(image_url, supabase_url, secret_key):
         buffer = io.BytesIO()
         photo.save(buffer, "WEBP", quality=70, method=6)
         name = hashlib.sha256(("840|" + image_url.split("?")[0]).encode()).hexdigest()[:16]
-        path = f"news-media/newsroom/{name}.webp"
-        base = supabase_url.rstrip("/")
-        requests.post(
-            f"{base}/storage/v1/object/{path}",
-            headers={
-                "apikey": secret_key,
-                "Authorization": f"Bearer {secret_key}",
-                "Content-Type": "image/webp",
-                "Cache-Control": "max-age=31536000",
-                "x-upsert": "true",
-            },
-            data=buffer.getvalue(),
-            timeout=30,
-        ).raise_for_status()
-        return f"{base}/storage/v1/object/public/{path}"
+        path = f"news-media/newsroom/{name}"
+        upload_photo(f"{path}-share.jpg", share_jpeg(photo), "image/jpeg", supabase_url, secret_key)
+        upload_photo(f"{path}.webp", buffer.getvalue(), "image/webp", supabase_url, secret_key)
+        return f"{supabase_url.rstrip('/')}/storage/v1/object/public/{path}.webp"
     except Exception as exc:
         print(f"Photo copy skipped ({type(exc).__name__})")
         return image_url

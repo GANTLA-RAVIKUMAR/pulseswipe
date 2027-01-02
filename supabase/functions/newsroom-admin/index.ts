@@ -187,6 +187,11 @@ async function settleDrafts(ids: unknown, publish: boolean): Promise<number> {
       .update(publish ? { draft: false, added_at: now } : { archived_at: now })
       .in("id", list).eq("draft", true).is("archived_at", null).select("id"),
   ) as unknown[];
+  if (publish && changed.length) {
+    // Pages for shared links; the next hourly run makes them if this fails.
+    await github("workflows/deploy-web.yml/dispatches", { ref: "main" })
+      .catch((error) => console.error("Story pages", String(error)));
+  }
   return changed.length;
 }
 

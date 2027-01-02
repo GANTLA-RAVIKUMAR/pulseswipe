@@ -477,10 +477,10 @@ void main() {
 
   test('shared story links round-trip, including the old form', () {
     final link = Uri.parse(storyLink('auto-2026-12-28-cd0b2662'));
-    expect(link.path, '/');
+    expect(link.path, '/news/auto-2026-12-28-cd0b2662');
     expect(storyIdFromLink(link), 'auto-2026-12-28-cd0b2662');
     expect(
-      storyIdFromLink(Uri.parse('https://instanews.live/news/abc')),
+      storyIdFromLink(Uri.parse('https://instanews.live/?news=abc')),
       'abc',
     );
     expect(storyIdFromLink(Uri.parse('https://instanews.live/')), isNull);

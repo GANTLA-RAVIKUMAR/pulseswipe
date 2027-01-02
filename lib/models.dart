@@ -35,13 +35,14 @@ String formatRelativeTime(DateTime timestamp, {DateTime? now}) {
   return '${local.day} $month';
 }
 
-/// Link that opens one story. A query on the root page, because the static
-/// host answers any other path with "not found".
+/// Link that opens one story. Its page (automation/story_pages.py) carries the
+/// headline and photo that WhatsApp and others show under a shared link; until
+/// that exists, web/404.html opens the story.
 String storyLink(String cardId) =>
-    Uri.https('instanews.live', '/', {'news': cardId}).toString();
+    Uri.https('instanews.live', '/news/$cardId').toString();
 
 /// Story id in a link the app was opened with, or null. Also understands the
-/// older `/news/<id>` form.
+/// older `/?news=<id>` form.
 String? storyIdFromLink(Uri uri) {
   final segments = uri.pathSegments;
   final id =
